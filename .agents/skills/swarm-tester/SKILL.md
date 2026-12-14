@@ -1,0 +1,52 @@
+---
+name: swarm-tester
+description: >-
+  ONLY for a swarm worker explicitly assigned the tester role in its brief.
+  Provides spec-driven black-box testing rules, multi-tick/cross-boundary assertions,
+  and quality-gate verification for vr-overlay. Do not load in normal chat or for other roles.
+---
+
+# Swarm Tester ガイド
+
+## 役割と所有権
+
+- ブリーフで指定された `tests/**` のみを編集する。
+- **`src/**`, `Cargo.toml`, `assets/**` は編集禁止**。実装のバグを発見した場合は自力で直さず、**再現手順・期待値・実測値** を明記して `@implementer [fix]` へ差し戻す。
+
+## 仕様先書き（並列開始）原則
+
+- `@implementer [done]` を待たずに作業を開始する。
+- **実装コードを読む前に**、`docs/spec.md`・`docs/design.md`・ブリーフの「Stage 1 確定契約」だけを基にブラックボックステストを設計・作成する。
+- **禁止**: 実装の誤った挙動（例: 誤った法線方向や未対応エッジケース）に合わせて期待値を書くこと。仕様と実装が食い違った場合は必ず `@implementer` または `@coordinator` へエスカレーションする。
+
+## 必須テスト 3 ヶ条
+
+### 1. 多ティック時系列 & 失敗後次ティックを必ず検証する
+- 単発 1 ティックの遷移だけでなく、実際の 90Hz ループを模した連続ティックを組む。
+  - 例: ダブルクリックスナップは「押下 → **1〜2 ティック保持** → 解放」でドラッグ化・ワープしないことまで確認する。
+  - 例: `switch_monitor` や `recover_device` が一時失敗した **次ティック以降** に復旧リトライが効くか確認する。
+  - 例: `input_fps (90Hz)` × `capture_fps (30fps)` のレート差で遅延解放やタイマーが壊れないか確認する。
+
+### 2. 発火実績アサーションを必ず入れる
+- `zero_alloc.rs` などの長期シナリオテストでは、「パニックしない／0 アロケーション」だけで終わらせない。
+- テスト対象としたすべてのコマンド種別・状態遷移が **実際に `count > 0` で発火したこと** をカウンタ等で明示アサートし、条件不成立によるサイレント未通過を防ぐ。
+
+### 3. クレート横断・境界契約をモック結合で検証する
+- 単一関数の単体テストだけでなく、クレート境界を跨ぐシーケンスをテストする。
+  - `domain::tick()` が生成した `CommandBuffer` を下流（`WinInputSender` のディスパッチフック、`CommandExecutor`、`OverlayManager` モック等）へ連続投入するテスト。
+  - FFI 構造体を触る場合は全対象構造体の `size_of` / `align_of` / `offset_of!` と ABI 定数を検証する。
+  - `NaN` / `inf` / 特異行列 / 0 除算 / 境界ちょうど（`f32` 丸め含む） / 負座標マルチモニターを必ず含める。
+
+## テストコード品質
+
+- テストファイルも可能な限り **200 行ソフト上限（250 行ハード上限厳守）** に収め、肥大化したら責務別にファイルを分ける。
+- 既存テストを弱めたり、失敗するアサーションを削除して通すことは禁止。
+
+## 完了検証とハンドオフ
+
+`@implementer [done]` 受領後、テストを統合実行し以下を確認する：
+
+1. `powershell -ExecutionPolicy Bypass -File scripts/check_quality.ps1` を実行し、全ステップ（`fmt` / `clippy` / `test` / `zero_alloc` / 行数チェック）がエラーゼロで通過すること。
+   - リンカ環境で MSVC `link.exe` と Windows SDK `LIB` が必要な場合は環境設定して再実行する。
+2. 200 行ソフト上限超過の警告が出た場合は、新規・変更ファイルについては原則 200 行以内へ整理してから報告する。
+3. 全通過後、**追加・更新したテスト項目、発火実績の確認結果、品質ゲート結果（警告有無含む）** をまとめて `@coordinator [done]` を投稿し待機する。
