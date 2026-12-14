@@ -5,6 +5,7 @@ use crate::keyboard_layout::KeyboardLayout;
 use crate::math;
 use crate::types::{FrameInput, LaserVisual, MouseBtn, OverlayId};
 
+use super::helpers::hand_idx;
 use super::{AppState, InteractionMode};
 
 impl AppState {
@@ -75,11 +76,19 @@ impl AppState {
         } else {
             let kb_layout = KeyboardLayout::for_kind(self.config.keyboard.layout);
             let hovered_id = hit.and_then(|h| kb_layout.hit_test(h.uv)).map(|(id, _)| id);
-            if let Some((pressed_id, _, _, _)) = self.keyboard.pressed_key
-                && hovered_id != Some(pressed_id)
-            {
+            if let Some((pressed_id, _, _, _)) = self.keyboard.pressed_key {
+                if hovered_id != Some(pressed_id) {
+                    if self.keyboard.hovered_key == Some(pressed_id) {
+                        self.keyboard.hovered_key = None;
+                    }
+                    self.keyboard
+                        .release_active_key(self.config.keyboard.layout, out);
+                    self.keyboard
+                        .update_hover(kb_layout, hit.map(|h| h.uv), out);
+                }
+            } else {
                 self.keyboard
-                    .release_active_key(self.config.keyboard.layout, out);
+                    .update_hover(kb_layout, hit.map(|h| h.uv), out);
             }
         }
         math::compute_laser_visual(origin, dir, hmd_pos, hit)
@@ -88,6 +97,7 @@ impl AppState {
     pub(super) fn step_idle_or_hover(
         &mut self,
         input: &FrameInput,
+        trigger_rising: [bool; 2],
         out: &mut CommandBuffer,
     ) -> LaserVisual {
         let kb_layout = KeyboardLayout::for_kind(self.config.keyboard.layout);
@@ -108,8 +118,7 @@ impl AppState {
         let cur_hit = self.raycast_best(self.controller(input, self.active_hand));
         let other_ctrl = *self.controller(input, other_hand);
         if self.raycast_best(&other_ctrl).is_some()
-            && (other_ctrl.trigger_value >= self.config.input.trigger_press_threshold
-                || cur_hit.is_none())
+            && (trigger_rising[hand_idx(other_hand)] || cur_hit.is_none())
         {
             self.active_hand = other_hand;
         }
@@ -124,7 +133,7 @@ impl AppState {
 
         if target == OverlayId::Desktop {
             self.keyboard.update_hover(kb_layout, None, out);
-            if ctrl.trigger_value >= self.config.input.trigger_press_threshold {
+            if trigger_rising[hand_idx(hand)] {
                 let (button, press_screen_px) = self.pointer.begin_click(
                     input.now_ms,
                     ctrl.right_click_mod,
@@ -157,7 +166,7 @@ impl AppState {
             }
         } else {
             self.keyboard.update_hover(kb_layout, Some(hit.uv), out);
-            if ctrl.trigger_value >= self.config.input.trigger_press_threshold {
+            if trigger_rising[hand_idx(hand)] {
                 if let Some((_, key_def)) = kb_layout.hit_test(hit.uv) {
                     self.keyboard
                         .press_key(key_def, self.config.keyboard.layout, out);

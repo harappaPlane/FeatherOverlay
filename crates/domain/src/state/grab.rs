@@ -94,7 +94,11 @@ impl AppState {
             return;
         };
         let ctrl = *self.controller(input, hand);
-        if !ctrl.valid || !ctrl.grab_pressed || !self.desktop_visible {
+        if !ctrl.valid
+            || !ctrl.grab_pressed
+            || !self.desktop_visible
+            || (target == OverlayId::Keyboard && !self.keyboard_visible)
+        {
             self.mode = if self.desktop_visible {
                 InteractionMode::Idle
             } else {

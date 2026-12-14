@@ -1,85 +1,22 @@
-use domain::wrist::{LAUNCHER_BUTTONS, wrist_world_transform};
+mod common;
+
+use common::{
+    aim_at_keyboard_key, aim_at_wrist_button, dual_monitors, ray_aimed_at_desktop, ray_missing_all,
+    wrist_cfg_zero_offset, wrist_left_facing_hmd,
+};
+use domain::wrist::wrist_world_transform;
 use domain::{
-    AppConfig, AppState, ControllerSample, DeviceBattery, FrameInput, KeyboardLayout,
-    KeyboardLayoutKind, MonitorLayout, MonitorRect, WristButtonAction, new_command_buffer,
+    AppState, ControllerSample, DeviceBattery, FrameInput, WristButtonAction, new_command_buffer,
 };
 use glam::{Affine3A, Vec2, Vec3};
 
 #[global_allocator]
 static ALLOC: dhat::Alloc = dhat::Alloc;
 
-fn aim_desktop(state: &AppState, uv: Vec2) -> ControllerSample {
-    let (w, h) = state.desktop_dimensions();
-    let p = state
-        .desktop_pose
-        .transform_point3(Vec3::new((uv.x - 0.5) * w, (0.5 - uv.y) * h, 1.0));
-    ControllerSample {
-        valid: true,
-        pose: Affine3A::from_translation(p),
-        ..Default::default()
-    }
-}
-
-fn aim_key(state: &AppState, kind: KeyboardLayoutKind, label: &str) -> ControllerSample {
-    let layout = KeyboardLayout::for_kind(kind);
-    let key = layout.keys().iter().find(|k| k.label == label).unwrap();
-    let uv = Vec2::new((key.u_min + key.u_max) * 0.5, (key.v_min + key.v_max) * 0.5);
-    let w = state.config.keyboard.width_meters;
-    let h = w / domain::keyboard_layout::KEYBOARD_ASPECT_RATIO;
-    let (_, rot, _) = state.keyboard_pose.to_scale_rotation_translation();
-    let pos =
-        state
-            .keyboard_pose
-            .transform_point3(Vec3::new((uv.x - 0.5) * w, (0.5 - uv.y) * h, 0.5));
-    ControllerSample {
-        valid: true,
-        pose: Affine3A::from_rotation_translation(rot, pos),
-        ..Default::default()
-    }
-}
-
-fn aim_wrist(wrist_world: Affine3A, cfg: &AppConfig) -> ControllerSample {
-    let btn = LAUNCHER_BUTTONS
-        .iter()
-        .find(|b| b.action == WristButtonAction::ToggleQuickSettings)
-        .unwrap();
-    let uv = Vec2::new((btn.u_min + btn.u_max) * 0.5, (btn.v_min + btn.v_max) * 0.5);
-    let w = cfg.wrist.width_meters;
-    let h = w / domain::WRIST_ASPECT_RATIO;
-    let (_, rot, _) = wrist_world.to_scale_rotation_translation();
-    let pos = wrist_world.transform_point3(Vec3::new((uv.x - 0.5) * w, (0.5 - uv.y) * h, 0.3));
-    ControllerSample {
-        valid: true,
-        pose: Affine3A::from_rotation_translation(rot, pos),
-        ..Default::default()
-    }
-}
-
 #[test]
 fn hot_path_zero_allocations_over_10000_ticks() {
-    let mut cfg = AppConfig::default();
-    cfg.wrist.offset_x = 0.0;
-    cfg.wrist.offset_y = 0.0;
-    cfg.wrist.offset_z = 0.0;
-    cfg.wrist.rotation_x_deg = 0.0;
-
-    let layout = MonitorLayout::from_monitors(&[
-        MonitorRect {
-            left: 0,
-            top: 0,
-            width: 1920,
-            height: 1080,
-            is_primary: true,
-        },
-        MonitorRect {
-            left: -1920,
-            top: 0,
-            width: 1920,
-            height: 1080,
-            is_primary: false,
-        },
-    ]);
-    let mut state = AppState::new(cfg, layout);
+    let mut cfg = wrist_cfg_zero_offset();
+    let mut state = AppState::new(cfg, dual_monitors());
     let mut cmds = new_command_buffer();
 
     // Warm-up tick
@@ -88,96 +25,122 @@ fn hot_path_zero_allocations_over_10000_ticks() {
     let _profiler = dhat::Profiler::builder().testing().build();
 
     let mut now_ms = 100_u64;
-    let wrist_left = ControllerSample {
-        valid: true,
-        pose: Affine3A::from_translation(Vec3::new(0.0, 0.0, -0.4)),
-        ..Default::default()
-    };
+    let wrist_left = wrist_left_facing_hmd();
     let wrist_world = wrist_world_transform(wrist_left.pose, &cfg.wrist);
 
     for iter in 0..10_000_u64 {
-        let phase = iter % 20;
+        let phase = iter % 24;
+        if phase == 18 {
+            cfg.keyboard.width_meters = if iter % 48 == 18 { 0.95 } else { 0.90 };
+            cfg.keyboard.tilt_degrees = if iter % 48 == 18 { 30.0 } else { 25.0 };
+            cfg.wrist.width_meters = if iter % 48 == 18 { 0.14 } else { 0.12 };
+        }
+        if phase == 22 {
+            state.select_monitor(((iter / 24) % 2) as usize);
+        }
         let mut right = match phase {
-            0..=2 => aim_desktop(&state, Vec2::new(0.4 + 0.05 * phase as f32, 0.5)),
-            3 => {
-                let mut c = aim_desktop(&state, Vec2::new(0.5, 0.5));
+            0..=1 => ray_aimed_at_desktop(&state, Vec2::new(0.4 + 0.05 * phase as f32, 0.5)),
+            2 => {
+                // Pull trigger in empty space before entering desktop (rising-edge guard)
+                let mut c = ray_missing_all();
                 c.trigger_value = 0.9;
                 c
             }
-            4 => {
-                let mut c = aim_desktop(&state, Vec2::new(0.55, 0.55));
+            3 => {
+                let mut c = ray_aimed_at_desktop(&state, Vec2::new(0.5, 0.5));
+                c.trigger_value = 0.9;
+                c
+            }
+            4 => ray_aimed_at_desktop(&state, Vec2::new(0.5, 0.5)),
+            5 => {
+                let mut c = ray_aimed_at_desktop(&state, Vec2::new(0.5, 0.5));
+                c.trigger_value = 0.9;
+                c
+            }
+            6 => {
+                let mut c = ray_aimed_at_desktop(&state, Vec2::new(0.55, 0.55));
                 c.trigger_value = 0.85;
                 c
             }
-            5 => aim_desktop(&state, Vec2::new(0.5, 0.5)),
-            6 => {
-                // Double-click snap candidate
-                let mut c = aim_desktop(&state, Vec2::new(0.502, 0.5));
+            7 => ray_aimed_at_desktop(&state, Vec2::new(0.5, 0.5)),
+            8 => {
+                let mut c = ray_aimed_at_desktop(&state, Vec2::new(0.502, 0.5));
                 c.trigger_value = 0.9;
                 c
             }
-            7 => {
-                // Right click + scroll
-                let mut c = aim_desktop(&state, Vec2::new(0.5, 0.5));
+            9 => ray_aimed_at_desktop(&state, Vec2::new(0.5, 0.5)),
+            10 => {
+                let mut c = ray_aimed_at_desktop(&state, Vec2::new(0.5, 0.5));
                 c.right_click_mod = true;
                 c.trigger_value = 0.9;
                 c
             }
-            8 => {
-                let mut c = aim_desktop(&state, Vec2::new(0.5, 0.5));
+            11 => {
+                let mut c = ray_aimed_at_desktop(&state, Vec2::new(0.5, 0.5));
                 c.stick.y = 0.8;
                 c
             }
-            9..=10 => ControllerSample {
+            12..=13 => ControllerSample {
                 valid: true,
                 pose: Affine3A::from_translation(Vec3::new(0.0, 0.0, 0.2)),
                 grab_pressed: true,
                 stick: Vec2::new(0.0, 0.5),
                 ..Default::default()
             },
-            11 => ControllerSample {
+            14 => ControllerSample {
                 valid: true,
                 toggle_keyboard: true,
                 ..Default::default()
             },
-            12 => {
-                let mut c = aim_key(&state, cfg.keyboard.layout, "Shift");
+            15 => {
+                let mut c = aim_at_keyboard_key(&state, cfg.keyboard.layout, "Shift");
                 c.trigger_value = 0.9;
                 c
             }
-            13 => aim_key(&state, cfg.keyboard.layout, "Shift"),
-            14 => {
-                let mut c = aim_key(&state, cfg.keyboard.layout, "a");
+            16 => aim_at_keyboard_key(&state, cfg.keyboard.layout, "Shift"),
+            17 => {
+                let mut c = aim_at_keyboard_key(&state, cfg.keyboard.layout, "a");
                 c.trigger_value = 0.9;
                 c
             }
-            15 => aim_key(&state, cfg.keyboard.layout, "a"),
-            16 => ControllerSample {
+            18 => {
+                // Slide off 'a' onto 's' while held (Normal redraw path)
+                let mut c = aim_at_keyboard_key(&state, cfg.keyboard.layout, "s");
+                c.trigger_value = 0.9;
+                c
+            }
+            19 => ControllerSample {
                 valid: true,
                 toggle_keyboard: true,
                 ..Default::default()
             },
-            17..=18 => {
-                let mut c = aim_wrist(wrist_world, &cfg);
-                if phase == 17 {
-                    c.trigger_value = 0.9;
-                }
+            20 => {
+                let mut c = aim_at_wrist_button(
+                    wrist_world,
+                    &cfg,
+                    WristButtonAction::ToggleQuickSettings,
+                    state.wrist.quick_settings_open,
+                );
+                c.trigger_value = 0.9;
                 c
             }
+            21 => ray_missing_all(), // Leave wrist while visible (clear_wrist_interaction)
+            22 => ray_aimed_at_desktop(&state, Vec2::new(0.5, 0.5)),
             _ => ControllerSample {
                 valid: true,
                 switch_monitor: true,
+                reset_overlay_pose: true,
                 ..Default::default()
             },
         };
-        if phase == 19 {
-            right.reset_overlay_pose = true;
-        }
-        let left = if matches!(phase, 17 | 18) {
+        let left = if matches!(phase, 18 | 20 | 21) {
             wrist_left
         } else {
             ControllerSample::default()
         };
+        if phase == 21 {
+            right.trigger_value = 0.0;
+        }
         let mut batteries = [DeviceBattery::default(); 8];
         batteries[0] = DeviceBattery {
             present: true,

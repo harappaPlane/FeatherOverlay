@@ -37,7 +37,7 @@ Get-ChildItem -Path "crates" -Filter "*.rs" -Recurse | ForEach-Object {
     if ($relPath -match $exemptPattern) {
         return
     }
-    $lines = (Get-Content $_.FullName | Measure-Object -Line).Lines
+    $lines = @(Get-Content $_.FullName).Count
     if ($lines -gt 250) {
         $hardViolations += "${relPath}: $lines lines (> 250 hard limit)"
     } elseif ($lines -gt 200) {
