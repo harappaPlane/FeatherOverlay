@@ -5,3 +5,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+domain = { path = "../domain" }
+arc-swap.workspace = true
+arrayvec.workspace = true
+windows = { workspace = true, features = ["Win32_Security"] }
