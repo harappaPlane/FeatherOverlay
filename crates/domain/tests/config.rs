@@ -34,7 +34,7 @@ fn config_defaults_and_inclusive_boundaries_pass() {
     max_cfg.performance.capture_fps = 144;
     max_cfg.performance.idle_fps = 30;
     max_cfg.input.trigger_press_threshold = 0.99;
-    max_cfg.input.trigger_release_threshold = 0.939;
+    max_cfg.input.trigger_release_threshold = 0.94;
     max_cfg.input.double_click_window_ms = 800;
     max_cfg.input.double_click_snap_radius_px = 50;
     max_cfg.input.scroll_sensitivity = 10.0;
@@ -49,17 +49,31 @@ fn config_defaults_and_inclusive_boundaries_pass() {
     max_cfg.wrist.hide_angle_deg = 90.0;
     max_cfg.wrist.battery_poll_sec = 60;
     assert_eq!(max_cfg.validate(), Ok(()));
+
+    // Exact release == press - 0.05 boundary (including f32-sensitive pairs like 0.85/0.80)
+    for (press, release) in [(0.85_f32, 0.80_f32), (0.80, 0.75), (0.50, 0.45)] {
+        let mut exact = AppConfig::default();
+        exact.input.trigger_press_threshold = press;
+        exact.input.trigger_release_threshold = release;
+        assert_eq!(
+            exact.validate(),
+            Ok(()),
+            "expected press={press}, release={release} to pass"
+        );
+    }
 }
 
 #[test]
 fn config_rejects_invalid_invariants_and_out_of_range() {
-    let mut bad = AppConfig::default();
-    bad.input.trigger_press_threshold = 0.80;
-    bad.input.trigger_release_threshold = 0.75;
-    assert!(matches!(
-        bad.validate(),
-        Err(ConfigError::InvalidInvariant { .. })
-    ));
+    for (press, release) in [(0.85_f32, 0.81_f32), (0.80, 0.76)] {
+        let mut bad = AppConfig::default();
+        bad.input.trigger_press_threshold = press;
+        bad.input.trigger_release_threshold = release;
+        assert!(
+            matches!(bad.validate(), Err(ConfigError::InvalidInvariant { .. })),
+            "expected press={press}, release={release} to fail"
+        );
+    }
 
     let mut bad = AppConfig::default();
     bad.input.grab_min_distance = 1.0;

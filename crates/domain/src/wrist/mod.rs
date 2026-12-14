@@ -138,6 +138,7 @@ pub struct WristState {
     pub last_batteries: [DeviceBattery; MAX_TRACKED_DEVICES],
     pub last_hand: Option<Hand>,
     pub last_rel_transform: Option<Affine3A>,
+    pub last_width_meters: Option<f32>,
     pub dirty: bool,
 }
 
@@ -152,6 +153,7 @@ impl Default for WristState {
             last_batteries: [DeviceBattery::default(); MAX_TRACKED_DEVICES],
             last_hand: None,
             last_rel_transform: None,
+            last_width_meters: None,
             dirty: true,
         }
     }

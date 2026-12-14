@@ -57,8 +57,8 @@ pub(super) fn validate_config(cfg: &AppConfig) -> Result<(), ConfigError> {
         ),
         ("wrist.battery_poll_sec", w.battery_poll_sec, 5, 60),
     ])?;
-    if i.trigger_release_threshold >= i.trigger_press_threshold - 0.05 {
-        return inv("trigger_release_threshold must be < trigger_press_threshold - 0.05");
+    if i.trigger_release_threshold > i.trigger_press_threshold - 0.05 + 1e-5 {
+        return inv("trigger_release_threshold must be <= trigger_press_threshold - 0.05");
     }
     if i.grab_min_distance >= i.grab_max_distance {
         return inv("grab_min_distance must be < grab_max_distance");

@@ -4,20 +4,18 @@ mod interaction;
 pub mod keyboard;
 mod lifecycle;
 pub mod pointer;
+mod wrist_actions;
 mod wrist_step;
 
 use glam::{Affine3A, Vec2, Vec3};
 
-use crate::commands::{AppCommand, CommandBuffer};
+use crate::commands::CommandBuffer;
 use crate::config::AppConfig;
-use crate::keyboard_layout::KeyboardLayout;
-use crate::math;
 use crate::monitor::MonitorLayout;
-use crate::types::{
-    DEFAULT_OVERLAY_DISTANCE, FrameInput, Hand, LaserVisual, MouseBtn, OverlayId, WristButtonAction,
-};
+use crate::types::{FrameInput, Hand, LaserVisual, MouseBtn, OverlayId, WristButtonAction};
 use crate::wrist::WristState;
 
+use self::helpers::hand_idx;
 use self::keyboard::KeyboardState;
 use self::lifecycle::edges_of;
 use self::pointer::PointerState;
@@ -66,10 +64,12 @@ pub struct AppState {
     pub desktop_pose: Affine3A,
     pub keyboard_pose: Affine3A,
     has_placed_desktop: bool,
+    desktop_width_dirty: bool,
     desktop_size: (f32, f32),
     pub active_hand: Hand,
     prev_left: [bool; 5],
     prev_right: [bool; 5],
+    prev_trigger_down: [bool; 2],
     pub pointer: PointerState,
     pub keyboard: KeyboardState,
     pub wrist: WristState,
@@ -99,10 +99,12 @@ impl AppState {
             desktop_pose: Affine3A::IDENTITY,
             keyboard_pose: Affine3A::IDENTITY,
             has_placed_desktop: false,
+            desktop_width_dirty: false,
             desktop_size: (1.2, 0.675),
             active_hand: Hand::Right,
             prev_left: [false; 5],
             prev_right: [false; 5],
+            prev_trigger_down: [false; 2],
             pointer: PointerState::default(),
             keyboard: KeyboardState::default(),
             wrist: WristState::default(),
@@ -111,17 +113,6 @@ impl AppState {
         };
         state.recompute_desktop_size();
         state
-    }
-
-    /// Updates the OS monitor layout (e.g. after monitor connect/disconnect) and clamps index.
-    pub fn set_monitor_layout(&mut self, layout: MonitorLayout) {
-        self.monitor_layout = layout;
-        if self.monitor_layout.monitors.is_empty()
-            || self.current_monitor_idx >= self.monitor_layout.monitors.len()
-        {
-            self.current_monitor_idx = 0;
-        }
-        self.recompute_desktop_size();
     }
 
     /// Returns the effective runtime configuration (including wrist quick-settings edits).
@@ -158,54 +149,42 @@ impl AppState {
     pub fn tick(&mut self, input: &FrameInput, cfg: &AppConfig, out: &mut CommandBuffer) {
         out.clear();
         self.sync_external_config(cfg, out);
+        self.ensure_desktop_placed_and_sized(input, out);
 
-        if !self.has_placed_desktop {
-            self.has_placed_desktop = true;
-            self.desktop_pose = math::hmd_front_pose(input.hmd_pose, DEFAULT_OVERLAY_DISTANCE);
-            self.keyboard_pose = self.compute_keyboard_pose();
-            out.push(AppCommand::SetOverlayTransform {
-                target: OverlayId::Desktop,
-                transform: self.desktop_pose,
-            });
-            out.push(AppCommand::SetOverlayWidth {
-                target: OverlayId::Desktop,
-                width_meters: self.desktop_size.0,
-            });
-            out.push(AppCommand::SetOverlayVisible {
-                target: OverlayId::Desktop,
-                visible: self.desktop_visible,
-            });
-        }
+        let (cur_trigger_down, trigger_rising) = self.compute_trigger_edges(input);
 
         self.handle_global_edges(input, out);
         let wrist_hit = wrist_step::update_wrist_and_raycast(self, input, out);
         let mut laser = LaserVisual::default();
+        let mut wrist_active = false;
 
         if matches!(self.mode, InteractionMode::Grabbing { .. }) {
             self.step_active_grab(input, out);
         } else if matches!(self.mode, InteractionMode::ClickingOrDragging { .. }) {
             laser = self.step_active_click(input, out);
         } else if let Some((opp_hand, hit)) = wrist_hit {
-            let opp = *self.controller(input, opp_hand);
-            let kb_layout = KeyboardLayout::for_kind(self.config.keyboard.layout);
-            self.keyboard.update_hover(kb_layout, None, out);
-            wrist_step::step_wrist_interaction(self, opp_hand, hit, &opp, input.hmd_pose, out);
-            let (origin, dir) = math::controller_ray(opp.pose);
-            laser = math::compute_laser_visual(
-                origin,
-                dir,
-                Vec3::from(input.hmd_pose.translation),
-                Some(hit),
+            wrist_active = true;
+            laser = wrist_step::step_wrist_hit(
+                self,
+                opp_hand,
+                hit,
+                input,
+                trigger_rising[hand_idx(opp_hand)],
+                out,
             );
         } else if !self.desktop_visible {
             self.mode = InteractionMode::Hidden;
         } else {
-            laser = self.step_idle_or_hover(input, out);
+            laser = self.step_idle_or_hover(input, trigger_rising, out);
         }
 
+        if !wrist_active {
+            wrist_step::clear_wrist_interaction(self);
+        }
         wrist_step::flush_wrist_redraw(self, out);
         self.sync_high_priority_and_laser(laser, out);
         self.prev_left = edges_of(&input.left);
         self.prev_right = edges_of(&input.right);
+        self.prev_trigger_down = cur_trigger_down;
     }
 }
