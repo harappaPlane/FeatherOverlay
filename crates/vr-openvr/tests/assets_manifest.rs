@@ -179,23 +179,12 @@ fn vrmanifest_is_valid_json_with_required_overlay_metadata() {
         .expect("applications array");
     assert_eq!(apps.len(), 1);
     let app = &apps[0];
-    assert_eq!(
-        app.get("app_key").and_then(JsonValue::as_str),
-        Some("vr_overlay.desktop_overlay")
-    );
-    assert_eq!(
-        app.get("action_manifest_path").and_then(JsonValue::as_str),
-        Some("assets/actions.json")
-    );
-    assert_eq!(
-        app.get("launch_type").and_then(JsonValue::as_str),
-        Some("binary")
-    );
-    assert!(
-        app.get("binary_path_windows")
-            .and_then(JsonValue::as_str)
-            .is_some_and(|s| !s.is_empty())
-    );
+    let field = |k: &str| app.get(k).and_then(JsonValue::as_str);
+    assert_eq!(field("app_key"), Some("vr_overlay.desktop_overlay"));
+    assert_eq!(field("launch_type"), Some("binary"));
+    assert_eq!(field("binary_path_windows"), Some("../vr-overlay.exe"));
+    assert_eq!(field("action_manifest_path"), Some("actions.json"));
     let strings = app.get("strings").and_then(JsonValue::as_object).unwrap();
     assert!(strings.contains_key("en_us"));
+    assert!(strings.contains_key("ja_jp"));
 }

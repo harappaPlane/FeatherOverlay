@@ -16,7 +16,7 @@
       "sources": [
         {
           "inputs": {
-            "click": {
+            "single": {
               "output": "/actions/global/in/toggle_overlay"
             },
             "held": {
@@ -31,7 +31,7 @@
         },
         {
           "inputs": {
-            "click": {
+            "single": {
               "output": "/actions/global/in/toggle_overlay"
             },
             "held": {
@@ -48,9 +48,6 @@
           "inputs": {
             "click": {
               "output": "/actions/global/in/grab"
-            },
-            "double": {
-              "output": "/actions/global/in/reset_overlay_pose"
             }
           },
           "mode": "button",
@@ -60,13 +57,28 @@
           "inputs": {
             "click": {
               "output": "/actions/global/in/grab"
-            },
-            "double": {
-              "output": "/actions/global/in/reset_overlay_pose"
             }
           },
           "mode": "button",
           "path": "/user/hand/right/input/grip"
+        },
+        {
+          "inputs": {
+            "held": {
+              "output": "/actions/global/in/reset_overlay_pose"
+            }
+          },
+          "mode": "button",
+          "path": "/user/hand/left/input/trackpad"
+        },
+        {
+          "inputs": {
+            "held": {
+              "output": "/actions/global/in/reset_overlay_pose"
+            }
+          },
+          "mode": "button",
+          "path": "/user/hand/right/input/trackpad"
         }
       ]
     },

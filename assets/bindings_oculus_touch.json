@@ -16,7 +16,7 @@
       "sources": [
         {
           "inputs": {
-            "click": {
+            "single": {
               "output": "/actions/global/in/toggle_overlay"
             },
             "held": {
@@ -28,7 +28,7 @@
         },
         {
           "inputs": {
-            "click": {
+            "single": {
               "output": "/actions/global/in/toggle_overlay"
             },
             "held": {

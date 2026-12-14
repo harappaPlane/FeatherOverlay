@@ -117,3 +117,37 @@ pub unsafe fn clear_overlay_texture(
     }
     Ok(())
 }
+
+/// Uploads an RGBA8 pixel buffer to an overlay via `IVROverlay::SetOverlayRaw`.
+///
+/// # Safety
+/// `overlay_fn` must point to a valid initialized `VR_IVROverlay_FnTable`.
+pub unsafe fn set_overlay_raw_rgba(
+    overlay_fn: *const VR_IVROverlay_FnTable,
+    handle: VROverlayHandle_t,
+    rgba: &mut [u8],
+    width: u32,
+    height: u32,
+) -> VrResult<()> {
+    let expected_len = (width as usize)
+        .checked_mul(height as usize)
+        .and_then(|px| px.checked_mul(4));
+    if width == 0 || height == 0 || expected_len != Some(rgba.len()) {
+        return Err(VrError::InvalidArgument("invalid RGBA buffer dimensions"));
+    }
+    // SAFETY: Guaranteed by caller.
+    let ovr = unsafe { &*overlay_fn };
+    let f = ovr.SetOverlayRaw.ok_or(VrError::InterfaceUnavailable {
+        name: "IVROverlay::SetOverlayRaw",
+        code: -1,
+    })?;
+    // SAFETY: `rgba` is a valid mutable buffer of `width * height * 4` bytes.
+    let err = unsafe { f(handle, rgba.as_mut_ptr().cast::<c_void>(), width, height, 4) };
+    if err != VR_OVERLAY_ERROR_NONE {
+        return Err(VrError::OverlayError {
+            op: "SetOverlayRaw",
+            code: err,
+        });
+    }
+    Ok(())
+}

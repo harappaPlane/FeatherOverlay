@@ -57,10 +57,13 @@ pub const TRACKED_CONTROLLER_ROLE_INVALID: i32 = 0;
 pub const TRACKED_CONTROLLER_ROLE_LEFT_HAND: i32 = 1;
 pub const TRACKED_CONTROLLER_ROLE_RIGHT_HAND: i32 = 2;
 
-// ETrackedDeviceProperty (battery)
-pub const PROP_DEVICE_PROVIDES_BATTERY_STATUS_BOOL: i32 = 1011;
-pub const PROP_DEVICE_IS_CHARGING_BOOL: i32 = 1012;
-pub const PROP_DEVICE_BATTERY_PERCENTAGE_FLOAT: i32 = 1013;
+// ETrackedDeviceProperty (battery, OpenVR v2.5.1 openvr_capi.h)
+pub const PROP_DEVICE_IS_CHARGING_BOOL: i32 = 1011;
+pub const PROP_DEVICE_BATTERY_PERCENTAGE_FLOAT: i32 = 1012;
+pub const PROP_DEVICE_PROVIDES_BATTERY_STATUS_BOOL: i32 = 1026;
+
+// VROverlayFlags (OpenVR v2.5.1 openvr_capi.h)
+pub const VR_OVERLAY_FLAG_IS_PREMULTIPLIED: u32 = 1 << 21;
 
 // Success codes
 pub const VR_INIT_ERROR_NONE: i32 = 0;
@@ -123,24 +126,16 @@ pub struct VRTextureBounds_t {
 }
 
 /// OpenVR event payload returned by `IVRSystem::PollNextEvent`.
+///
+/// On Windows x64, `VREvent_Data_t` is 48 bytes / 8-byte aligned (`VREvent_Reserved_t`
+/// and `VREvent_ProgressUpdate_t`), placing `data` at offset 16 with total size 64.
 #[repr(C)]
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, Default)]
 pub struct VREvent_t {
     pub eventType: u32,
     pub trackedDeviceIndex: TrackedDeviceIndex_t,
     pub eventAgeSeconds: f32,
-    pub data: [u8; 64],
-}
-
-impl Default for VREvent_t {
-    fn default() -> Self {
-        Self {
-            eventType: 0,
-            trackedDeviceIndex: 0,
-            eventAgeSeconds: 0.0,
-            data: [0; 64],
-        }
-    }
+    pub data: [u64; 6],
 }
 
 /// Active action set entry passed to `IVRInput::UpdateActionState`.
@@ -180,7 +175,7 @@ pub struct InputAnalogActionData_t {
     pub fUpdateTime: f32,
 }
 
-/// Pose action state returned by `IVRInput::GetPoseActionDataForNextFrame`.
+/// Pose action state returned by `IVRInput::GetPoseActionDataRelativeToNow` / `ForNextFrame`.
 #[repr(C)]
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct InputPoseActionData_t {
@@ -286,7 +281,13 @@ pub struct VR_IVROverlay_FnTable {
     pub _slot07_get_overlay_error_name: FnPtrPlaceholder,
     pub _slot08_set_overlay_rendering_pid: FnPtrPlaceholder,
     pub _slot09_get_overlay_rendering_pid: FnPtrPlaceholder,
-    pub _slot10_set_overlay_flag: FnPtrPlaceholder,
+    pub SetOverlayFlag: Option<
+        unsafe extern "system" fn(
+            ulOverlayHandle: VROverlayHandle_t,
+            eOverlayFlag: u32,
+            bEnabled: bool,
+        ) -> i32,
+    >,
     pub _slot11_get_overlay_flag: FnPtrPlaceholder,
     pub _slot12_get_overlay_flags: FnPtrPlaceholder,
     pub _slot13_set_overlay_color: FnPtrPlaceholder,
@@ -337,26 +338,25 @@ pub struct VR_IVROverlay_FnTable {
     pub _slot36_set_overlay_transform_tracked_device_component: FnPtrPlaceholder,
     pub _slot37_get_overlay_transform_tracked_device_component: FnPtrPlaceholder,
     pub _slot38_set_overlay_transform_cursor: FnPtrPlaceholder,
-    pub _slot39_get_overlay_transform_overlay_relative: FnPtrPlaceholder,
-    pub _slot40_set_overlay_transform_overlay_relative: FnPtrPlaceholder,
-    pub _slot41_set_overlay_transform_projection: FnPtrPlaceholder,
+    pub _slot39_get_overlay_transform_cursor: FnPtrPlaceholder,
+    pub _slot40_set_overlay_transform_projection: FnPtrPlaceholder,
     pub ShowOverlay: Option<unsafe extern "system" fn(ulOverlayHandle: VROverlayHandle_t) -> i32>,
     pub HideOverlay: Option<unsafe extern "system" fn(ulOverlayHandle: VROverlayHandle_t) -> i32>,
-    pub _slot44_is_overlay_visible: FnPtrPlaceholder,
-    pub _slot45_get_transform_for_overlay_coordinates: FnPtrPlaceholder,
-    pub _slot46_wait_frame_sync: FnPtrPlaceholder,
-    pub _slot47_poll_next_overlay_event: FnPtrPlaceholder,
-    pub _slot48_get_overlay_input_method: FnPtrPlaceholder,
-    pub _slot49_set_overlay_input_method: FnPtrPlaceholder,
-    pub _slot50_get_overlay_mouse_scale: FnPtrPlaceholder,
-    pub _slot51_set_overlay_mouse_scale: FnPtrPlaceholder,
-    pub _slot52_compute_overlay_intersection: FnPtrPlaceholder,
-    pub _slot53_is_hover_target_overlay: FnPtrPlaceholder,
-    pub _slot54_set_overlay_intersection_mask: FnPtrPlaceholder,
-    pub _slot55_trigger_laser_mouse_haptic_vibration: FnPtrPlaceholder,
-    pub _slot56_set_overlay_cursor: FnPtrPlaceholder,
-    pub _slot57_set_overlay_cursor_position_override: FnPtrPlaceholder,
-    pub _slot58_clear_overlay_cursor_position_override: FnPtrPlaceholder,
+    pub _slot43_is_overlay_visible: FnPtrPlaceholder,
+    pub _slot44_get_transform_for_overlay_coordinates: FnPtrPlaceholder,
+    pub _slot45_wait_frame_sync: FnPtrPlaceholder,
+    pub _slot46_poll_next_overlay_event: FnPtrPlaceholder,
+    pub _slot47_get_overlay_input_method: FnPtrPlaceholder,
+    pub _slot48_set_overlay_input_method: FnPtrPlaceholder,
+    pub _slot49_get_overlay_mouse_scale: FnPtrPlaceholder,
+    pub _slot50_set_overlay_mouse_scale: FnPtrPlaceholder,
+    pub _slot51_compute_overlay_intersection: FnPtrPlaceholder,
+    pub _slot52_is_hover_target_overlay: FnPtrPlaceholder,
+    pub _slot53_set_overlay_intersection_mask: FnPtrPlaceholder,
+    pub _slot54_trigger_laser_mouse_haptic_vibration: FnPtrPlaceholder,
+    pub _slot55_set_overlay_cursor: FnPtrPlaceholder,
+    pub _slot56_set_overlay_cursor_position_override: FnPtrPlaceholder,
+    pub _slot57_clear_overlay_cursor_position_override: FnPtrPlaceholder,
     pub SetOverlayTexture: Option<
         unsafe extern "system" fn(
             ulOverlayHandle: VROverlayHandle_t,
@@ -422,7 +422,16 @@ pub struct VR_IVRInput_FnTable {
             ulRestrictToDevice: VRInputValueHandle_t,
         ) -> i32,
     >,
-    pub _slot07_get_pose_action_data_relative_to_now: FnPtrPlaceholder,
+    pub GetPoseActionDataRelativeToNow: Option<
+        unsafe extern "system" fn(
+            action: VRActionHandle_t,
+            eOrigin: i32,
+            fPredictedSecondsFromNow: f32,
+            pActionData: *mut InputPoseActionData_t,
+            unActionDataSize: u32,
+            ulRestrictToDevice: VRInputValueHandle_t,
+        ) -> i32,
+    >,
     pub GetPoseActionDataForNextFrame: Option<
         unsafe extern "system" fn(
             action: VRActionHandle_t,

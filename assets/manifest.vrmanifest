@@ -4,9 +4,9 @@
     {
       "app_key": "vr_overlay.desktop_overlay",
       "launch_type": "binary",
-      "binary_path_windows": "vr-overlay.exe",
+      "binary_path_windows": "../vr-overlay.exe",
       "is_dashboard_overlay": false,
-      "action_manifest_path": "assets/actions.json",
+      "action_manifest_path": "actions.json",
       "strings": {
         "en_us": {
           "name": "VR Desktop Overlay",

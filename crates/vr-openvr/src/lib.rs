@@ -2,6 +2,7 @@ pub mod battery;
 pub mod context;
 pub mod error;
 pub mod input;
+pub mod keyboard_glyphs;
 pub mod keyboard_renderer;
 pub mod openvr_capi;
 pub mod overlay;

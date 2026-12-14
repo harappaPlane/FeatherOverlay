@@ -1,13 +1,14 @@
+mod query;
+
 use arrayvec::ArrayVec;
 use domain::{DeviceBattery, DeviceRole, MAX_TRACKED_DEVICES};
 
+use crate::battery::query::query_openvr_batteries;
 use crate::context::VrContext;
 use crate::openvr_capi::{
-    K_UN_MAX_TRACKED_DEVICE_COUNT, PROP_DEVICE_BATTERY_PERCENTAGE_FLOAT,
-    PROP_DEVICE_IS_CHARGING_BOOL, PROP_DEVICE_PROVIDES_BATTERY_STATUS_BOOL,
     TRACKED_CONTROLLER_ROLE_LEFT_HAND, TRACKED_CONTROLLER_ROLE_RIGHT_HAND,
     TRACKED_DEVICE_CLASS_CONTROLLER, TRACKED_DEVICE_CLASS_GENERIC_TRACKER,
-    TRACKED_DEVICE_CLASS_HMD, TRACKED_PROP_SUCCESS, TrackedDeviceIndex_t, VR_IVRSystem_FnTable,
+    TRACKED_DEVICE_CLASS_HMD,
 };
 
 /// Minimum allowed battery polling interval (seconds).
@@ -22,6 +23,17 @@ pub struct TrackedDeviceBattery {
     pub device_index: u32,
     pub role: DeviceRole,
     pub battery: DeviceBattery,
+}
+
+/// Raw tracked-device sample queried from OpenVR (or supplied by unit tests).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct RawDeviceBattery {
+    pub device_index: u32,
+    pub device_class: i32,
+    pub controller_role: i32,
+    pub provides_battery: bool,
+    pub level: f32,
+    pub is_charging: bool,
 }
 
 /// Low-frequency throttled battery poller for HMD, controllers, and trackers.
@@ -135,80 +147,41 @@ pub const fn classify_device_role(
     }
 }
 
-unsafe fn query_openvr_batteries(
-    sys_ptr: *const VR_IVRSystem_FnTable,
+/// Filters raw tracked-device samples and assigns compact tracker ordinals without gaps.
+///
+/// Trackers that do not provide battery status are skipped before advancing `tracker_ordinal`.
+pub fn collect_battery_entries(
+    devices: impl IntoIterator<Item = RawDeviceBattery>,
     out: &mut ArrayVec<TrackedDeviceBattery, MAX_TRACKED_DEVICES>,
 ) {
-    // SAFETY: Caller guarantees `sys_ptr` points to a valid `VR_IVRSystem_FnTable`.
-    let sys = unsafe { &*sys_ptr };
-    let (
-        Some(is_connected),
-        Some(get_class),
-        Some(get_role),
-        Some(get_bool_prop),
-        Some(get_float_prop),
-    ) = (
-        sys.IsTrackedDeviceConnected,
-        sys.GetTrackedDeviceClass,
-        sys.GetControllerRoleForTrackedDeviceIndex,
-        sys.GetBoolTrackedDeviceProperty,
-        sys.GetFloatTrackedDeviceProperty,
-    )
-    else {
-        return;
-    };
-
     let mut tracker_ordinal: u8 = 0;
-    for idx in 0..K_UN_MAX_TRACKED_DEVICE_COUNT {
+    for dev in devices {
         if out.is_full() {
             break;
         }
-        let dev_idx = idx as TrackedDeviceIndex_t;
-        // SAFETY: Valid OpenVR device index in `0..64`.
-        if !unsafe { is_connected(dev_idx) } {
+        if !dev.provides_battery {
             continue;
         }
-        let dev_class = unsafe { get_class(dev_idx) };
-        let ctrl_role = if dev_class == TRACKED_DEVICE_CLASS_CONTROLLER {
-            unsafe { get_role(dev_idx) }
-        } else {
-            0
-        };
-        let Some(role) = classify_device_role(dev_class, ctrl_role, tracker_ordinal) else {
+        let Some(role) =
+            classify_device_role(dev.device_class, dev.controller_role, tracker_ordinal)
+        else {
             continue;
+        };
+        let level = if dev.level.is_finite() {
+            dev.level.clamp(0.0, 1.0)
+        } else {
+            0.0
         };
         if matches!(role, DeviceRole::Tracker(_)) {
             tracker_ordinal = tracker_ordinal.saturating_add(1);
         }
-
-        let mut err = TRACKED_PROP_SUCCESS;
-        let has_battery =
-            unsafe { get_bool_prop(dev_idx, PROP_DEVICE_PROVIDES_BATTERY_STATUS_BOOL, &mut err) };
-        if err != TRACKED_PROP_SUCCESS || !has_battery {
-            continue;
-        }
-
-        let mut lvl_err = TRACKED_PROP_SUCCESS;
-        let raw_level =
-            unsafe { get_float_prop(dev_idx, PROP_DEVICE_BATTERY_PERCENTAGE_FLOAT, &mut lvl_err) };
-        let level = if lvl_err == TRACKED_PROP_SUCCESS && raw_level.is_finite() {
-            raw_level.clamp(0.0, 1.0)
-        } else {
-            0.0
-        };
-
-        let mut chg_err = TRACKED_PROP_SUCCESS;
-        let is_charging =
-            unsafe { get_bool_prop(dev_idx, PROP_DEVICE_IS_CHARGING_BOOL, &mut chg_err) }
-                && chg_err == TRACKED_PROP_SUCCESS;
-
         out.push(TrackedDeviceBattery {
-            device_index: dev_idx,
+            device_index: dev.device_index,
             role,
             battery: DeviceBattery {
                 present: true,
                 level,
-                is_charging,
+                is_charging: dev.is_charging,
             },
         });
     }

@@ -1,5 +1,7 @@
 use domain::{KeyDef, KeyVisualState, KeyboardLayout, KeyboardLayoutKind};
-use tiny_skia::{Color, FillRule, Paint, PathBuilder, Pixmap, Rect, Stroke, Transform};
+use tiny_skia::{Color, Pixmap};
+
+use crate::keyboard_glyphs::draw_key_cap;
 
 /// Width of the VR keyboard offscreen texture (pixels).
 pub const KEYBOARD_TEX_WIDTH: u32 = 1024;
@@ -130,7 +132,7 @@ impl KeyboardRenderer {
         }
         self.key_states[slot] = state;
         let rect = Self::key_pixel_rect(key);
-        self.draw_key_cap(key, rect, state);
+        draw_key_cap(&mut self.pixmap, key, rect, state);
         self.sync_bgra_rect(rect);
         Some(rect)
     }
@@ -140,73 +142,9 @@ impl KeyboardRenderer {
         for key in self.layout.keys() {
             let rect = Self::key_pixel_rect(key);
             let state = self.key_state(key.id);
-            self.draw_key_cap(key, rect, state);
+            draw_key_cap(&mut self.pixmap, key, rect, state);
         }
         self.sync_bgra_rect(DirtyRect::full_keyboard());
-    }
-
-    fn draw_key_cap(&mut self, key: &KeyDef, rect: DirtyRect, state: KeyVisualState) {
-        let (fill_color, border_color, accent_color) = colors_for_state(state);
-        let pad = 2.0_f32;
-        let rx = rect.x as f32 + pad;
-        let ry = rect.y as f32 + pad;
-        let rw = (rect.width as f32 - pad * 2.0).max(1.0);
-        let rh = (rect.height as f32 - pad * 2.0).max(1.0);
-
-        if let Some(bg_rect) = Rect::from_xywh(
-            rect.x as f32,
-            rect.y as f32,
-            rect.width as f32,
-            rect.height as f32,
-        ) {
-            let mut bg_paint = Paint::default();
-            bg_paint.set_color(Color::from_rgba8(24, 26, 32, 245));
-            self.pixmap
-                .fill_rect(bg_rect, &bg_paint, Transform::identity(), None);
-        }
-
-        if let Some(cap_rect) = Rect::from_xywh(rx, ry, rw, rh) {
-            let mut fill_paint = Paint::default();
-            fill_paint.set_color(fill_color);
-            self.pixmap
-                .fill_rect(cap_rect, &fill_paint, Transform::identity(), None);
-
-            let mut pb = PathBuilder::new();
-            pb.push_rect(cap_rect);
-            if let Some(path) = pb.finish() {
-                let mut stroke_paint = Paint::default();
-                stroke_paint.set_color(border_color);
-                let stroke = Stroke {
-                    width: 1.5,
-                    ..Stroke::default()
-                };
-                self.pixmap
-                    .stroke_path(&path, &stroke_paint, &stroke, Transform::identity(), None);
-            }
-        }
-
-        // Draw a deterministic label glyph bar proportional to label length so
-        // keys are visually distinguishable without external font files.
-        let label_len = key.label.chars().count().clamp(1, 6) as f32;
-        let bar_w = (rw * 0.12 * label_len).min(rw * 0.65).max(4.0);
-        let bar_h = (rh * 0.14).clamp(3.0, 8.0);
-        let bx = rx + (rw - bar_w) * 0.5;
-        let by = ry + (rh - bar_h) * 0.5;
-        if let Some(bar_rect) = Rect::from_xywh(bx, by, bar_w, bar_h) {
-            let mut pb = PathBuilder::new();
-            pb.push_rect(bar_rect);
-            if let Some(path) = pb.finish() {
-                let mut bar_paint = Paint::default();
-                bar_paint.set_color(accent_color);
-                self.pixmap.fill_path(
-                    &path,
-                    &bar_paint,
-                    FillRule::Winding,
-                    Transform::identity(),
-                    None,
-                );
-            }
-        }
     }
 
     fn sync_bgra_rect(&mut self, rect: DirtyRect) {
@@ -226,16 +164,5 @@ impl KeyboardRenderer {
                 self.bgra_buffer[idx + 3] = a;
             }
         }
-    }
-}
-
-fn colors_for_state(state: KeyVisualState) -> (Color, Color, Color) {
-    let rgba = |r, g, b| Color::from_rgba8(r, g, b, 255);
-    match state {
-        KeyVisualState::Normal => (rgba(43, 47, 58), rgba(74, 80, 96), rgba(215, 222, 235)),
-        KeyVisualState::Hovered => (rgba(61, 74, 99), rgba(120, 155, 220), rgba(240, 245, 255)),
-        KeyVisualState::Pressed => (rgba(46, 124, 246), rgba(160, 205, 255), rgba(255, 255, 255)),
-        KeyVisualState::OneShot => (rgba(217, 138, 26), rgba(255, 200, 90), rgba(255, 250, 235)),
-        KeyVisualState::Locked => (rgba(31, 163, 107), rgba(110, 235, 175), rgba(245, 255, 250)),
     }
 }

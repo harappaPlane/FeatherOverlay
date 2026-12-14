@@ -4,20 +4,23 @@ pub mod pose;
 use std::ffi::CStr;
 use std::path::Path;
 
-use arrayvec::ArrayVec;
 use domain::{ControllerSample, DeviceBattery, FrameInput, MAX_TRACKED_DEVICES};
 use glam::{Affine3A, Vec2};
+
+pub use crate::input::actions::build_active_action_sets;
 
 use crate::context::{VrContext, path_to_cstring};
 use crate::error::{VrError, VrResult};
 use crate::input::actions::{
-    get_action, get_action_set, get_input_source, read_analog, read_digital, read_pose,
+    ACT_GRAB, ACT_POSE_HAND, ACT_RESET_OVERLAY_POSE, ACT_RIGHT_CLICK_MOD, ACT_SCROLL_OR_DEPTH,
+    ACT_SWITCH_MONITOR, ACT_TOGGLE_KEYBOARD, ACT_TOGGLE_OVERLAY, ACT_TRIGGER, SOURCE_LEFT_HAND,
+    SOURCE_RIGHT_HAND, get_action, get_action_set, get_input_source, read_analog, read_digital,
+    read_pose,
 };
 use crate::input::pose::poll_hmd_pose;
 use crate::openvr_capi::{
-    INVALID_ACTION_SET_HANDLE, INVALID_INPUT_VALUE_HANDLE, VR_INPUT_ERROR_NONE,
-    VR_IVRInput_FnTable, VRActionHandle_t, VRActionSetHandle_t, VRActiveActionSet_t,
-    VRInputValueHandle_t,
+    VR_INPUT_ERROR_NONE, VR_IVRInput_FnTable, VRActionHandle_t, VRActionSetHandle_t,
+    VRActiveActionSet_t, VRInputValueHandle_t,
 };
 
 /// Always-active low-priority action set path.
@@ -29,49 +32,6 @@ pub const ACTION_SET_OVERLAY_ACTIVE: &CStr = c"/actions/overlay_active";
 pub const PRIORITY_GLOBAL: i32 = 0;
 /// Priority for `/actions/overlay_active` (suppresses input leakage into VR games).
 pub const PRIORITY_OVERLAY_ACTIVE: i32 = 0x0100_0000;
-
-const SOURCE_LEFT_HAND: &CStr = c"/user/hand/left";
-const SOURCE_RIGHT_HAND: &CStr = c"/user/hand/right";
-
-const ACT_POSE_HAND: &CStr = c"/actions/global/in/pose_hand";
-const ACT_TOGGLE_OVERLAY: &CStr = c"/actions/global/in/toggle_overlay";
-const ACT_TOGGLE_KEYBOARD: &CStr = c"/actions/global/in/toggle_keyboard";
-const ACT_GRAB: &CStr = c"/actions/global/in/grab";
-const ACT_SWITCH_MONITOR: &CStr = c"/actions/global/in/switch_monitor";
-const ACT_RESET_OVERLAY_POSE: &CStr = c"/actions/global/in/reset_overlay_pose";
-const ACT_TRIGGER: &CStr = c"/actions/overlay_active/in/trigger";
-const ACT_RIGHT_CLICK_MOD: &CStr = c"/actions/overlay_active/in/right_click_mod";
-const ACT_SCROLL_OR_DEPTH: &CStr = c"/actions/overlay_active/in/scroll_or_depth";
-
-/// Builds the active `VRActiveActionSet_t` list for `IVRInput::UpdateActionState`.
-///
-/// Always includes `global_set` at priority `0`; adds `overlay_active_set` at
-/// priority `0x0100_0000` only while `high_priority_active` is `true`.
-#[must_use]
-pub fn build_active_action_sets(
-    global_set: VRActionSetHandle_t,
-    overlay_active_set: VRActionSetHandle_t,
-    high_priority_active: bool,
-) -> ArrayVec<VRActiveActionSet_t, 2> {
-    let mut sets = ArrayVec::new();
-    sets.push(VRActiveActionSet_t {
-        ulActionSet: global_set,
-        ulRestrictedToDevice: INVALID_INPUT_VALUE_HANDLE,
-        ulSecondaryActionSet: INVALID_ACTION_SET_HANDLE,
-        unPadding: 0,
-        nPriority: PRIORITY_GLOBAL,
-    });
-    if high_priority_active {
-        sets.push(VRActiveActionSet_t {
-            ulActionSet: overlay_active_set,
-            ulRestrictedToDevice: INVALID_INPUT_VALUE_HANDLE,
-            ulSecondaryActionSet: INVALID_ACTION_SET_HANDLE,
-            unPadding: 0,
-            nPriority: PRIORITY_OVERLAY_ACTIVE,
-        });
-    }
-    sets
-}
 
 /// Adapter around OpenVR `IVRInput` managing the 2-tier ActionSet and building `FrameInput`.
 pub struct VrInputAdapter {
