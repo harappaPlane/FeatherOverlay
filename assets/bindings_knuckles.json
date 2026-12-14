@@ -1,0 +1,148 @@
+{
+  "action_manifest_version": 0,
+  "alias_info": {},
+  "bindings": {
+    "/actions/global": {
+      "poses": [
+        {
+          "output": "/actions/global/in/pose_hand",
+          "path": "/user/hand/left/pose/tip"
+        },
+        {
+          "output": "/actions/global/in/pose_hand",
+          "path": "/user/hand/right/pose/tip"
+        }
+      ],
+      "sources": [
+        {
+          "inputs": {
+            "click": {
+              "output": "/actions/global/in/toggle_overlay"
+            },
+            "held": {
+              "output": "/actions/global/in/switch_monitor"
+            }
+          },
+          "mode": "button",
+          "path": "/user/hand/left/input/b"
+        },
+        {
+          "inputs": {
+            "click": {
+              "output": "/actions/global/in/toggle_overlay"
+            },
+            "held": {
+              "output": "/actions/global/in/switch_monitor"
+            }
+          },
+          "mode": "button",
+          "path": "/user/hand/right/input/b"
+        },
+        {
+          "inputs": {
+            "double": {
+              "output": "/actions/global/in/toggle_keyboard"
+            },
+            "held": {
+              "output": "/actions/global/in/reset_overlay_pose"
+            }
+          },
+          "mode": "button",
+          "path": "/user/hand/left/input/a"
+        },
+        {
+          "inputs": {
+            "double": {
+              "output": "/actions/global/in/toggle_keyboard"
+            },
+            "held": {
+              "output": "/actions/global/in/reset_overlay_pose"
+            }
+          },
+          "mode": "button",
+          "path": "/user/hand/right/input/a"
+        },
+        {
+          "inputs": {
+            "force": {
+              "output": "/actions/global/in/grab"
+            }
+          },
+          "mode": "force_sensor",
+          "path": "/user/hand/left/input/grip"
+        },
+        {
+          "inputs": {
+            "force": {
+              "output": "/actions/global/in/grab"
+            }
+          },
+          "mode": "force_sensor",
+          "path": "/user/hand/right/input/grip"
+        }
+      ]
+    },
+    "/actions/overlay_active": {
+      "sources": [
+        {
+          "inputs": {
+            "pull": {
+              "output": "/actions/overlay_active/in/trigger"
+            }
+          },
+          "mode": "trigger",
+          "path": "/user/hand/left/input/trigger"
+        },
+        {
+          "inputs": {
+            "pull": {
+              "output": "/actions/overlay_active/in/trigger"
+            }
+          },
+          "mode": "trigger",
+          "path": "/user/hand/right/input/trigger"
+        },
+        {
+          "inputs": {
+            "touch": {
+              "output": "/actions/overlay_active/in/right_click_mod"
+            }
+          },
+          "mode": "button",
+          "path": "/user/hand/left/input/a"
+        },
+        {
+          "inputs": {
+            "touch": {
+              "output": "/actions/overlay_active/in/right_click_mod"
+            }
+          },
+          "mode": "button",
+          "path": "/user/hand/right/input/a"
+        },
+        {
+          "inputs": {
+            "position": {
+              "output": "/actions/overlay_active/in/scroll_or_depth"
+            }
+          },
+          "mode": "joystick",
+          "path": "/user/hand/left/input/thumbstick"
+        },
+        {
+          "inputs": {
+            "position": {
+              "output": "/actions/overlay_active/in/scroll_or_depth"
+            }
+          },
+          "mode": "joystick",
+          "path": "/user/hand/right/input/thumbstick"
+        }
+      ]
+    }
+  },
+  "category": "steamvr_input",
+  "controller_type": "knuckles",
+  "description": "Default Valve Index (Knuckles) bindings for VR Overlay",
+  "name": "VR Overlay Default Knuckles Bindings"
+}
