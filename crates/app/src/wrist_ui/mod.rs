@@ -1,5 +1,6 @@
 mod draw;
 mod glyphs;
+mod style;
 
 use domain::{AppConfig, AppState, DeviceBattery, MAX_TRACKED_DEVICES, WristButtonAction};
 use tiny_skia::Pixmap;

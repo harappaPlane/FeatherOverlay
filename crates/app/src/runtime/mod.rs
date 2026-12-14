@@ -1,73 +1,88 @@
 pub mod args;
+pub mod ctrl_c;
+pub mod paths;
+pub mod recovery;
+mod session;
 
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::thread;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use domain::{AppState, OverlayId, new_command_buffer};
-use platform_win::{
-    CapturedTexture, D3dContext, HighResTimer, MonitorSnapshot, WgcCapturer, enumerate_monitors,
-};
-use vr_openvr::{
-    BatteryPoller, DEFAULT_RETRY_INTERVAL, OverlayManager, VrContext, VrEventAction, VrInputAdapter,
-};
+use domain::{AppState, OverlayId, PerformanceConfig, new_command_buffer};
+use platform_win::{HighResTimer, init_com_mta};
+use vr_openvr::{BatteryPoller, DEFAULT_RETRY_INTERVAL, VrContext, VrError, VrEventAction};
 
-use crate::command_executor::CommandExecutor;
 use crate::config_watcher::ConfigWatcher;
 use crate::latency::{LATENCY_RING_CAPACITY, LatencyTracker};
 
 pub use self::args::{
-    AppError, CliOptions, current_clock_hms, parse_cli_args, target_frame_interval, wall_clock_hms,
+    AppError, CliOptions, clamp_hms, current_clock_hms, is_active_loop_mode, parse_cli_args,
+    target_frame_interval, wall_clock_hms,
 };
+pub use self::ctrl_c::{
+    CtrlHandlerGuard, install_ctrl_handler, is_stop_requested, request_stop, reset_stop_flag,
+};
+pub use self::paths::{resolve_path_with_bases, resolve_runtime_path, strip_verbatim_prefix};
+pub use self::recovery::sync_monitor_topology;
+use self::session::RuntimeResources;
 
 const MONITOR_POLL_INTERVAL: Duration = Duration::from_secs(2);
-const DEVICE_LOST_BACKOFF: Duration = Duration::from_millis(500);
 
-/// Runs the Phase 1 MVP VR desktop overlay application until SteamVR requests quit.
+/// Runs the Phase 1 MVP VR desktop overlay application until SteamVR or a console signal requests quit.
 pub fn run(opts: CliOptions) -> Result<(), AppError> {
-    let stop_flag = AtomicBool::new(false);
-    let config_watcher = ConfigWatcher::start(&opts.config_path);
-    let initial_cfg = **config_watcher.load();
+    // Must stay alive for the entire run and drop LAST (after all GPU/WGC/OpenVR resources).
+    let _com_guard = init_com_mta()?;
 
-    let vr_ctx = VrContext::init_with_retry(DEFAULT_RETRY_INTERVAL, None, || {
-        stop_flag.load(Ordering::Relaxed)
-    })?;
+    reset_stop_flag();
+    let _ctrl_guard = match install_ctrl_handler() {
+        Ok(guard) => Some(guard),
+        Err(err) => {
+            eprintln!("[ctrl] failed to install console ctrl handler: {err}");
+            None
+        }
+    };
+
+    let config_path = resolve_runtime_path(&opts.config_path, false);
+    let manifest_path = resolve_runtime_path(&opts.manifest_path, true);
+    let actions_path = resolve_runtime_path(&opts.actions_path, true);
+
+    let vr_ctx = match VrContext::init_with_retry(DEFAULT_RETRY_INTERVAL, None, is_stop_requested) {
+        #[allow(clippy::arc_with_non_send_sync)]
+        Ok(ctx) => Arc::new(ctx),
+        Err(VrError::InitCancelled) if is_stop_requested() => {
+            eprintln!("[app] stop requested while waiting for SteamVR; exiting cleanly");
+            return Ok(());
+        }
+        Err(err) => return Err(err.into()),
+    };
 
     if opts.register_manifest {
-        vr_ctx.register_manifest(&opts.manifest_path, false)?;
+        vr_ctx.register_manifest(&manifest_path, false)?;
         eprintln!(
             "[app] registered SteamVR manifest: {}",
-            opts.manifest_path.display()
+            manifest_path.display()
         );
         return Ok(());
     }
 
-    let overlays = OverlayManager::new(&vr_ctx)?;
-    let vr_input = VrInputAdapter::new(&vr_ctx, &opts.actions_path)?;
-    let mut battery_poller = BatteryPoller::new(initial_cfg.wrist.battery_poll_sec as u32);
-
-    let mut monitors = enumerate_monitors()?;
-    let d3d = D3dContext::new()?;
-    let mut capturer = WgcCapturer::new(d3d, initial_cfg.performance.capture_fps);
-    let mut state = AppState::new(initial_cfg, monitors.layout.clone());
-
-    if let Ok(hmon) = monitors.hmonitor_at(state.current_monitor_idx) {
-        capturer.start_monitor(hmon)?;
-    }
-
-    let mut executor =
-        CommandExecutor::new(capturer.d3d(), &overlays, initial_cfg.keyboard.layout)?;
-    let mut cmd_buffer = new_command_buffer();
+    let config_watcher = ConfigWatcher::start(&config_path);
+    let initial_cfg = **config_watcher.load();
     let timer = HighResTimer::new()?;
-    let mut latency = LatencyTracker::new();
+    let (mut res, mut monitors, mut state) =
+        RuntimeResources::init(vr_ctx, &actions_path, initial_cfg)?;
 
+    let mut battery_poller = BatteryPoller::new(initial_cfg.wrist.battery_poll_sec as u32);
+    let mut cmd_buffer = new_command_buffer();
+    let mut latency = LatencyTracker::new();
     let start_time = Instant::now();
     let mut last_tick = start_time;
     let mut last_monitor_check = start_time;
     let mut frame_index: u64 = 0;
-    let mut last_desktop_tex: Option<CapturedTexture> = None;
 
     loop {
+        if is_stop_requested() {
+            break;
+        }
+
         let tick_start = Instant::now();
         let now_ms = tick_start.duration_since(start_time).as_millis() as u64;
         let dt_secs = tick_start
@@ -78,20 +93,18 @@ pub fn run(opts: CliOptions) -> Result<(), AppError> {
         frame_index = frame_index.wrapping_add(1);
 
         let cfg = config_watcher.load();
-
-        if vr_ctx.poll_events() == VrEventAction::Quit {
-            executor.release_all_inputs();
+        if res.vr_ctx.poll_events() == VrEventAction::Quit {
             break;
         }
 
-        capturer.recycle_delayed_releases(frame_index);
-        capturer.set_capture_fps(cfg.performance.capture_fps);
+        res.capturer.recycle_delayed_releases(frame_index);
+        res.capturer.set_capture_fps(cfg.performance.capture_fps);
         battery_poller.set_interval_secs(cfg.wrist.battery_poll_sec as u32);
-        battery_poller.poll(&vr_ctx, now_ms);
+        battery_poller.poll(&res.vr_ctx, now_ms);
         let batteries = battery_poller.to_frame_batteries();
 
-        let frame_input = match vr_input.poll_frame_input(
-            &vr_ctx,
+        let frame_input = match res.vr_input.poll_frame_input(
+            &res.vr_ctx,
             now_ms,
             dt_secs,
             state.is_high_priority_active(),
@@ -100,114 +113,78 @@ pub fn run(opts: CliOptions) -> Result<(), AppError> {
             Ok(fi) => fi,
             Err(err) => {
                 eprintln!("[input] poll_frame_input failed: {err}");
+                sleep_for_remaining(&timer, tick_start, &state, &cfg.performance);
                 continue;
             }
         };
 
         state.tick(&frame_input, &cfg, &mut cmd_buffer);
         let clock_hms = current_clock_hms();
-        executor.execute(
+        res.executor.execute(
             &cmd_buffer,
             &state,
-            &mut capturer,
-            &overlays,
+            &mut res.capturer,
+            &res.overlays,
             &monitors,
             &config_watcher,
+            &mut res.last_desktop_tex,
             clock_hms,
         );
 
         if state.is_desktop_visible()
-            && let Some(tex) = capturer.try_acquire_latest_texture()
+            && let Some(tex) = res.capturer.try_acquire_latest_texture()
         {
-            // SAFETY: `last_desktop_tex` keeps the `Arc<TripleBufferSlot>` alive until replaced.
-            let _ = unsafe { overlays.submit_d3d11_texture(OverlayId::Desktop, tex.raw_ptr()) };
-            last_desktop_tex = Some(tex);
+            // SAFETY: `res.last_desktop_tex` keeps the `Arc<TripleBufferSlot>` alive until replaced.
+            let _ = unsafe {
+                res.overlays
+                    .submit_d3d11_texture(OverlayId::Desktop, tex.raw_ptr())
+            };
+            res.last_desktop_tex = Some(tex);
         }
 
-        if capturer.is_monitor_closed() || last_monitor_check.elapsed() >= MONITOR_POLL_INTERVAL {
+        if res.capturer.is_monitor_closed() || last_monitor_check.elapsed() >= MONITOR_POLL_INTERVAL
+        {
             last_monitor_check = Instant::now();
-            refresh_monitors(&mut monitors, &mut state, &mut capturer, &overlays);
+            recovery::refresh_monitors(&mut monitors, &mut state, &mut res);
         }
 
-        if capturer.is_device_lost() {
-            last_desktop_tex = None;
-            recover_device(&monitors, &state, &mut capturer, &overlays, &mut executor);
+        if res.capturer.is_device_lost() {
+            recovery::recover_device(&monitors, &state, &mut res);
         }
 
-        latency.record(tick_start.elapsed());
-        if frame_index.is_multiple_of(LATENCY_RING_CAPACITY as u64)
-            && let Some(summary) = latency.summary()
-        {
-            eprintln!(
-                "[perf] tick latency (n={}): P50={:.1}us P95={:.1}us P99={:.1}us max={:.1}us",
-                summary.sample_count,
-                summary.p50_us,
-                summary.p95_us,
-                summary.p99_us,
-                summary.max_us
-            );
-        }
-
-        let target_interval = target_frame_interval(state.is_desktop_visible(), &cfg.performance);
-        let remaining = target_interval.saturating_sub(tick_start.elapsed());
-        let _ = timer.sleep(remaining);
+        record_and_log_latency(&mut latency, frame_index, tick_start.elapsed());
+        sleep_for_remaining(&timer, tick_start, &state, &cfg.performance);
     }
 
-    drop(last_desktop_tex);
-    executor.release_all_inputs();
+    res.shutdown();
+    drop(res);
     Ok(())
 }
 
-fn refresh_monitors(
-    monitors: &mut MonitorSnapshot,
-    state: &mut AppState,
-    capturer: &mut WgcCapturer,
-    overlays: &OverlayManager,
+fn sleep_for_remaining(
+    timer: &HighResTimer,
+    tick_start: Instant,
+    state: &AppState,
+    perf: &PerformanceConfig,
 ) {
-    let closed = capturer.is_monitor_closed();
-    let Ok(latest) = enumerate_monitors() else {
-        return;
-    };
-    if !closed && latest.layout_hash == monitors.layout_hash {
-        return;
-    }
-
-    let prev_hmon = monitors.hmonitor_at(state.current_monitor_idx).ok();
-    *monitors = latest;
-    state.set_monitor_layout(monitors.layout.clone());
-
-    let next_idx = prev_hmon
-        .and_then(|h| monitors.find_by_hmonitor(h))
-        .unwrap_or(0);
-    state.current_monitor_idx = next_idx;
-
-    if let Ok(hmon) = monitors.hmonitor_at(next_idx) {
-        let _ = overlays.clear_texture(OverlayId::Desktop);
-        if let Err(err) = capturer.switch_monitor(hmon) {
-            eprintln!("[capture] monitor recovery failed: {err}");
-        }
-    }
+    let active = is_active_loop_mode(
+        state.is_desktop_visible(),
+        state.keyboard_visible,
+        state.wrist.visible,
+    );
+    let target_interval = target_frame_interval(active, perf);
+    let remaining = target_interval.saturating_sub(tick_start.elapsed());
+    let _ = timer.sleep(remaining);
 }
 
-fn recover_device(
-    monitors: &MonitorSnapshot,
-    state: &AppState,
-    capturer: &mut WgcCapturer,
-    overlays: &OverlayManager,
-    executor: &mut CommandExecutor,
-) {
-    eprintln!("[d3d] device lost detected; recovering after 500ms backoff");
-    let _ = overlays.clear_texture(OverlayId::Desktop);
-    let _ = overlays.clear_texture(OverlayId::Keyboard);
-    let _ = overlays.clear_texture(OverlayId::Wrist);
-    thread::sleep(DEVICE_LOST_BACKOFF);
-
-    let target = monitors.hmonitor_at(state.current_monitor_idx).ok();
-    if let Err(err) = capturer.recover_device(target) {
-        eprintln!("[d3d] recover_device failed: {err}");
-        return;
-    }
-    if let Err(err) = executor.rebuild_ui_textures(capturer.d3d(), overlays) {
-        eprintln!("[d3d] rebuild_ui_textures failed: {err}");
+fn record_and_log_latency(latency: &mut LatencyTracker, frame_index: u64, elapsed: Duration) {
+    latency.record(elapsed);
+    if frame_index.is_multiple_of(LATENCY_RING_CAPACITY as u64)
+        && let Some(summary) = latency.summary()
+    {
+        eprintln!(
+            "[perf] tick latency (n={}): P50={:.1}us P95={:.1}us P99={:.1}us max={:.1}us",
+            summary.sample_count, summary.p50_us, summary.p95_us, summary.p99_us, summary.max_us
+        );
     }
 }

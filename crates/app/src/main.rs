@@ -13,7 +13,7 @@ fn main() -> ExitCode {
         Err(msg) => {
             eprintln!("[cli] {msg}");
             eprintln!(
-                "Usage: app [--config <path>] [--register-manifest] [--manifest <path>] [--actions <path>]"
+                "Usage: vr-overlay [--config <path>] [--register-manifest] [--manifest <path>] [--actions <path>]"
             );
             return ExitCode::FAILURE;
         }

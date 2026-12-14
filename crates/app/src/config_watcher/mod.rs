@@ -1,10 +1,11 @@
 pub mod io;
+mod poller;
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::thread::{self, JoinHandle};
-use std::time::{Duration, SystemTime};
+use std::time::Duration;
 
 use arc_swap::{ArcSwap, Guard};
 use domain::AppConfig;
@@ -14,16 +15,16 @@ pub use self::io::{ConfigLoadError, atomic_write_config, file_mtime, load_config
 /// Default background polling interval for `config.toml` hot-reload (`1s` per design doc 7.4).
 pub const DEFAULT_POLL_INTERVAL: Duration = Duration::from_secs(1);
 
-struct ControlState {
-    stop: bool,
-    pending_save: Option<AppConfig>,
+pub(super) struct ControlState {
+    pub(super) stop: bool,
+    pub(super) pending_save: Option<AppConfig>,
 }
 
-struct SharedControl {
-    state: Mutex<ControlState>,
-    wake: Condvar,
-    reload_count: AtomicU64,
-    save_count: AtomicU64,
+pub(super) struct SharedControl {
+    pub(super) state: Mutex<ControlState>,
+    pub(super) wake: Condvar,
+    pub(super) reload_count: AtomicU64,
+    pub(super) save_count: AtomicU64,
 }
 
 /// Lock-free `config.toml` holder with a 1-second background polling thread,
@@ -49,7 +50,7 @@ impl ConfigWatcher {
     #[must_use]
     pub fn with_poll_interval(path: impl Into<PathBuf>, poll_interval: Duration) -> Self {
         let path = path.into();
-        let (initial_cfg, initial_mtime) = load_or_init(&path);
+        let (initial_cfg, initial_mtime) = poller::load_or_init(&path);
         let store = Arc::new(ArcSwap::from_pointee(initial_cfg));
         let control = Arc::new(SharedControl {
             state: Mutex::new(ControlState {
@@ -69,7 +70,7 @@ impl ConfigWatcher {
         let handle = thread::Builder::new()
             .name("config-poller".to_owned())
             .spawn(move || {
-                poller_loop(
+                poller::poller_loop(
                     &worker_path,
                     &worker_store,
                     &worker_ctrl,
@@ -136,85 +137,6 @@ impl Drop for ConfigWatcher {
         }
         if let Some(handle) = self.worker.take() {
             let _ = handle.join();
-        }
-    }
-}
-
-fn load_or_init(path: &Path) -> (AppConfig, Option<SystemTime>) {
-    if !path.exists() {
-        let default_cfg = AppConfig::default();
-        let mtime = atomic_write_config(path, &default_cfg).ok().flatten();
-        return (default_cfg, mtime);
-    }
-    let mtime = file_mtime(path);
-    match load_config_file(path) {
-        Ok(cfg) => (cfg, mtime),
-        Err(err) => {
-            eprintln!("[config] initial load failed ({err}); using default config");
-            (AppConfig::default(), mtime)
-        }
-    }
-}
-
-fn poller_loop(
-    path: &Path,
-    store: &ArcSwap<AppConfig>,
-    control: &SharedControl,
-    poll_interval: Duration,
-    mut last_seen_mtime: Option<SystemTime>,
-) {
-    let mut last_self_written_mtime: Option<SystemTime> = None;
-
-    loop {
-        let (pending_save, should_stop) = {
-            let Ok(mut guard) = control.state.lock() else {
-                break;
-            };
-            if guard.pending_save.is_none() && !guard.stop {
-                let Ok((g, _)) = control.wake.wait_timeout(guard, poll_interval) else {
-                    break;
-                };
-                guard = g;
-            }
-            (guard.pending_save.take(), guard.stop)
-        };
-
-        if let Some(cfg) = pending_save {
-            match atomic_write_config(path, &cfg) {
-                Ok(written_mtime) => {
-                    last_self_written_mtime = written_mtime;
-                    last_seen_mtime = written_mtime;
-                    control.save_count.fetch_add(1, Ordering::Release);
-                }
-                Err(err) => {
-                    eprintln!("[config] atomic write failed: {err}");
-                }
-            }
-        }
-
-        if should_stop {
-            break;
-        }
-
-        let current_mtime = file_mtime(path);
-        if current_mtime.is_none() || current_mtime == last_seen_mtime {
-            continue;
-        }
-        last_seen_mtime = current_mtime;
-
-        // Self-reload suppression guard: skip re-parsing our own atomic write-back.
-        if current_mtime.is_some() && current_mtime == last_self_written_mtime {
-            continue;
-        }
-
-        match load_config_file(path) {
-            Ok(cfg) => {
-                store.store(Arc::new(cfg));
-                control.reload_count.fetch_add(1, Ordering::Release);
-            }
-            Err(err) => {
-                eprintln!("[config] hot-reload ignored ({err}); keeping previous valid config");
-            }
         }
     }
 }

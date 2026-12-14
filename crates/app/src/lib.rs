@@ -11,7 +11,9 @@ pub use config_watcher::{
 };
 pub use latency::{LATENCY_RING_CAPACITY, LatencySummary, LatencyTracker};
 pub use runtime::{
-    AppError, CliOptions, current_clock_hms, parse_cli_args, run, target_frame_interval,
-    wall_clock_hms,
+    AppError, CliOptions, CtrlHandlerGuard, clamp_hms, current_clock_hms, install_ctrl_handler,
+    is_active_loop_mode, is_stop_requested, parse_cli_args, request_stop, reset_stop_flag,
+    resolve_path_with_bases, resolve_runtime_path, run, strip_verbatim_prefix,
+    sync_monitor_topology, target_frame_interval, wall_clock_hms,
 };
 pub use wrist_ui::{WRIST_TEX_HEIGHT, WRIST_TEX_WIDTH, WristUiRenderer, WristUiSnapshot};

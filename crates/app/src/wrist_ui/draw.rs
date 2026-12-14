@@ -1,10 +1,8 @@
-use domain::{
-    DeviceBattery, Hand, KeyboardLayoutKind, LAUNCHER_BUTTONS, QUICK_SETTINGS_BUTTONS,
-    WristButtonAction, WristButtonDef,
-};
+use domain::{DeviceBattery, LAUNCHER_BUTTONS, QUICK_SETTINGS_BUTTONS, WristButtonDef};
 use tiny_skia::{Color, Paint, PathBuilder, Pixmap, Rect, Stroke, Transform};
 
 use super::glyphs::{draw_centered_text, draw_text};
+use super::style::{battery_color, button_palette, dynamic_button_label};
 use super::{WRIST_TEX_HEIGHT, WRIST_TEX_WIDTH, WristUiSnapshot};
 
 const BATTERY_LABELS: [&str; 8] = ["HMD", "L", "R", "T1", "T2", "T3", "T4", "T5"];
@@ -135,47 +133,6 @@ fn draw_button(pixmap: &mut Pixmap, def: &WristButtonDef, label: &str, snapshot:
 
     let scale = if rh >= 52.0 { 2.4 } else { 2.0 };
     draw_centered_text(pixmap, label, (rx, ry, rw, rh), scale, text_color);
-}
-
-fn button_palette(pressed: bool, hovered: bool) -> (Color, Color, Color) {
-    let rgba = |r, g, b| Color::from_rgba8(r, g, b, 255);
-    if pressed {
-        (rgba(46, 124, 246), rgba(180, 218, 255), rgba(255, 255, 255))
-    } else if hovered {
-        (rgba(62, 78, 108), rgba(130, 170, 235), rgba(245, 248, 255))
-    } else {
-        (rgba(38, 44, 58), rgba(78, 88, 110), rgba(220, 228, 242))
-    }
-}
-
-fn dynamic_button_label(def: &WristButtonDef, snapshot: &WristUiSnapshot) -> String {
-    match def.action {
-        WristButtonAction::CycleCaptureFps => {
-            format!("CAPTURE FPS: {}", snapshot.config.performance.capture_fps)
-        }
-        WristButtonAction::ToggleWristHand => match snapshot.config.wrist.hand {
-            Hand::Left => "WRIST: LEFT".to_owned(),
-            Hand::Right => "WRIST: RIGHT".to_owned(),
-        },
-        WristButtonAction::ToggleKeyboardLayout => match snapshot.config.keyboard.layout {
-            KeyboardLayoutKind::Jis => "LAYOUT: JIS".to_owned(),
-            KeyboardLayoutKind::Us => "LAYOUT: US".to_owned(),
-        },
-        WristButtonAction::SwitchMonitor => format!("MON {}", snapshot.current_monitor_idx + 1),
-        _ => def.label.to_ascii_uppercase(),
-    }
-}
-
-fn battery_color(bat: DeviceBattery) -> Color {
-    if bat.is_charging {
-        Color::from_rgba8(64, 180, 255, 255)
-    } else if bat.level >= 0.5 {
-        Color::from_rgba8(56, 200, 118, 255)
-    } else if bat.level >= 0.2 {
-        Color::from_rgba8(235, 178, 45, 255)
-    } else {
-        Color::from_rgba8(232, 72, 72, 255)
-    }
 }
 
 fn fill_rect(pixmap: &mut Pixmap, x: f32, y: f32, w: f32, h: f32, color: Color) {

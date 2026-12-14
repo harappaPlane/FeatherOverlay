@@ -1,6 +1,6 @@
 use std::fmt;
 use std::path::PathBuf;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 
 use domain::PerformanceConfig;
 use platform_win::PlatformError;
@@ -105,18 +105,38 @@ where
     Ok(opts)
 }
 
-/// Computes the target main-loop frame interval based on desktop overlay visibility.
-///
-/// Uses `cfg.input_fps` when visible (e.g. 90Hz = 11.11ms) and `cfg.idle_fps`
-/// when hidden (e.g. 15Hz = 66.67ms).
+/// Returns `true` when any interactive overlay (desktop, keyboard, or wrist UI) is visible
+/// and the main loop should run at `input_fps` rather than `idle_fps`.
 #[must_use]
-pub fn target_frame_interval(desktop_visible: bool, cfg: &PerformanceConfig) -> Duration {
-    let fps = if desktop_visible {
+pub const fn is_active_loop_mode(
+    desktop_visible: bool,
+    keyboard_visible: bool,
+    wrist_visible: bool,
+) -> bool {
+    desktop_visible || keyboard_visible || wrist_visible
+}
+
+/// Computes the target main-loop frame interval based on whether active interaction mode is on.
+///
+/// Uses `cfg.input_fps` when active (e.g. 90Hz = 11.11ms) and `cfg.idle_fps`
+/// when all overlays are hidden (e.g. 15Hz = 66.67ms).
+#[must_use]
+pub fn target_frame_interval(active: bool, cfg: &PerformanceConfig) -> Duration {
+    let fps = if active {
         cfg.input_fps.max(1)
     } else {
         cfg.idle_fps.max(1)
     };
     Duration::from_nanos(1_000_000_000 / u64::from(fps))
+}
+
+/// Clamps raw `(hour, minute, second)` fields into `0..=23`, `0..=59`, `0..=59`.
+#[must_use]
+pub const fn clamp_hms(hour: u16, minute: u16, second: u16) -> (u8, u8, u8) {
+    let h = if hour > 23 { 23 } else { hour as u8 };
+    let m = if minute > 59 { 59 } else { minute as u8 };
+    let s = if second > 59 { 59 } else { second as u8 };
+    (h, m, s)
 }
 
 /// Converts a duration since UNIX epoch into `(hours, minutes, seconds)` in `0..24 / 0..60 / 0..60`.
@@ -129,11 +149,10 @@ pub const fn wall_clock_hms(since_epoch: Duration) -> (u8, u8, u8) {
     (hours, minutes, seconds)
 }
 
-/// Returns the current wall-clock `(hours, minutes, seconds)` (UTC).
+/// Returns the current OS local wall-clock `(hours, minutes, seconds)` via Win32 `GetLocalTime`.
 #[must_use]
 pub fn current_clock_hms() -> (u8, u8, u8) {
-    let dur = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or(Duration::ZERO);
-    wall_clock_hms(dur)
+    // SAFETY: `GetLocalTime` fills a stack-allocated `SYSTEMTIME` with no preconditions.
+    let st = unsafe { windows::Win32::System::SystemInformation::GetLocalTime() };
+    clamp_hms(st.wHour, st.wMinute, st.wSecond)
 }
