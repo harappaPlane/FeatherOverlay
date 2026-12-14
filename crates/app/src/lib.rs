@@ -1,0 +1,19 @@
+pub mod command_executor;
+pub mod config_watcher;
+pub mod latency;
+pub mod runtime;
+pub mod wrist_ui;
+
+pub use command_executor::{CommandExecutor, subregion_byte_offset, subregion_row_pitch};
+pub use config_watcher::{
+    ConfigLoadError, ConfigWatcher, DEFAULT_POLL_INTERVAL, atomic_write_config, file_mtime,
+    load_config_file,
+};
+pub use latency::{LATENCY_RING_CAPACITY, LatencySummary, LatencyTracker};
+pub use runtime::{
+    AppError, CliOptions, CtrlHandlerGuard, clamp_hms, current_clock_hms, install_ctrl_handler,
+    is_active_loop_mode, is_stop_requested, parse_cli_args, request_stop, reset_stop_flag,
+    resolve_path_with_bases, resolve_runtime_path, run, strip_verbatim_prefix,
+    sync_monitor_topology, target_frame_interval, wall_clock_hms,
+};
+pub use wrist_ui::{WRIST_TEX_HEIGHT, WRIST_TEX_WIDTH, WristUiRenderer, WristUiSnapshot};

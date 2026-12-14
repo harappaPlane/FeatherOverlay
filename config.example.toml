@@ -1,0 +1,41 @@
+# Lightweight VR Desktop Overlay — Default Configuration Template (Phase 1 MVP)
+
+[display]
+initial_monitor = 0              # 0 = primary monitor (out-of-range falls back to 0)
+diagonal_meters = 1.38           # Diagonal size in meters [0.3 ..= 5.0]
+opacity = 1.0                    # Overlay opacity [0.1 ..= 1.0]
+
+[performance]
+input_fps = 90                   # Input/pose polling frequency [30 ..= 240]
+capture_fps = 30                 # Desktop capture max FPS [5 ..= 144]
+idle_fps = 15                    # Hidden/idle throttling frequency [5 ..= 30]
+
+[input]
+trigger_press_threshold = 0.80   # Click press threshold [0.5 ..= 0.99]
+trigger_release_threshold = 0.60 # Click release threshold [0.1 ..= press - 0.05]
+double_click_window_ms = 300     # Double-click snap window (ms) [50 ..= 800]
+double_click_snap_radius_px = 12 # Double-click snap radius (px) [0 ..= 50]
+scroll_sensitivity = 1.0         # Scroll sensitivity [0.1 ..= 10.0]
+stick_deadzone = 0.15            # Thumbstick deadzone [0.05 ..= 0.5]
+grab_depth_speed = 1.2           # Grab depth adjustment speed (m/s) [0.2 ..= 5.0]
+grab_min_distance = 0.3          # Minimum grab distance (m) [0.2 ..= 1.0]
+grab_max_distance = 4.0          # Maximum grab distance (m) [1.0 ..= 10.0]
+
+[keyboard]
+layout = "jis"                   # "jis" | "us"
+width_meters = 0.8               # Keyboard width (m) [0.3 ..= 2.0]
+tilt_degrees = 25.0              # Upward tilt angle (deg) [0.0 ..= 60.0]
+
+[wrist]
+enabled = true                   # Enable wrist watch UI
+hand = "left"                    # "left" | "right"
+width_meters = 0.12              # Wrist overlay width (m) [0.06 ..= 0.25]
+offset_x = 0.0                   # Controller-local X offset (m)
+offset_y = 0.04                  # Controller-local Y offset (m)
+offset_z = -0.08                 # Controller-local Z offset (m)
+rotation_x_deg = 30.0            # Local X tilt (deg)
+rotation_y_deg = 0.0             # Local Y rotation (deg)
+rotation_z_deg = 0.0             # Local Z rotation (deg)
+show_angle_deg = 50.0            # Gaze angle threshold to show (deg) [20.0 ..= 80.0]
+hide_angle_deg = 65.0            # Gaze angle threshold to hide (deg) [show_angle + 5.0 ..= 90.0]
+battery_poll_sec = 15            # Device battery poll interval (sec) [5 ..= 60]
