@@ -1,3 +1,37 @@
-fn main() {
-    println!("Hello, world!");
+use std::process::ExitCode;
+
+fn main() -> ExitCode {
+    // Must execute first before any Win32 monitor/DPI queries (design doc 3.3).
+    if let Err(err) = platform_win::enable_per_monitor_dpi_awareness_v2() {
+        eprintln!("[dpi] failed to enable Per-Monitor DPI Awareness V2: {err}");
+    }
+
+    install_panic_hook();
+
+    let opts = match app::parse_cli_args(std::env::args().skip(1)) {
+        Ok(opts) => opts,
+        Err(msg) => {
+            eprintln!("[cli] {msg}");
+            eprintln!(
+                "Usage: app [--config <path>] [--register-manifest] [--manifest <path>] [--actions <path>]"
+            );
+            return ExitCode::FAILURE;
+        }
+    };
+
+    match app::run(opts) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(err) => {
+            eprintln!("[app] fatal error: {err}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn install_panic_hook() {
+    let default_hook = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        eprintln!("[panic] VR Overlay encountered an unrecoverable error: {info}");
+        default_hook(info);
+    }));
 }
