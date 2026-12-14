@@ -92,24 +92,44 @@ impl WinInputSender {
     /// Atomically dispatches all queued inputs in a single Win32 `SendInput` call
     /// and clears the batch. Returns the number of events inserted by Windows.
     pub fn flush_batch(&mut self) -> PlatformResult<u32> {
+        self.flush_batch_with(send_input_slice)
+    }
+
+    /// Dispatches the queued batch through `dispatch` and **unconditionally**
+    /// clears it, even if `dispatch` fails (e.g. UIPI-blocked `SendInput`), so
+    /// stale inputs never replay on later ticks. Test hook for [`flush_batch`](Self::flush_batch).
+    pub fn flush_batch_with<F>(&mut self, dispatch: F) -> PlatformResult<u32>
+    where
+        F: FnOnce(&[INPUT]) -> PlatformResult<u32>,
+    {
         if self.batch.is_empty() {
             return Ok(0);
         }
-        let sent = send_input_slice(self.batch.as_slice())?;
+        let result = dispatch(self.batch.as_slice());
         self.batch.clear();
-        Ok(sent)
+        result
     }
 
     /// Releases every currently pressed mouse button and scancode key in a single
     /// atomic `SendInput` call, discarding any pending unsent press events.
     pub fn release_all_stuck_inputs(&mut self) -> PlatformResult<u32> {
+        self.release_all_stuck_inputs_with(send_input_slice)
+    }
+
+    /// Same as [`release_all_stuck_inputs`](Self::release_all_stuck_inputs) but
+    /// dispatches the release events through `dispatch` (test hook). The pending
+    /// batch and tracker are cleared regardless of the dispatch result.
+    pub fn release_all_stuck_inputs_with<F>(&mut self, dispatch: F) -> PlatformResult<u32>
+    where
+        F: FnOnce(&[INPUT]) -> PlatformResult<u32>,
+    {
         self.batch.clear();
         if !self.tracker.has_stuck_inputs() {
             return Ok(0);
         }
         let mut release_batch = InputBatch::new();
         self.tracker.drain_release_inputs(&mut release_batch);
-        send_input_slice(release_batch.as_slice())
+        dispatch(release_batch.as_slice())
     }
 }
 

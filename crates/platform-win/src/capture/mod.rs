@@ -1,54 +1,20 @@
+mod captured_texture;
 pub mod delayed_release;
-mod frame_handler;
+pub mod frame_handler;
 pub mod frame_pool;
 pub mod triple_buffer;
+pub mod triple_core;
 
-use std::ffi::c_void;
-use std::sync::atomic::{AtomicU32, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use arc_swap::ArcSwap;
-use windows::Win32::Graphics::Direct3D11::ID3D11Texture2D;
 
+pub use crate::capture::captured_texture::CapturedTexture;
 use crate::capture::frame_pool::WgcSession;
 use crate::capture::triple_buffer::{DEFAULT_DELAY_FRAMES, DelayedReleaseQueue, TripleBufferSlot};
 use crate::d3d::D3dContext;
 use crate::error::PlatformResult;
-
-/// Handle to the latest captured D3D11 texture acquired by the main thread.
-///
-/// Holds an [`Arc<TripleBufferSlot>`] alive so the underlying COM texture cannot
-/// be freed while being submitted to OpenVR.
-pub struct CapturedTexture {
-    slot: Arc<TripleBufferSlot>,
-    texture_index: usize,
-}
-
-impl CapturedTexture {
-    /// Returns a reference to the acquired `ID3D11Texture2D`.
-    #[must_use]
-    pub fn texture(&self) -> &ID3D11Texture2D {
-        &self.slot.textures[self.texture_index]
-    }
-
-    /// Returns the raw COM pointer suitable for OpenVR `Texture_t::handle`.
-    #[must_use]
-    pub fn raw_ptr(&self) -> *mut c_void {
-        D3dContext::texture_raw_ptr(self.texture())
-    }
-
-    /// Returns the captured frame dimensions `(width, height)`.
-    #[must_use]
-    pub fn size(&self) -> (u32, u32) {
-        (self.slot.width, self.slot.height)
-    }
-
-    /// Returns the slot index (`0..3`) currently being displayed.
-    #[must_use]
-    pub const fn texture_index(&self) -> usize {
-        self.texture_index
-    }
-}
 
 /// High-level Windows Graphics Capture controller owning the D3D11 context,
 /// active WGC session, lock-free triple buffer, and deferred GPU drop queue.
@@ -57,6 +23,7 @@ pub struct WgcCapturer {
     session: Option<WgcSession>,
     slot_store: Option<Arc<ArcSwap<TripleBufferSlot>>>,
     pending_retired: Arc<Mutex<Vec<Arc<TripleBufferSlot>>>>,
+    has_retired: Arc<AtomicBool>,
     delayed_release: DelayedReleaseQueue<Arc<TripleBufferSlot>>,
     capture_fps: Arc<AtomicU32>,
     current_hmonitor: Option<isize>,
@@ -72,6 +39,7 @@ impl WgcCapturer {
             session: None,
             slot_store: None,
             pending_retired: Arc::new(Mutex::new(Vec::new())),
+            has_retired: Arc::new(AtomicBool::new(false)),
             delayed_release: DelayedReleaseQueue::new(DEFAULT_DELAY_FRAMES),
             capture_fps: Arc::new(AtomicU32::new(capture_fps.max(1))),
             current_hmonitor: None,
@@ -94,6 +62,7 @@ impl WgcCapturer {
             hmonitor,
             Arc::clone(&self.capture_fps),
             Arc::clone(&self.pending_retired),
+            Arc::clone(&self.has_retired),
         )?;
 
         self.slot_store = Some(slot_store);
@@ -112,6 +81,7 @@ impl WgcCapturer {
     /// deferred release queue.
     pub fn stop(&mut self) {
         self.session = None;
+        self.current_hmonitor = None;
         if let Some(store) = self.slot_store.take() {
             let old = store.load_full();
             self.delayed_release.push(self.last_frame_index, old);
@@ -120,20 +90,13 @@ impl WgcCapturer {
     }
 
     /// Acquires the latest completed frame from the triple buffer if a new frame
-    /// has arrived since the last call.
+    /// has arrived since the last call (single consumer; zero heap allocations).
     #[must_use]
     pub fn try_acquire_latest_texture(&mut self) -> Option<CapturedTexture> {
         let store = self.slot_store.as_ref()?;
         let slot = store.load_full();
-        if !slot.dirty.swap(false, Ordering::AcqRel) {
-            return None;
-        }
-        let next_idx = slot.latest_ready_idx.load(Ordering::Acquire);
-        slot.displaying_idx.store(next_idx, Ordering::Release);
-        Some(CapturedTexture {
-            slot,
-            texture_index: next_idx,
-        })
+        let next_idx = slot.acquire_display()?;
+        Some(CapturedTexture::new(slot, next_idx))
     }
 
     /// Moves any resize-retired slots from the WGC callback into the deferred
@@ -177,6 +140,12 @@ impl WgcCapturer {
         Some((slot.width, slot.height))
     }
 
+    /// Returns the `HMONITOR` currently being captured, if any.
+    #[must_use]
+    pub const fn current_hmonitor(&self) -> Option<isize> {
+        self.current_hmonitor
+    }
+
     /// Tears down all GPU/WGC resources, recreates [`D3dContext`], and restarts
     /// capture on `hmonitor` (or the previously captured monitor if `None`).
     pub fn recover_device(&mut self, hmonitor: Option<isize>) -> PlatformResult<()> {
@@ -193,11 +162,18 @@ impl WgcCapturer {
         Ok(())
     }
 
+    /// Lock-free fast path: only takes the `Mutex` when the WGC callback has
+    /// flagged newly retired slots via `has_retired`.
     fn drain_worker_retired(&mut self, current_frame: u64) {
-        if let Ok(mut retired) = self.pending_retired.lock() {
-            for old in retired.drain(..) {
-                self.delayed_release.push(current_frame, old);
-            }
+        if !self.has_retired.swap(false, Ordering::AcqRel) {
+            return;
+        }
+        let mut retired = self
+            .pending_retired
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        for old in retired.drain(..) {
+            self.delayed_release.push(current_frame, old);
         }
     }
 }

@@ -12,7 +12,7 @@ use windows::Win32::Graphics::Gdi::HMONITOR;
 use windows::Win32::System::WinRT::Graphics::Capture::IGraphicsCaptureItemInterop;
 use windows::core::IInspectable;
 
-use crate::capture::frame_handler::register_frame_arrived;
+use crate::capture::frame_handler::{FrameSink, register_frame_arrived};
 use crate::capture::triple_buffer::TripleBufferSlot;
 use crate::d3d::D3dContext;
 use crate::error::{PlatformError, PlatformResult};
@@ -36,6 +36,7 @@ impl WgcSession {
         hmonitor: isize,
         capture_fps: Arc<AtomicU32>,
         pending_retired: Arc<Mutex<Vec<Arc<TripleBufferSlot>>>>,
+        has_retired: Arc<AtomicBool>,
     ) -> PlatformResult<(Self, Arc<ArcSwap<TripleBufferSlot>>)> {
         let item = create_capture_item_for_monitor(hmonitor)?;
         let initial_size = item
@@ -85,10 +86,13 @@ impl WgcSession {
 
         let frame_arrived_token = register_frame_arrived(
             &frame_pool,
-            d3d.clone(),
-            capture_fps,
-            Arc::clone(&slot_store),
-            pending_retired,
+            FrameSink {
+                d3d: d3d.clone(),
+                capture_fps,
+                slot_store: Arc::clone(&slot_store),
+                pending_retired,
+                has_retired,
+            },
         )?;
 
         session

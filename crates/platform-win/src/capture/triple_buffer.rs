@@ -1,8 +1,7 @@
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-
 use windows::Win32::Graphics::Direct3D11::ID3D11Texture2D;
 
 pub use crate::capture::delayed_release::{DEFAULT_DELAY_FRAMES, DelayedReleaseQueue};
+pub use crate::capture::triple_core::TripleBufferCore;
 use crate::d3d::D3dContext;
 use crate::error::{PlatformError, PlatformResult};
 
@@ -131,18 +130,16 @@ impl TripleBufferState {
 }
 
 /// GPU-backed triple buffer storing 3 `BGRA8` `ID3D11Texture2D` slots for
-/// lock-free WGC producer / OpenVR consumer handoff.
+/// lock-free WGC producer / OpenVR consumer handoff via [`TripleBufferCore`].
 pub struct TripleBufferSlot {
+    pub core: TripleBufferCore,
     pub textures: [ID3D11Texture2D; 3],
     pub width: u32,
     pub height: u32,
-    pub latest_ready_idx: AtomicUsize,
-    pub displaying_idx: AtomicUsize,
-    pub dirty: AtomicBool,
 }
 
 // SAFETY: `ID3D11Texture2D` is free-threaded on a multithread-protected D3D11 device,
-// and concurrent slot access is coordinated via `latest_ready_idx`, `displaying_idx`, and `dirty`.
+// and slot ownership is coordinated by the single-atomic SPSC `TripleBufferCore`.
 unsafe impl Send for TripleBufferSlot {}
 unsafe impl Sync for TripleBufferSlot {}
 
@@ -158,20 +155,26 @@ impl TripleBufferSlot {
         let t1 = d3d.create_bgra8_texture(width, height, None)?;
         let t2 = d3d.create_bgra8_texture(width, height, None)?;
         Ok(Self {
+            core: TripleBufferCore::new(),
             textures: [t0, t1, t2],
             width,
             height,
-            latest_ready_idx: AtomicUsize::new(0),
-            displaying_idx: AtomicUsize::new(0),
-            dirty: AtomicBool::new(false),
         })
     }
 
-    /// Computes a safe write slot index for the WGC worker thread.
+    /// Producer: slot index exclusively owned for writing (see [`TripleBufferCore::write_index`]).
     #[must_use]
-    pub fn next_write_index(&self) -> usize {
-        let latest = self.latest_ready_idx.load(Ordering::Acquire);
-        let displaying = self.displaying_idx.load(Ordering::Acquire);
-        pick_write_index(latest, displaying)
+    pub fn write_index(&self) -> usize {
+        self.core.write_index()
+    }
+
+    /// Producer: publishes the written slot (see [`TripleBufferCore::commit_write`]).
+    pub fn commit_write(&self) -> usize {
+        self.core.commit_write()
+    }
+
+    /// Consumer: acquires the latest published slot (see [`TripleBufferCore::acquire_display`]).
+    pub fn acquire_display(&self) -> Option<usize> {
+        self.core.acquire_display()
     }
 }
