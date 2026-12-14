@@ -1,0 +1,156 @@
+pub mod builder;
+pub mod tracker;
+
+use std::mem::size_of;
+
+use domain::MouseBtn;
+use windows::Win32::UI::Input::KeyboardAndMouse::{INPUT, SendInput};
+
+use crate::error::{PlatformError, PlatformResult};
+
+pub use builder::{
+    InputBatch, InputTracker, MAX_INPUT_BATCH, MAX_TRACKED_KEYS, build_key_scancode_input,
+    build_mouse_button_input, build_mouse_move_input, build_mouse_wheel_input,
+};
+
+/// Win32 `SendInput` dispatcher with atomic per-tick batching and automatic
+/// stuck-input tracking/release on hide, quit, or [`Drop`].
+#[derive(Default)]
+pub struct WinInputSender {
+    tracker: InputTracker,
+    batch: InputBatch,
+}
+
+impl WinInputSender {
+    /// Creates a new `WinInputSender` with an empty batch and tracker.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Returns a read-only view of the active stuck-input tracker.
+    #[must_use]
+    pub fn tracker(&self) -> &InputTracker {
+        &self.tracker
+    }
+
+    /// Returns a read-only view of the currently queued batch.
+    #[must_use]
+    pub fn pending_batch(&self) -> &InputBatch {
+        &self.batch
+    }
+
+    /// Queues an absolute virtual-desktop mouse move into the current tick's batch.
+    ///
+    /// If the batch is already full, flushes the current batch first before queueing.
+    pub fn queue_mouse_move(&mut self, abs_x: i32, abs_y: i32) -> PlatformResult<()> {
+        if self.batch.len() >= MAX_INPUT_BATCH {
+            self.flush_batch()?;
+        }
+        let _ = self.batch.push_mouse_move(abs_x, abs_y);
+        Ok(())
+    }
+
+    /// Queues a mouse button press/release and updates the stuck-input tracker.
+    pub fn queue_mouse_button(&mut self, button: MouseBtn, pressed: bool) -> PlatformResult<()> {
+        if self.batch.len() >= MAX_INPUT_BATCH {
+            self.flush_batch()?;
+        }
+        self.tracker.record_mouse_button(button, pressed);
+        let _ = self.batch.push_mouse_button(button, pressed);
+        Ok(())
+    }
+
+    /// Queues a vertical mouse wheel event into the current tick's batch.
+    pub fn queue_mouse_wheel(&mut self, delta: i32) -> PlatformResult<()> {
+        if delta == 0 {
+            return Ok(());
+        }
+        if self.batch.len() >= MAX_INPUT_BATCH {
+            self.flush_batch()?;
+        }
+        let _ = self.batch.push_mouse_wheel(delta);
+        Ok(())
+    }
+
+    /// Queues a hardware scancode key press/release and updates the stuck-input tracker.
+    pub fn queue_key_scancode(
+        &mut self,
+        scancode: u16,
+        extended: bool,
+        pressed: bool,
+    ) -> PlatformResult<()> {
+        if self.batch.len() >= MAX_INPUT_BATCH {
+            self.flush_batch()?;
+        }
+        self.tracker
+            .record_key_scancode(scancode, extended, pressed);
+        let _ = self.batch.push_key_scancode(scancode, extended, pressed);
+        Ok(())
+    }
+
+    /// Atomically dispatches all queued inputs in a single Win32 `SendInput` call
+    /// and clears the batch. Returns the number of events inserted by Windows.
+    pub fn flush_batch(&mut self) -> PlatformResult<u32> {
+        self.flush_batch_with(send_input_slice)
+    }
+
+    /// Dispatches the queued batch through `dispatch` and **unconditionally**
+    /// clears it, even if `dispatch` fails (e.g. UIPI-blocked `SendInput`), so
+    /// stale inputs never replay on later ticks. Test hook for [`flush_batch`](Self::flush_batch).
+    pub fn flush_batch_with<F>(&mut self, dispatch: F) -> PlatformResult<u32>
+    where
+        F: FnOnce(&[INPUT]) -> PlatformResult<u32>,
+    {
+        if self.batch.is_empty() {
+            return Ok(0);
+        }
+        let result = dispatch(self.batch.as_slice());
+        self.batch.clear();
+        result
+    }
+
+    /// Releases every currently pressed mouse button and scancode key in a single
+    /// atomic `SendInput` call, discarding any pending unsent press events.
+    pub fn release_all_stuck_inputs(&mut self) -> PlatformResult<u32> {
+        self.release_all_stuck_inputs_with(send_input_slice)
+    }
+
+    /// Same as [`release_all_stuck_inputs`](Self::release_all_stuck_inputs) but
+    /// dispatches the release events through `dispatch` (test hook). The pending
+    /// batch and tracker are cleared regardless of the dispatch result.
+    pub fn release_all_stuck_inputs_with<F>(&mut self, dispatch: F) -> PlatformResult<u32>
+    where
+        F: FnOnce(&[INPUT]) -> PlatformResult<u32>,
+    {
+        self.batch.clear();
+        if !self.tracker.has_stuck_inputs() {
+            return Ok(0);
+        }
+        let mut release_batch = InputBatch::new();
+        self.tracker.drain_release_inputs(&mut release_batch);
+        dispatch(release_batch.as_slice())
+    }
+}
+
+impl Drop for WinInputSender {
+    fn drop(&mut self) {
+        let _ = self.release_all_stuck_inputs();
+    }
+}
+
+fn send_input_slice(inputs: &[INPUT]) -> PlatformResult<u32> {
+    if inputs.is_empty() {
+        return Ok(0);
+    }
+    // SAFETY: `inputs` is a valid contiguous slice of `INPUT` structs and `cbsize`
+    // matches `size_of::<INPUT>() as i32`.
+    let sent = unsafe { SendInput(inputs, size_of::<INPUT>() as i32) };
+    if sent == 0 {
+        return Err(PlatformError::win32(
+            "SendInput",
+            windows::core::Error::from_win32(),
+        ));
+    }
+    Ok(sent)
+}

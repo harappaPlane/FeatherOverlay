@@ -1,0 +1,109 @@
+use std::fmt;
+use std::fs::{self, File};
+use std::io::{self, Write};
+use std::path::{Path, PathBuf};
+use std::thread;
+use std::time::{Duration, SystemTime};
+
+use domain::{AppConfig, ConfigError};
+
+const READ_RETRY_ATTEMPTS: usize = 3;
+const READ_RETRY_DELAY: Duration = Duration::from_millis(15);
+
+/// Errors returned when loading or validating `config.toml`.
+#[derive(Debug)]
+pub enum ConfigLoadError {
+    Io(io::Error),
+    Parse(toml::de::Error),
+    Validation(ConfigError),
+}
+
+impl fmt::Display for ConfigLoadError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Io(err) => write!(f, "config I/O error: {err}"),
+            Self::Parse(err) => write!(f, "config TOML parse error: {err}"),
+            Self::Validation(err) => write!(f, "config validation error: {err}"),
+        }
+    }
+}
+
+impl std::error::Error for ConfigLoadError {}
+
+/// Reads, parses, and validates `config.toml` with brief retries for transient file locks.
+pub fn load_config_file(path: &Path) -> Result<AppConfig, ConfigLoadError> {
+    let mut last_io_err = None;
+    let mut raw = None;
+
+    for attempt in 0..READ_RETRY_ATTEMPTS {
+        match fs::read_to_string(path) {
+            Ok(content) => {
+                raw = Some(content);
+                break;
+            }
+            Err(err) => {
+                last_io_err = Some(err);
+                if attempt + 1 < READ_RETRY_ATTEMPTS {
+                    thread::sleep(READ_RETRY_DELAY);
+                }
+            }
+        }
+    }
+
+    let content = match raw {
+        Some(c) => c,
+        None => return Err(ConfigLoadError::Io(last_io_err.unwrap())),
+    };
+
+    let parsed: AppConfig = toml::from_str(&content).map_err(ConfigLoadError::Parse)?;
+    parsed.validate().map_err(ConfigLoadError::Validation)?;
+    Ok(parsed)
+}
+
+/// Reads the file's modification timestamp (`mtime`), returning `None` if unavailable.
+#[must_use]
+pub fn file_mtime(path: &Path) -> Option<SystemTime> {
+    fs::metadata(path).ok()?.modified().ok()
+}
+
+/// Atomically writes `cfg` as TOML to `path` via a sibling temp file, `sync_all()`, and `rename`.
+///
+/// Returns the post-rename `mtime` of `path` so the caller can suppress self-triggered reloads.
+pub fn atomic_write_config(path: &Path, cfg: &AppConfig) -> io::Result<Option<SystemTime>> {
+    let serialized = toml::to_string_pretty(cfg)
+        .map_err(|err| io::Error::new(io::ErrorKind::InvalidData, err))?;
+
+    if let Some(parent) = path.parent()
+        && !parent.as_os_str().is_empty()
+    {
+        fs::create_dir_all(parent)?;
+    }
+
+    let tmp_path = temp_path_for(path);
+    {
+        let mut file = File::create(&tmp_path)?;
+        file.write_all(serialized.as_bytes())?;
+        file.sync_all()?;
+    }
+
+    if let Err(err) = fs::rename(&tmp_path, path) {
+        let _ = fs::remove_file(&tmp_path);
+        return Err(err);
+    }
+
+    Ok(file_mtime(path))
+}
+
+/// Builds a temp file path in the same directory as `target` for atomic rename.
+#[must_use]
+pub fn temp_path_for(target: &Path) -> PathBuf {
+    let file_name = target
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("config.toml");
+    let tmp_name = format!("{file_name}.tmp.{}", std::process::id());
+    match target.parent() {
+        Some(parent) if !parent.as_os_str().is_empty() => parent.join(tmp_name),
+        _ => PathBuf::from(tmp_name),
+    }
+}

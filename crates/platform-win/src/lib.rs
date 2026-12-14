@@ -1,14 +1,29 @@
-pub fn add(left: u64, right: u64) -> u64 {
-    left + right
-}
+pub mod capture;
+pub mod com;
+pub mod d3d;
+pub mod dpi;
+pub mod error;
+pub mod input;
+pub mod monitor_enum;
+pub mod timer;
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn it_works() {
-        let result = add(2, 2);
-        assert_eq!(result, 4);
-    }
-}
+pub use capture::frame_handler::{is_frame_throttled, is_surface_compatible};
+pub use capture::triple_buffer::{
+    DEFAULT_DELAY_FRAMES, DelayedReleaseQueue, TripleBufferCore, TripleBufferSlot,
+    TripleBufferState, capture_interval_ns, pick_write_index,
+};
+pub use capture::triple_core::{DIRTY_BIT, IDX_MASK};
+pub use capture::{CapturedTexture, WgcCapturer};
+pub use com::{ComMtaGuard, init_com_mta};
+pub use d3d::D3dContext;
+pub use dpi::enable_per_monitor_dpi_awareness_v2;
+pub use error::{PlatformError, PlatformResult};
+pub use input::{
+    InputBatch, InputTracker, MAX_INPUT_BATCH, MAX_TRACKED_KEYS, WinInputSender,
+    build_key_scancode_input, build_mouse_button_input, build_mouse_move_input,
+    build_mouse_wheel_input,
+};
+pub use monitor_enum::{
+    MonitorInfo, MonitorSnapshot, build_monitor_snapshot, compute_layout_hash, enumerate_monitors,
+};
+pub use timer::{HighResTimer, duration_to_due_time_100ns};

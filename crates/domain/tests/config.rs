@@ -1,0 +1,113 @@
+use domain::{AppConfig, ConfigError};
+
+#[test]
+fn config_defaults_and_inclusive_boundaries_pass() {
+    assert_eq!(AppConfig::default().validate(), Ok(()));
+
+    let mut min_cfg = AppConfig::default();
+    min_cfg.display.diagonal_meters = 0.3;
+    min_cfg.display.opacity = 0.1;
+    min_cfg.performance.input_fps = 30;
+    min_cfg.performance.capture_fps = 5;
+    min_cfg.performance.idle_fps = 5;
+    min_cfg.input.trigger_press_threshold = 0.5;
+    min_cfg.input.trigger_release_threshold = 0.1;
+    min_cfg.input.double_click_window_ms = 50;
+    min_cfg.input.double_click_snap_radius_px = 0;
+    min_cfg.input.scroll_sensitivity = 0.1;
+    min_cfg.input.stick_deadzone = 0.05;
+    min_cfg.input.grab_depth_speed = 0.2;
+    min_cfg.input.grab_min_distance = 0.2;
+    min_cfg.input.grab_max_distance = 1.0;
+    min_cfg.keyboard.width_meters = 0.3;
+    min_cfg.keyboard.tilt_degrees = 0.0;
+    min_cfg.wrist.width_meters = 0.06;
+    min_cfg.wrist.show_angle_deg = 20.0;
+    min_cfg.wrist.hide_angle_deg = 25.0;
+    min_cfg.wrist.battery_poll_sec = 5;
+    assert_eq!(min_cfg.validate(), Ok(()));
+
+    let mut max_cfg = AppConfig::default();
+    max_cfg.display.diagonal_meters = 5.0;
+    max_cfg.display.opacity = 1.0;
+    max_cfg.performance.input_fps = 240;
+    max_cfg.performance.capture_fps = 144;
+    max_cfg.performance.idle_fps = 30;
+    max_cfg.input.trigger_press_threshold = 0.99;
+    max_cfg.input.trigger_release_threshold = 0.94;
+    max_cfg.input.double_click_window_ms = 800;
+    max_cfg.input.double_click_snap_radius_px = 50;
+    max_cfg.input.scroll_sensitivity = 10.0;
+    max_cfg.input.stick_deadzone = 0.5;
+    max_cfg.input.grab_depth_speed = 5.0;
+    max_cfg.input.grab_min_distance = 1.0;
+    max_cfg.input.grab_max_distance = 10.0;
+    max_cfg.keyboard.width_meters = 2.0;
+    max_cfg.keyboard.tilt_degrees = 60.0;
+    max_cfg.wrist.width_meters = 0.25;
+    max_cfg.wrist.show_angle_deg = 80.0;
+    max_cfg.wrist.hide_angle_deg = 90.0;
+    max_cfg.wrist.battery_poll_sec = 60;
+    assert_eq!(max_cfg.validate(), Ok(()));
+
+    // Exact release == press - 0.05 boundary (including f32-sensitive pairs like 0.85/0.80)
+    for (press, release) in [(0.85_f32, 0.80_f32), (0.80, 0.75), (0.50, 0.45)] {
+        let mut exact = AppConfig::default();
+        exact.input.trigger_press_threshold = press;
+        exact.input.trigger_release_threshold = release;
+        assert_eq!(
+            exact.validate(),
+            Ok(()),
+            "expected press={press}, release={release} to pass"
+        );
+    }
+}
+
+#[test]
+fn config_rejects_invalid_invariants_and_out_of_range() {
+    for (press, release) in [(0.85_f32, 0.81_f32), (0.80, 0.76)] {
+        let mut bad = AppConfig::default();
+        bad.input.trigger_press_threshold = press;
+        bad.input.trigger_release_threshold = release;
+        assert!(
+            matches!(bad.validate(), Err(ConfigError::InvalidInvariant { .. })),
+            "expected press={press}, release={release} to fail"
+        );
+    }
+
+    let mut bad = AppConfig::default();
+    bad.input.grab_min_distance = 1.0;
+    bad.input.grab_max_distance = 1.0;
+    assert!(matches!(
+        bad.validate(),
+        Err(ConfigError::InvalidInvariant { .. })
+    ));
+
+    let mut bad = AppConfig::default();
+    bad.wrist.show_angle_deg = 50.0;
+    bad.wrist.hide_angle_deg = 54.9;
+    assert!(matches!(
+        bad.validate(),
+        Err(ConfigError::InvalidInvariant { .. })
+    ));
+
+    let invalid_mutators: [fn(&mut AppConfig); 12] = [
+        |c| c.display.diagonal_meters = 0.29,
+        |c| c.display.opacity = 1.01,
+        |c| c.display.opacity = f32::NAN,
+        |c| c.input.grab_depth_speed = f32::INFINITY,
+        |c| c.input.stick_deadzone = f32::NEG_INFINITY,
+        |c| c.performance.input_fps = 29,
+        |c| c.performance.capture_fps = 145,
+        |c| c.performance.idle_fps = 31,
+        |c| c.keyboard.width_meters = 2.01,
+        |c| c.keyboard.tilt_degrees = -0.1,
+        |c| c.wrist.battery_poll_sec = 61,
+        |c| c.input.double_click_snap_radius_px = 51,
+    ];
+    for mutate in invalid_mutators {
+        let mut c = AppConfig::default();
+        mutate(&mut c);
+        assert!(matches!(c.validate(), Err(ConfigError::OutOfRange { .. })));
+    }
+}

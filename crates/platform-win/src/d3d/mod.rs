@@ -1,0 +1,137 @@
+mod texture;
+
+use windows::Graphics::DirectX::Direct3D11::IDirect3DDevice;
+use windows::Win32::Foundation::HMODULE;
+use windows::Win32::Graphics::Direct3D::{
+    D3D_DRIVER_TYPE_HARDWARE, D3D_FEATURE_LEVEL, D3D_FEATURE_LEVEL_11_0, D3D_FEATURE_LEVEL_11_1,
+};
+use windows::Win32::Graphics::Direct3D11::{
+    D3D11_CREATE_DEVICE_BGRA_SUPPORT, D3D11_SDK_VERSION, D3D11CreateDevice, ID3D11Device,
+    ID3D11DeviceContext, ID3D11Multithread,
+};
+use windows::Win32::Graphics::Dxgi::IDXGIDevice;
+use windows::Win32::System::WinRT::Direct3D11::CreateDirect3D11DeviceFromDXGIDevice;
+use windows::core::Interface;
+
+use crate::error::{PlatformError, PlatformResult};
+
+/// Hardware D3D11 device, immediate context, and WinRT `IDirect3DDevice` wrapper
+/// configured with BGRA support and `ID3D11Multithread` protection enabled.
+#[derive(Clone)]
+pub struct D3dContext {
+    device: ID3D11Device,
+    context: ID3D11DeviceContext,
+    winrt_device: IDirect3DDevice,
+    feature_level: D3D_FEATURE_LEVEL,
+}
+
+// SAFETY: `D3dContext::new()` enables `ID3D11Multithread::SetMultithreadProtected(true)`,
+// making `ID3D11Device`, `ID3D11DeviceContext`, and the agile WinRT `IDirect3DDevice`
+// safe to share across the WGC worker thread and the main thread.
+unsafe impl Send for D3dContext {}
+unsafe impl Sync for D3dContext {}
+
+impl D3dContext {
+    /// Initializes a hardware D3D11 device (Feature Level 11.1 / 11.0) with
+    /// `D3D11_CREATE_DEVICE_BGRA_SUPPORT`, enables `ID3D11Multithread` protection,
+    /// and wraps the underlying `IDXGIDevice` as a WinRT [`IDirect3DDevice`].
+    pub fn new() -> PlatformResult<Self> {
+        let feature_levels = [D3D_FEATURE_LEVEL_11_1, D3D_FEATURE_LEVEL_11_0];
+        let mut device: Option<ID3D11Device> = None;
+        let mut context: Option<ID3D11DeviceContext> = None;
+        let mut feature_level = D3D_FEATURE_LEVEL(0);
+
+        // SAFETY: Output pointers are valid local stack variables; feature_levels
+        // slice is valid for the duration of the call.
+        unsafe {
+            D3D11CreateDevice(
+                None,
+                D3D_DRIVER_TYPE_HARDWARE,
+                HMODULE::default(),
+                D3D11_CREATE_DEVICE_BGRA_SUPPORT,
+                Some(&feature_levels),
+                D3D11_SDK_VERSION,
+                Some(&mut device),
+                Some(&mut feature_level),
+                Some(&mut context),
+            )
+            .map_err(|err| PlatformError::d3d("D3D11CreateDevice", err))?;
+        }
+
+        let device = device.ok_or(PlatformError::InvalidArgument(
+            "D3D11CreateDevice returned null device",
+        ))?;
+        let context = context.ok_or(PlatformError::InvalidArgument(
+            "D3D11CreateDevice returned null context",
+        ))?;
+
+        let multithread: ID3D11Multithread = device
+            .cast()
+            .map_err(|err| PlatformError::d3d("QueryInterface<ID3D11Multithread>", err))?;
+        // SAFETY: Enabling multithread protection on a freshly created D3D11 device
+        // is required before sharing its immediate context across WGC and main threads.
+        unsafe {
+            let _ = multithread.SetMultithreadProtected(true);
+        }
+
+        let dxgi_device: IDXGIDevice = device
+            .cast()
+            .map_err(|err| PlatformError::d3d("QueryInterface<IDXGIDevice>", err))?;
+        // SAFETY: `dxgi_device` is a valid COM interface from `device`.
+        let inspectable = unsafe { CreateDirect3D11DeviceFromDXGIDevice(&dxgi_device) }
+            .map_err(|err| PlatformError::d3d("CreateDirect3D11DeviceFromDXGIDevice", err))?;
+        let winrt_device: IDirect3DDevice = inspectable
+            .cast()
+            .map_err(|err| PlatformError::d3d("cast<IDirect3DDevice>", err))?;
+
+        Ok(Self {
+            device,
+            context,
+            winrt_device,
+            feature_level,
+        })
+    }
+
+    /// Returns a reference to the underlying `ID3D11Device`.
+    #[must_use]
+    pub fn device(&self) -> &ID3D11Device {
+        &self.device
+    }
+
+    /// Returns a reference to the immediate `ID3D11DeviceContext`.
+    #[must_use]
+    pub fn context(&self) -> &ID3D11DeviceContext {
+        &self.context
+    }
+
+    /// Returns a reference to the WinRT `IDirect3DDevice` used by WGC.
+    #[must_use]
+    pub fn winrt_device(&self) -> &IDirect3DDevice {
+        &self.winrt_device
+    }
+
+    /// Returns the negotiated D3D feature level.
+    #[must_use]
+    pub fn feature_level(&self) -> D3D_FEATURE_LEVEL {
+        self.feature_level
+    }
+
+    /// Returns `true` if the D3D11 device has been removed or reset.
+    #[must_use]
+    pub fn is_device_lost(&self) -> bool {
+        // SAFETY: `GetDeviceRemovedReason` is a read-only COM query on a valid device.
+        unsafe { self.device.GetDeviceRemovedReason() }.is_err()
+    }
+
+    /// Returns `Ok(())` when the device is healthy, or [`PlatformError::DeviceLost`]
+    /// with the underlying `HRESULT` if removed/reset.
+    pub fn check_device_status(&self) -> PlatformResult<()> {
+        // SAFETY: `GetDeviceRemovedReason` is a read-only COM query on a valid device.
+        match unsafe { self.device.GetDeviceRemovedReason() } {
+            Ok(()) => Ok(()),
+            Err(err) => Err(PlatformError::DeviceLost {
+                reason: err.code().0,
+            }),
+        }
+    }
+}

@@ -57,3 +57,7 @@ Before reporting a task done, run and verify all checks pass with zero warnings:
 2. `crates/vr-openvr` (`FnTable` dynamic loader, `IVROverlay`, `IVRInput` + `actions.json`, battery polling)
 3. `crates/platform-win` (DPI V2, D3D11 device + triple buffer, WGC capture, `SendInput`)
 4. `crates/app` (main loop, `config.toml` polling/write-back, `tiny-skia` VR keyboard & Wrist Watch UI)
+
+## 7. Git Branching Workflow
+- Before starting any new task or feature, always switch to `develop` and pull the latest changes (`git checkout develop` → `git pull`), then create a new feature/task branch from `develop` (`git checkout -b <branch-name> develop`).
+- **Never** develop or commit directly on `main` or `develop`.

@@ -1,0 +1,158 @@
+use std::fmt;
+use std::path::PathBuf;
+use std::time::Duration;
+
+use domain::PerformanceConfig;
+use platform_win::PlatformError;
+use vr_openvr::VrError;
+
+/// Parsed CLI options for the VR overlay application.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CliOptions {
+    pub config_path: PathBuf,
+    pub register_manifest: bool,
+    pub manifest_path: PathBuf,
+    pub actions_path: PathBuf,
+}
+
+impl Default for CliOptions {
+    fn default() -> Self {
+        Self {
+            config_path: PathBuf::from("config.toml"),
+            register_manifest: false,
+            manifest_path: PathBuf::from("assets/manifest.vrmanifest"),
+            actions_path: PathBuf::from("assets/actions.json"),
+        }
+    }
+}
+
+/// Top-level runtime errors returned by [`super::run`].
+#[derive(Debug)]
+pub enum AppError {
+    Vr(VrError),
+    Platform(PlatformError),
+    Cli(String),
+}
+
+impl fmt::Display for AppError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Vr(err) => write!(f, "OpenVR error: {err}"),
+            Self::Platform(err) => write!(f, "Windows platform error: {err}"),
+            Self::Cli(msg) => write!(f, "CLI error: {msg}"),
+        }
+    }
+}
+
+impl std::error::Error for AppError {}
+
+impl From<VrError> for AppError {
+    fn from(value: VrError) -> Self {
+        Self::Vr(value)
+    }
+}
+
+impl From<PlatformError> for AppError {
+    fn from(value: PlatformError) -> Self {
+        Self::Platform(value)
+    }
+}
+
+/// Parses command-line arguments (excluding `argv[0]`).
+///
+/// Supported flags:
+/// - `--config <path>`
+/// - `--register-manifest`
+/// - `--manifest <path>`
+/// - `--actions <path>`
+pub fn parse_cli_args<I, S>(args: I) -> Result<CliOptions, String>
+where
+    I: IntoIterator<Item = S>,
+    S: AsRef<str>,
+{
+    let mut opts = CliOptions::default();
+    let mut iter = args.into_iter();
+
+    while let Some(arg) = iter.next() {
+        match arg.as_ref() {
+            "--config" => {
+                let val = iter
+                    .next()
+                    .ok_or_else(|| "missing value for --config".to_owned())?;
+                opts.config_path = PathBuf::from(val.as_ref());
+            }
+            "--register-manifest" => {
+                opts.register_manifest = true;
+            }
+            "--manifest" => {
+                let val = iter
+                    .next()
+                    .ok_or_else(|| "missing value for --manifest".to_owned())?;
+                opts.manifest_path = PathBuf::from(val.as_ref());
+            }
+            "--actions" => {
+                let val = iter
+                    .next()
+                    .ok_or_else(|| "missing value for --actions".to_owned())?;
+                opts.actions_path = PathBuf::from(val.as_ref());
+            }
+            unknown => {
+                return Err(format!("unknown argument: {unknown}"));
+            }
+        }
+    }
+
+    Ok(opts)
+}
+
+/// Returns `true` when any interactive overlay (desktop, keyboard, or wrist UI) is visible
+/// and the main loop should run at `input_fps` rather than `idle_fps`.
+#[must_use]
+pub const fn is_active_loop_mode(
+    desktop_visible: bool,
+    keyboard_visible: bool,
+    wrist_visible: bool,
+) -> bool {
+    desktop_visible || keyboard_visible || wrist_visible
+}
+
+/// Computes the target main-loop frame interval based on whether active interaction mode is on.
+///
+/// Uses `cfg.input_fps` when active (e.g. 90Hz = 11.11ms) and `cfg.idle_fps`
+/// when all overlays are hidden (e.g. 15Hz = 66.67ms).
+#[must_use]
+pub fn target_frame_interval(active: bool, cfg: &PerformanceConfig) -> Duration {
+    let fps = if active {
+        cfg.input_fps.max(1)
+    } else {
+        cfg.idle_fps.max(1)
+    };
+    Duration::from_nanos(1_000_000_000 / u64::from(fps))
+}
+
+/// Clamps raw `(hour, minute, second)` fields into `0..=23`, `0..=59`, `0..=59`.
+#[must_use]
+pub const fn clamp_hms(hour: u16, minute: u16, second: u16) -> (u8, u8, u8) {
+    let h = if hour > 23 { 23 } else { hour as u8 };
+    let m = if minute > 59 { 59 } else { minute as u8 };
+    let s = if second > 59 { 59 } else { second as u8 };
+    (h, m, s)
+}
+
+/// Converts a duration since UNIX epoch into `(hours, minutes, seconds)` in `0..24 / 0..60 / 0..60`.
+#[must_use]
+pub const fn wall_clock_hms(since_epoch: Duration) -> (u8, u8, u8) {
+    let total_secs = since_epoch.as_secs();
+    let hours = ((total_secs / 3600) % 24) as u8;
+    let minutes = ((total_secs / 60) % 60) as u8;
+    let seconds = (total_secs % 60) as u8;
+    (hours, minutes, seconds)
+}
+
+/// Returns the current OS local wall-clock `(hours, minutes, seconds)` via Win32 `GetLocalTime`.
+#[must_use]
+pub fn current_clock_hms() -> (u8, u8, u8) {
+    // SAFETY: `GetLocalTime` fills a stack-allocated `SYSTEMTIME` with no preconditions.
+    let st = unsafe { windows::Win32::System::SystemInformation::GetLocalTime() };
+    clamp_hms(st.wHour, st.wMinute, st.wSecond)
+}

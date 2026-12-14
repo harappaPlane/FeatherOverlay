@@ -1,0 +1,68 @@
+use glam::Affine3A;
+
+pub use crate::types::INITIAL_COMMAND_CAPACITY;
+use crate::types::{
+    DeviceRole, KeyVisualState, KeyboardLayoutKind, LaserVisual, MouseBtn, OverlayId,
+};
+
+/// Pre-allocated reusable command buffer cleared each tick to guarantee 0 allocations.
+pub type CommandBuffer = Vec<AppCommand>;
+
+/// Creates a new `CommandBuffer` with `INITIAL_COMMAND_CAPACITY`.
+#[must_use]
+pub fn new_command_buffer() -> CommandBuffer {
+    Vec::with_capacity(INITIAL_COMMAND_CAPACITY)
+}
+
+/// Side-effect commands produced by `AppState::tick` for the imperative shell.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum AppCommand {
+    /// Moves the OS cursor in virtual desktop absolute coordinates (`0..=65535`).
+    MoveMouseAbs { x: i32, y: i32 },
+    /// Presses or releases a mouse button.
+    MouseButton { button: MouseBtn, pressed: bool },
+    /// Emits a vertical mouse wheel delta (`WHEEL_DELTA` units, e.g. `120`).
+    MouseWheel { delta: i32 },
+    /// Emits a hardware scancode keyboard event (`KEYEVENTF_SCANCODE`).
+    KeyScanCode {
+        scancode: u16,
+        extended: bool,
+        pressed: bool,
+    },
+    /// Safety command instructing the shell to release any stuck buttons or keys.
+    ReleaseAllInputs,
+    /// Updates an overlay's world-space transform.
+    SetOverlayTransform {
+        target: OverlayId,
+        transform: Affine3A,
+    },
+    /// Updates an overlay's transform relative to a tracked device role.
+    SetOverlayTransformTrackedDevice {
+        target: OverlayId,
+        role: DeviceRole,
+        transform: Affine3A,
+    },
+    /// Shows or hides an overlay.
+    SetOverlayVisible { target: OverlayId, visible: bool },
+    /// Sets an overlay's physical width in meters.
+    SetOverlayWidth {
+        target: OverlayId,
+        width_meters: f32,
+    },
+    /// Sets an overlay's alpha opacity (`0.1..=1.0`).
+    SetOverlayAlpha { target: OverlayId, alpha: f32 },
+    /// Updates the laser billboard pose, UV crop, and hit dot.
+    UpdateLaser(LaserVisual),
+    /// Enables or disables the high-priority OpenVR action set.
+    SetHighPriorityActionSet { active: bool },
+    /// Switches the WGC capture target to another monitor index.
+    SwitchMonitor { index: usize },
+    /// Requests differential redraw of a single key on the VR keyboard texture.
+    RedrawKeyboardKey { key_idx: u8, state: KeyVisualState },
+    /// Requests rebuilding the keyboard base texture for a new layout.
+    SetKeyboardLayout(KeyboardLayoutKind),
+    /// Requests differential redraw of the wrist watch UI texture.
+    RedrawWristUi,
+    /// Requests asynchronous atomic write-back of `config.toml`.
+    SaveConfigAsync,
+}
