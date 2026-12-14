@@ -1,0 +1,80 @@
+{
+  "default_bindings": [
+    {
+      "controller_type": "knuckles",
+      "binding_url": "bindings_knuckles.json"
+    },
+    {
+      "controller_type": "oculus_touch",
+      "binding_url": "bindings_oculus_touch.json"
+    },
+    {
+      "controller_type": "vive_controller",
+      "binding_url": "bindings_vive_controller.json"
+    }
+  ],
+  "action_sets": [
+    {
+      "name": "/actions/global",
+      "usage": "leftright"
+    },
+    {
+      "name": "/actions/overlay_active",
+      "usage": "leftright"
+    }
+  ],
+  "actions": [
+    {
+      "name": "/actions/global/in/pose_hand",
+      "type": "pose"
+    },
+    {
+      "name": "/actions/global/in/toggle_overlay",
+      "type": "boolean"
+    },
+    {
+      "name": "/actions/global/in/toggle_keyboard",
+      "type": "boolean"
+    },
+    {
+      "name": "/actions/global/in/grab",
+      "type": "boolean"
+    },
+    {
+      "name": "/actions/global/in/switch_monitor",
+      "type": "boolean"
+    },
+    {
+      "name": "/actions/global/in/reset_overlay_pose",
+      "type": "boolean"
+    },
+    {
+      "name": "/actions/overlay_active/in/trigger",
+      "type": "vector1"
+    },
+    {
+      "name": "/actions/overlay_active/in/right_click_mod",
+      "type": "boolean"
+    },
+    {
+      "name": "/actions/overlay_active/in/scroll_or_depth",
+      "type": "vector2"
+    }
+  ],
+  "localization": [
+    {
+      "language_tag": "en_US",
+      "/actions/global": "Global Overlay Controls",
+      "/actions/overlay_active": "Active Overlay Interaction",
+      "/actions/global/in/pose_hand": "Controller Pointer Pose",
+      "/actions/global/in/toggle_overlay": "Toggle Desktop Overlay",
+      "/actions/global/in/toggle_keyboard": "Toggle VR Keyboard",
+      "/actions/global/in/grab": "Grab Overlay",
+      "/actions/global/in/switch_monitor": "Switch Monitor",
+      "/actions/global/in/reset_overlay_pose": "Reset Overlay Pose to HMD Front",
+      "/actions/overlay_active/in/trigger": "Click / Drag Trigger",
+      "/actions/overlay_active/in/right_click_mod": "Right-Click Modifier",
+      "/actions/overlay_active/in/scroll_or_depth": "Scroll / Grab Depth"
+    }
+  ]
+}

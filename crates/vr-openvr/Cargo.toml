@@ -5,3 +5,8 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+domain = { path = "../domain" }
+arrayvec.workspace = true
+glam.workspace = true
+libloading.workspace = true
+tiny-skia.workspace = true
