@@ -1,103 +1,137 @@
 ---
 name: swarm-dev-workflow
 description: >-
-  `/swarm` を使ってマイルストーンやステップ単位の実装を行う際の、Implementer・Tester・Coordinator/Reviewer のロール分離ワークフローとブリーフテンプレートを提供する。Swarm でファイル所有権を分離しつつ、実装・テスト・品質ゲート・コードレビューを一貫して回したいときに使用する。
+  `/swarm` を使って機能単位（縦切り）の実装・仕様ベーステスト・敵対的監査を一貫して回すための
+  Coordinator 専用オーケストレーション手順と軽量ブリーフテンプレートを提供する。
+  Swarm の全体進行・契約フリーズ・ロール間ハンドオフの正本として使用する。
 ---
 
-# Swarm 開発ワークフロー (Implementer / Tester / Reviewer 分離型)
+# Swarm 開発ワークフロー（Coordinator / 5 ステージ縦切り型）
 
-## 概要・トリガー条件
+## 概要・適用条件
 
-以下の条件に当てはまるタスクで本スキルを適用する。
+- ユーザーが `/swarm` を指定して、機能・バグ修正・マイルストーン改修を行う場合に適用する。
+- クレート単位の水平スライスではなく、**1 機能・1 改修を関連クレート貫通（縦切り）＋境界テスト＋独立監査込みで 1 PR** として完結させる。
+- 本スキルは **全体進行・ブランチ準備・ハンドオフ規約の単一正本** とし、各ワーカー固有の実行ルールはロール別スキルへ委譲する。
 
-- ユーザーが `/swarm` を指定して、マイルストーンまたはステップ単位の機能実装・改修を行う場合
-- 実装者 (`implementer`)・テスト担当 (`tester`)・統括兼レビュアー (`coordinator`) の責務とファイル所有権を明確に分離し、品質ゲート (`scripts/check_quality.ps1`) を通したうえでコードレビューまで完結させたい場合
+## ロール分担と担当スキル
 
-## ロール分担とモデル割り当て
-
-| ロール | Roster 名 | 推奨モデル | ファイル所有権 | 主な責務・制約 |
+| ロール | Roster 名 | 担当スキル | ファイル所有権 | 主な責務 |
 | :--- | :--- | :--- | :--- | :--- |
-| **Coordinator / Reviewer** | `coordinator` (会話ホスト) | 現在のモデル | `plan.json` 等（コードは編集しない） | 作業開始前のブランチ準備（`develop` 最新化・作業ブランチ作成）、計画策定、所有権の非重複管理、`plan.json` 作成。品質ゲート通過後に実装とテストをレビューし、差し戻しまたは承認・最終報告を行う。 |
-| **Implementer** | `implementer` | `gemini-4-hydrogen-high` *(ユーザー指定で変更可)* | 対象クレートの `src/**`, `Cargo.toml` | `GEMINI.md`・`docs/design.md` に準拠して実装。200行ソフト / 250行ハード上限を厳守。`cargo fmt` / `cargo check` / `cargo clippy -- -D warnings` 通過後、`@tester [done] <summary>` を投稿。`tests/**` は編集禁止。 |
-| **Tester** | `tester` | `gemini-4-hydrogen-high` *(ユーザー指定で変更可)* | 対象クレートの `tests/**` のみ | 境界値・異常系／不正入力・（該当箇所の）`dhat` ゼロアロケーション検証を中心にテスト作成。`src/**` は編集禁止（バグは `@implementer` へ報告）。`powershell -ExecutionPolicy Bypass -File scripts/check_quality.ps1` 全通過後、`@coordinator [done] <summary>` を投稿。 |
-| **Monitor** | `monitor` | Coordinator のデフォルトモデル | なし（読み取り専用） | `swarm_monitor` スキルを読み込み、Swarm 全体の停滞（stall）検知と解除のみを担当する。 |
+| **Coordinator** | `coordinator` (ホスト) | `swarm-dev-workflow` (本スキル) | `plan.json` 等（コード編集不可） | ブランチ準備、Stage 1 契約フリーズ、所有権管理、軽量ブリーフ配布、最終承認・ワーカー終了。 |
+| **Implementer** | `implementer` | `swarm-implementer` | 対象クレートの `src/**`, `Cargo.toml`, `assets/**` | 契約と外部 API 仕様に基づき実装。`fmt` / `check` / `clippy` 通過後に引き渡し。 |
+| **Tester** | `tester` | `swarm-tester` | 対象クレートの `tests/**` のみ | `implementer` と **並列起動** し、実装を見ずに仕様・契約からブラックボックステストを先書き。結合後に `check_quality.ps1` を実行。 |
+| **Auditor** | `auditor` | `vr-overlay-audit` | なし（読み取り専用） | **コンテキスト非共有（`fork` 禁止）で新規起動**。クレート横断・敵対的視点で P0/P1 の再現シナリオを探索。 |
+| **Monitor** | `monitor` | `swarm_monitor` | なし（読み取り専用） | Swarm 全体の停滞（stall）検知と解除のみを担当。 |
 
-## ハンドオフと協調フロー
+- 推奨モデル: ユーザー指定がなければ Coordinator と同一モデル（または既存運用に合わせ `implementer` / `tester` に指定モデル）を使用する。
+
+## 5 ステージ協調フロー（ハンドオフ規約の正本）
 
 ```text
-coordinator (ブランチ準備: develop 最新化 → 作業ブランチ作成 / 計画・plan.json・ブリーフ配布)
+[Stage 1] coordinator: ブランチ準備 + 契約・仕様フリーズ（外部API・境界契約・異常系を確定）
    │
+   ▼  implementer & tester を同時起動（並列）
+[Stage 2] implementer (src/** 実装)  ∥  tester (仕様・契約から tests/** 先書き)
+   │  implementer 完了 ──▶ @tester [done] <変更概要・ファイル一覧>
    ▼
-implementer (src/** 実装 + fmt / check / clippy)
-   │  @tester [done] <変更概要>
+[Stage 3] tester: 境界結合テスト追加 + check_quality.ps1 全通過検証
+   ├── バグ・契約違反あり ──▶ @implementer [fix] <再現条件・期待値・実測値>
+   └── 全ゲート通過 ──▶ @coordinator [done] <テスト一覧・ゲート結果・警告有無>
    ▼
-tester (tests/** 作成 + check_quality.ps1 実行) ──▶ バグ発見時は @implementer へ差し戻し
-   │  @coordinator [done] <テスト結果・ゲート結果>
+[Stage 4] coordinator: auditor をフレッシュ起動（fork 禁止・読み取り専用）
+   │  auditor: vr-overlay-audit に従い敵対的監査を実施
+   ├── P0/P1 発見 ──▶ @coordinator [findings] ──▶ coordinator が修正・回帰テストを指示（Stage 2/3 へ戻す）
+   └── P0/P1 ゼロ ──▶ @coordinator [pass]
    ▼
-coordinator (コードレビュー)
-   ├── 修正あり ──▶ @implementer または @tester へ修正依頼
-   └── 承認 ──▶ ワーカー終了 (kill) ・最終 [done] ・ユーザーへ報告
+[Stage 5] coordinator: 最終確認 → ワーカー終了 (kill) → PR 案内・実機スモーク項目提示
 ```
 
-### Coordinator の開始手順（ブランチ準備）
+## Coordinator の開始手順
 
-ワーカーを起動する前に、必ず以下を実施して作業ブランチを用意する（`main` や `develop` 上での直接開発は禁止）。
+### 1. ブランチ準備（ワーカー起動前に必須）
 
-1. `git checkout develop` で `develop` ブランチへ切り替える
-2. `git pull` で最新の `develop` を取得する（リモート未設定・未プッシュ時はローカルの最新状態を確認）
-3. `git checkout -b <branch-name> develop` で `develop` から新規作業ブランチを作成する（例: `feat/step1-domain`）
-4. `git branch -a` / `git status -sb` で作業ブランチ上にいることを確認してからワーカーへブリーフを配布する
+`main` / `develop` 上での直接開発は禁止（`GEMINI.md` 準拠）。
 
-### Coordinator のレビュー観点
+1. `git checkout develop`
+2. `git pull origin develop`
+3. `git checkout -b <branch-name> develop`（例: `fix/pr-a-input-gpu-safety`）
+4. `git status -sb` で作業ブランチ上かつクリーンであることを確認
 
-`@coordinator [done]` を受け取ったら、以下を確認してから承認または差し戻しを行う。
+### 2. Stage 1: 契約・仕様フリーズ（着工前に 3 点を確定）
 
-1. **行数制限**: 非例外 `.rs` ファイルが 200行ソフト / 250行ハード上限に収まっているか
-2. **仕様準拠**: `GEMINI.md` のガードレールおよび `docs/design.md` の設計と齟齬がないか
-3. **エッジケース**: 境界値・異常系・リソース解放（Drop 等）・ゼロアロケーション要件がテストで担保されているか
-4. **品質ゲート**: `scripts/check_quality.ps1` の全項目（`fmt` / `clippy` / `test` / `zero_alloc` / 行数チェック）がエラー・警告ゼロで通過しているか
+ブリーフ配布前に以下を明文化し、`implementer`・`tester` 双方のブリーフに同じ契約を含める。
 
-## 再利用可能なブリーフテンプレート
+1. **クレート間契約**: 座標系（`/pose/raw` vs `/pose/tip` 等）、状態管理の正本（例: `tracker` は送信済みのみ記録）、リソース解放の起点（例: 表示切替時）、失敗時の次ティック挙動。
+2. **外部 API / OS 仕様の一次確認**: 変更対象の OpenVR イベント/Action Set・WGC・D3D11・Win32 API 仕様に前提ズレがないか事前確認。
+3. **検証すべき異常系・時系列リスト**: 多ティック保持・部分失敗リトライ・`NaN`/特異値・`90Hz × 30fps` 位相ズレ等の必須ケース。
 
-### `implementer` 用テンプレート
+## 軽量ブリーフテンプレート
+
+手順の重複を避けるため、各ワーカーには **担当スキルの読み込み指示 + タスク固有の契約・所有権のみ** を渡す。
+
+### `implementer` 用ブリーフ
 
 ```markdown
-あなたは `implementer` です。<マイルストーン/ステップ名> の実装を担当します。
+あなたは `implementer` です。まず `.agents/skills/swarm-implementer/SKILL.md` を読み込み、その手順に従って実装してください。
+
+## 対象タスク
+- <タスク概要・該当 TODO ID（例: P0-01, P0-03）>
 
 ## 所有権
-- 編集可能: `<対象クレート>/src/**`, `<対象クレート>/Cargo.toml`
-- 編集禁止: `tests/**` および上記以外のファイル
+- 編集可能: `<対象クレート>/src/**`, `<対象クレート>/Cargo.toml`（必要時 `assets/**`）
+- 編集禁止: `tests/**` および上記以外
 
-## 要件・参照資料
-- `GEMINI.md` の技術ガードレールと `docs/design.md`（該当セクション: <セクション名>）に準拠すること
-- 1ファイル 200行（ソフト）/ 250行（ハード）上限を厳守すること
-- 実装内容:
-  - <要件1>
-  - <要件2>
+## Stage 1 確定契約
+- クレート間契約: <記載>
+- 外部 API 前提: <記載>
+- 考慮必須の異常系・時系列: <記載>
 
-## 完了条件・ハンドオフ
-1. `cargo fmt --all` を適用し、`cargo check --workspace --all-targets` および `cargo clippy --workspace --all-targets -- -D warnings` が警告ゼロで通ること
-2. 完了したら変更ファイル一覧と設計上の要点を添えて `@tester [done] <summary>` を投稿し、`swarm_wait` で待機すること
+## 完了ハンドオフ
+- 完了後、`@tester [done] <変更ファイルと要点>` を投稿して待機してください。
 ```
 
-### `tester` 用テンプレート
+### `tester` 用ブリーフ
 
 ```markdown
-あなたは `tester` です。<マイルストーン/ステップ名> のテスト作成と品質ゲート検証を担当します。
+あなたは `tester` です。まず `.agents/skills/swarm-tester/SKILL.md` を読み込み、その手順に従って仕様ベーステストと品質ゲート検証を行ってください。
+
+## 対象タスク
+- <タスク概要・該当 TODO ID>
 
 ## 所有権
 - 編集可能: `<対象クレート>/tests/**` のみ
-- 編集禁止: `src/**`, `Cargo.toml` および上記以外のファイル
+- 編集禁止: `src/**`, `Cargo.toml`, `assets/**`
 
-## 待機・作業開始条件
-- `@implementer` から `@tester [done]` が届くまで待機し、届き次第テスト実装を開始すること（先に `docs/design.md` 等を読んでテスト設計を準備してよい）
+## Stage 1 確定契約（仕様先書きの正本）
+- 参照設計: `docs/spec.md` / `docs/design.md`（該当セクション: <セクション名>）
+- クレート間契約: <記載>
+- 必須検証ケース（多ティック・発火実績・境界結合）: <記載>
 
-## テスト観点
-- 正常系に加え、境界値・異常系／不正入力・状態遷移のコーナーケースを重点的に網羅すること
-- 該当クレート（`crates/domain` 等）では `dhat` によるゼロアロケーション検証テストを含めること
-- 実装側のバグを見つけた場合は `src/**` を直接修正せず、再現条件と期待値を明記して `@implementer` へ報告すること
-
-## 完了条件・ハンドオフ
-1. `powershell -ExecutionPolicy Bypass -File scripts/check_quality.ps1` を実行し、全ゲートが警告・失敗ゼロで通過すること
-2. 全通過したらテスト内容とゲート結果を簡潔にまとめ、`@coordinator [done] <summary>` を投稿して `swarm_wait` で待機すること
+## 完了ハンドオフ
+- `@implementer [done]` を待たずに仕様からテスト設計・先書きを開始し、実装完了後に結合実行・`check_quality.ps1` を通してください。
+- バグ発見時は `@implementer [fix] <再現条件・期待値・実測値>` で差し戻し、全通過後に `@coordinator [done] <テスト概要・ゲート結果>` を投稿してください。
 ```
+
+### `auditor` 用ブリーフ（Stage 3 完了後にフレッシュ起動・`fork` 禁止）
+
+```markdown
+あなたは `auditor` です。まず `.agents/skills/vr-overlay-audit/SKILL.md` を読み込み、その手順に従って敵対的監査を行ってください。
+
+## 監査対象
+- ブランチ: `<branch-name>`（ベース: `develop`）
+- 主な変更対象・関連境界: <変更クレート・TODO ID>
+
+## 制約
+- 読み取り専用（ファイル編集禁止）。実装意図への忖度は不要です。
+- すべての指摘は該当ファイルを直接読み込み、ファイルパス・行番号・再現シナリオを裏付けて報告してください。
+
+## 完了ハンドオフ
+- P0/P1 が 0 件なら `@coordinator [pass] <確認範囲サマリー>`、1 件以上なら `@coordinator [findings] <P0〜P3 一覧>` を投稿して待機してください。
+```
+
+## Stage 5: 最終承認とクローズ
+
+1. `auditor` から `[pass]` を受領し、`scripts/check_quality.ps1` の最終通過とソフト上限（200 行）超過の有無を確認する。
+2. 全ワーカーを `kill` で終了する。
+3. ユーザーへ変更概要・テスト結果・監査結果・該当する実機スモーク確認項目（`docs/todo.md` の P3-08 参照）を報告する。
