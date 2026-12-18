@@ -89,7 +89,7 @@ pub(super) fn update_wrist_and_raycast(
         state.wrist.last_clock_sec = Some(now_sec);
         state.wrist.dirty = true;
     }
-    if state.wrist.last_batteries != input.batteries {
+    if wrist::batteries_changed(&state.wrist.last_batteries, &input.batteries) {
         state.wrist.last_batteries = input.batteries;
         state.wrist.dirty = true;
     }

@@ -41,8 +41,7 @@ pub(crate) struct FrameSink {
     pub d3d: D3dContext,
     pub capture_fps: Arc<AtomicU32>,
     pub slot_store: Arc<ArcSwap<TripleBufferSlot>>,
-    pub pending_retired: Arc<Mutex<Vec<Arc<TripleBufferSlot>>>>,
-    pub has_retired: Arc<AtomicBool>,
+    pub stopped: Arc<AtomicBool>,
 }
 
 /// Producer-only state serialized by a `Mutex` (guarantees single producer).
@@ -70,14 +69,24 @@ pub(crate) fn register_frame_arrived(
     });
     let handler =
         TypedEventHandler::<Direct3D11CaptureFramePool, IInspectable>::new(move |pool_opt, _| {
+            if sink.stopped.load(Ordering::Acquire) {
+                return Ok(());
+            }
             let Some(pool) = pool_opt else { return Ok(()) };
             let mut state = producer.lock().unwrap_or_else(PoisonError::into_inner);
-            let Ok(frame) = pool.TryGetNextFrame() else {
+            let mut latest: Option<FrameGuard> = None;
+            while let Ok(frame) = pool.TryGetNextFrame() {
+                // Replacing `latest` immediately drops (and `Close()`s) any older frame.
+                latest = Some(FrameGuard(frame));
+            }
+            let Some(guard) = latest else {
                 return Ok(());
             };
-            let guard = FrameGuard(frame);
-            process_frame(&sink, pool, &guard.0, &mut state);
-            drop(guard);
+            if sink.stopped.load(Ordering::Acquire) {
+                drop(guard);
+                return Ok(());
+            }
+            process_frame(&sink, pool, guard, &mut state);
             Ok(())
         });
 
@@ -89,7 +98,7 @@ pub(crate) fn register_frame_arrived(
 fn process_frame(
     sink: &FrameSink,
     pool: &Direct3D11CaptureFramePool,
-    frame: &Direct3D11CaptureFrame,
+    guard: FrameGuard,
     state: &mut ProducerState,
 ) {
     let now_ns = state.epoch.elapsed().as_nanos() as u64;
@@ -98,7 +107,7 @@ fn process_frame(
         return;
     }
 
-    let Ok(size) = frame.ContentSize() else {
+    let Ok(size) = guard.0.ContentSize() else {
         return;
     };
     let (Ok(content_w), Ok(content_h)) = (u32::try_from(size.Width), u32::try_from(size.Height))
@@ -109,22 +118,13 @@ fn process_frame(
         return;
     }
 
-    let Ok(surface) = frame.Surface() else { return };
-    let Ok(access) = surface.cast::<IDirect3DDxgiInterfaceAccess>() else {
-        return;
-    };
-    // SAFETY: `GetInterface` returns an AddRef'd `ID3D11Texture2D` for the capture surface.
-    let Ok(src_tex) = (unsafe { access.GetInterface::<ID3D11Texture2D>() }) else {
-        return;
-    };
-    let mut desc = D3D11_TEXTURE2D_DESC::default();
-    // SAFETY: `desc` is a valid, writable `D3D11_TEXTURE2D_DESC`.
-    unsafe { src_tex.GetDesc(&mut desc) };
-
-    let mut slot = sink.slot_store.load_full();
+    let slot = sink.slot_store.load_full();
     if (content_w, content_h) != (slot.width, slot.height) {
-        // Only swap to a new-size slot once the pool was recreated; on failure the
-        // size mismatch persists so the next frame retries `Recreate`.
+        // WGC requires closing the active frame BEFORE calling `FramePool::Recreate`.
+        drop(guard);
+        if sink.stopped.load(Ordering::Acquire) {
+            return;
+        }
         let recreated = pool.Recreate(
             sink.d3d.winrt_device(),
             DirectXPixelFormat::B8G8R8A8UIntNormalized,
@@ -140,17 +140,26 @@ fn process_frame(
         let Ok(resized) = TripleBufferSlot::new(&sink.d3d, content_w, content_h) else {
             return;
         };
-        let new_arc = Arc::new(resized);
-        let old_arc = sink.slot_store.swap(Arc::clone(&new_arc));
-        let mut retired = sink
-            .pending_retired
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
-        retired.push(old_arc);
-        sink.has_retired.store(true, Ordering::Release);
-        drop(retired);
-        slot = new_arc;
+        if sink.stopped.load(Ordering::Acquire) {
+            return;
+        }
+        sink.slot_store.swap(Arc::new(resized));
+        return;
     }
+
+    let Ok(surface) = guard.0.Surface() else {
+        return;
+    };
+    let Ok(access) = surface.cast::<IDirect3DDxgiInterfaceAccess>() else {
+        return;
+    };
+    // SAFETY: `GetInterface` returns an AddRef'd `ID3D11Texture2D` for the capture surface.
+    let Ok(src_tex) = (unsafe { access.GetInterface::<ID3D11Texture2D>() }) else {
+        return;
+    };
+    let mut desc = D3D11_TEXTURE2D_DESC::default();
+    // SAFETY: `desc` is a valid, writable `D3D11_TEXTURE2D_DESC`.
+    unsafe { src_tex.GetDesc(&mut desc) };
 
     // Frames from the pre-Recreate pool keep the old size: skip them without
     // touching `last_copy_ns` so the first new-size frame copies immediately.
@@ -161,6 +170,10 @@ fn process_frame(
         slot.width,
         slot.height,
     ) {
+        return;
+    }
+
+    if sink.stopped.load(Ordering::Acquire) {
         return;
     }
 

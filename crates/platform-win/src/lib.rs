@@ -21,7 +21,7 @@ pub use error::{PlatformError, PlatformResult};
 pub use input::{
     InputBatch, InputTracker, MAX_INPUT_BATCH, MAX_TRACKED_KEYS, WinInputSender,
     build_key_scancode_input, build_mouse_button_input, build_mouse_move_input,
-    build_mouse_wheel_input,
+    build_mouse_wheel_input, emergency_release_all_inputs, emergency_release_all_inputs_with,
 };
 pub use monitor_enum::{
     MonitorInfo, MonitorSnapshot, build_monitor_snapshot, compute_layout_hash, enumerate_monitors,

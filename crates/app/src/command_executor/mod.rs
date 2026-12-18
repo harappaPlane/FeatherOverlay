@@ -20,8 +20,8 @@ pub struct CommandExecutor {
     input_sender: WinInputSender,
     keyboard_renderer: KeyboardRenderer,
     wrist_renderer: WristUiRenderer,
-    keyboard_texture: ID3D11Texture2D,
-    wrist_texture: ID3D11Texture2D,
+    keyboard_texture: Option<ID3D11Texture2D>,
+    wrist_texture: Option<ID3D11Texture2D>,
     high_priority_active: bool,
 }
 
@@ -41,8 +41,8 @@ impl CommandExecutor {
             input_sender: WinInputSender::new(),
             keyboard_renderer,
             wrist_renderer,
-            keyboard_texture,
-            wrist_texture,
+            keyboard_texture: Some(keyboard_texture),
+            wrist_texture: Some(wrist_texture),
             high_priority_active: false,
         })
     }
@@ -58,6 +58,18 @@ impl CommandExecutor {
         let _ = self.input_sender.release_all_stuck_inputs();
     }
 
+    /// Releases keyboard and wrist D3D11 textures (must run before recreating the D3D11 device).
+    pub fn release_ui_textures(&mut self) {
+        self.keyboard_texture = None;
+        self.wrist_texture = None;
+    }
+
+    /// Returns `true` when UI D3D11 textures were released and need rebuilding on the current device.
+    #[must_use]
+    pub const fn needs_ui_texture_rebuild(&self) -> bool {
+        self.keyboard_texture.is_none() || self.wrist_texture.is_none()
+    }
+
     /// Recreates keyboard and wrist D3D11 textures after a D3D11 device-lost recovery.
     pub fn rebuild_ui_textures(
         &mut self,
@@ -70,8 +82,8 @@ impl CommandExecutor {
             &self.keyboard_renderer,
             &self.wrist_renderer,
         )?;
-        self.keyboard_texture = kb_tex;
-        self.wrist_texture = wrist_tex;
+        self.keyboard_texture = Some(kb_tex);
+        self.wrist_texture = Some(wrist_tex);
         Ok(())
     }
 

@@ -127,6 +127,29 @@ pub fn apply_quick_setting(action: WristButtonAction, cfg: &mut AppConfig) -> bo
     }
 }
 
+/// Normalizes a [`DeviceBattery`] sample into `(present, percent_0_to_100, is_charging)`
+/// so `NaN`/non-finite values map to `0%` and sub-1% noise does not trigger redraws.
+#[must_use]
+pub fn normalize_battery(b: DeviceBattery) -> (bool, u8, bool) {
+    let pct = if b.level.is_finite() {
+        (b.level.clamp(0.0, 1.0) * 100.0).round() as u8
+    } else {
+        0
+    };
+    (b.present, pct, b.is_charging)
+}
+
+/// Returns `true` when any tracked device's normalized battery display status changed.
+#[must_use]
+pub fn batteries_changed(
+    prev: &[DeviceBattery; MAX_TRACKED_DEVICES],
+    curr: &[DeviceBattery; MAX_TRACKED_DEVICES],
+) -> bool {
+    prev.iter()
+        .zip(curr.iter())
+        .any(|(&a, &b)| normalize_battery(a) != normalize_battery(b))
+}
+
 /// Stateful tracker for wrist watch visibility, diff redraws, and quick-settings panel.
 #[derive(Debug, Clone, PartialEq)]
 pub struct WristState {

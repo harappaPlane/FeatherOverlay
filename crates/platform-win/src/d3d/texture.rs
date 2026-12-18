@@ -125,6 +125,25 @@ impl D3dContext {
             ));
         }
 
+        let mut desc = D3D11_TEXTURE2D_DESC::default();
+        // SAFETY: `desc` is a valid, writable `D3D11_TEXTURE2D_DESC` and `texture` is a valid COM object.
+        unsafe { texture.GetDesc(&mut desc) };
+        if desc.Format != DXGI_FORMAT_B8G8R8A8_UNORM {
+            return Err(PlatformError::InvalidArgument(
+                "target texture must use DXGI_FORMAT_B8G8R8A8_UNORM",
+            ));
+        }
+        if desc.SampleDesc.Count != 1 {
+            return Err(PlatformError::InvalidArgument(
+                "target texture must have SampleDesc.Count == 1",
+            ));
+        }
+        if right > desc.Width || bottom > desc.Height {
+            return Err(PlatformError::InvalidArgument(
+                "D3D11_BOX region exceeds target texture dimensions",
+            ));
+        }
+
         let dst_box = D3D11_BOX {
             left: x,
             top: y,

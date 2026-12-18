@@ -171,10 +171,19 @@ pub fn compute_laser_visual(
 /// Places an upright overlay `distance_meters` directly in front of the HMD's horizontal gaze.
 #[must_use]
 pub fn hmd_front_pose(hmd_pose: Affine3A, distance_meters: f32) -> Affine3A {
-    let hmd_pos = Vec3::from(hmd_pose.translation);
-    let raw_fwd = hmd_pose.transform_vector3(Vec3::NEG_Z);
+    let raw_pos = Vec3::from(hmd_pose.translation);
+    let hmd_pos = if raw_pos.is_finite() {
+        raw_pos
+    } else {
+        Vec3::ZERO
+    };
+    let raw_fwd = if hmd_pose.matrix3.is_finite() {
+        hmd_pose.transform_vector3(Vec3::NEG_Z)
+    } else {
+        Vec3::NEG_Z
+    };
     let horiz = Vec3::new(raw_fwd.x, 0.0, raw_fwd.z);
-    let fwd = if horiz.length_squared() > 1e-6 {
+    let fwd = if horiz.is_finite() && horiz.length_squared() > 1e-6 {
         horiz.normalize()
     } else {
         Vec3::NEG_Z

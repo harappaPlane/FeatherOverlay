@@ -26,6 +26,19 @@ pub fn sync_monitor_topology(
     latest.hmonitor_at(state.current_monitor_idx).ok()
 }
 
+/// Returns `true` when `refresh_monitors` should re-sync topology and (re)start capture:
+/// on WGC `Closed`, on monitor layout hash change, or when monitors exist without an active
+/// capture session (transient `switch_monitor` failure retry).
+#[must_use]
+pub const fn should_refresh_monitors(
+    closed: bool,
+    layout_changed: bool,
+    has_monitors: bool,
+    has_active_capture: bool,
+) -> bool {
+    closed || layout_changed || (has_monitors && !has_active_capture)
+}
+
 /// Polls for monitor topology changes or WGC `Closed` events and switches/stops capture safely.
 pub(super) fn refresh_monitors(
     monitors: &mut MonitorSnapshot,
@@ -36,7 +49,10 @@ pub(super) fn refresh_monitors(
     let Ok(latest) = enumerate_monitors() else {
         return;
     };
-    if !closed && latest.layout_hash == monitors.layout_hash {
+    let layout_changed = latest.layout_hash != monitors.layout_hash;
+    let has_monitors = !latest.layout.monitors.is_empty();
+    let has_active_capture = res.capturer.current_hmonitor().is_some();
+    if !should_refresh_monitors(closed, layout_changed, has_monitors, has_active_capture) {
         return;
     }
 
@@ -60,23 +76,30 @@ pub(super) fn refresh_monitors(
     }
 }
 
-/// Handles a D3D11 device-lost condition by detaching all OpenVR textures first,
-/// recreating the D3D11 device/WGC session after a backoff, and rebuilding UI textures.
+/// Handles a D3D11 device-lost condition by releasing inputs and detaching/dropping all
+/// old-device textures before backoff, recreating `D3dContext`, and independently restarting
+/// monitor capture and rebuilding UI textures.
 pub(super) fn recover_device(
     monitors: &MonitorSnapshot,
     state: &AppState,
     res: &mut RuntimeResources,
 ) {
     eprintln!("[d3d] device lost detected; recovering after 500ms backoff");
-    // Always detach ALL bound overlay textures BEFORE dropping `last_desktop_tex` or GPU objects.
+    // Release inputs and detach/drop ALL old-device textures BEFORE backoff & device recreation.
+    res.executor.release_all_inputs();
     let _ = res.overlays.clear_all_textures();
     res.last_desktop_tex = None;
+    res.executor.release_ui_textures();
     thread::sleep(DEVICE_LOST_BACKOFF);
 
-    let target = monitors.hmonitor_at(state.current_monitor_idx).ok();
-    if let Err(err) = res.capturer.recover_device(target) {
-        eprintln!("[d3d] recover_device failed: {err}");
+    if let Err(err) = res.capturer.recreate_d3d_device() {
+        eprintln!("[d3d] recreate_d3d_device failed: {err}");
         return;
+    }
+    if let Ok(target) = monitors.hmonitor_at(state.current_monitor_idx)
+        && let Err(err) = res.capturer.start_monitor(target)
+    {
+        eprintln!("[d3d] start_monitor after recovery failed: {err}");
     }
     if let Err(err) = res
         .executor
