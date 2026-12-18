@@ -19,20 +19,23 @@ pub use self::args::{
     target_frame_interval, wall_clock_hms,
 };
 pub use self::ctrl_c::{
-    CtrlHandlerGuard, install_ctrl_handler, is_stop_requested, request_stop, reset_stop_flag,
+    CtrlHandlerGuard, ShutdownCompleteGuard, install_ctrl_handler, is_shutdown_complete,
+    is_stop_requested, mark_shutdown_complete, request_stop, reset_stop_flag,
+    wait_for_shutdown_complete,
 };
 pub use self::paths::{resolve_path_with_bases, resolve_runtime_path, strip_verbatim_prefix};
-pub use self::recovery::sync_monitor_topology;
+pub use self::recovery::{should_refresh_monitors, sync_monitor_topology};
 use self::session::RuntimeResources;
 
 const MONITOR_POLL_INTERVAL: Duration = Duration::from_secs(2);
 
 /// Runs the Phase 1 MVP VR desktop overlay application until SteamVR or a console signal requests quit.
 pub fn run(opts: CliOptions) -> Result<(), AppError> {
-    // Must stay alive for the entire run and drop LAST (after all GPU/WGC/OpenVR resources).
-    let _com_guard = init_com_mta()?;
-
     reset_stop_flag();
+    // Drops LAST (after `res` and `_com_guard`) so `CTRL_CLOSE_EVENT` waits for full cleanup.
+    let _shutdown_guard = ShutdownCompleteGuard;
+    // Must stay alive for the entire run and drop after all GPU/WGC/OpenVR resources.
+    let _com_guard = init_com_mta()?;
     let _ctrl_guard = match install_ctrl_handler() {
         Ok(guard) => Some(guard),
         Err(err) => {
@@ -150,6 +153,12 @@ pub fn run(opts: CliOptions) -> Result<(), AppError> {
 
         if res.capturer.is_device_lost() {
             recovery::recover_device(&monitors, &state, &mut res);
+        } else if res.executor.needs_ui_texture_rebuild()
+            && let Err(err) = res
+                .executor
+                .rebuild_ui_textures(res.capturer.d3d(), &res.overlays)
+        {
+            eprintln!("[d3d] deferred rebuild_ui_textures failed: {err}");
         }
 
         record_and_log_latency(&mut latency, frame_index, tick_start.elapsed());

@@ -28,6 +28,7 @@ impl AppState {
         let grab_override =
             ctrl.valid && ctrl.grab_pressed && !self.prev_edges(hand)[0] && self.desktop_visible;
         let released = !ctrl.valid
+            || !ctrl.trigger_value.is_finite()
             || ctrl.trigger_value <= self.config.input.trigger_release_threshold
             || !self.desktop_visible
             || (target == OverlayId::Keyboard && !self.keyboard_visible);

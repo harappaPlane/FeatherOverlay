@@ -1,26 +1,30 @@
 use std::ffi::CString;
 use std::path::Path;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use crate::error::{VrError, VrResult};
 use crate::openvr_capi::{
     FNTABLE_IVRAPPLICATIONS_VERSION, FNTABLE_IVRINPUT_VERSION, FNTABLE_IVROVERLAY_VERSION,
-    FNTABLE_IVRSYSTEM_VERSION, OpenVrLibrary, VR_INIT_ERROR_INIT_HMD_NOT_FOUND,
+    FNTABLE_IVRSYSTEM_VERSION, OpenVrLibrary, VR_EVENT_QUIT, VR_INIT_ERROR_INIT_HMD_NOT_FOUND,
     VR_INIT_ERROR_INIT_HMD_NOT_FOUND_PRESENCE_FAILED,
     VR_INIT_ERROR_INIT_NO_SERVER_FOR_BACKGROUND_APP, VR_INIT_ERROR_INIT_NOT_INITIALIZED,
     VR_INIT_ERROR_IPC_CONNECT_FAILED, VR_INIT_ERROR_IPC_CONNECT_FAILED_AFTER_MULTIPLE_ATTEMPTS,
     VR_IVRApplications_FnTable, VR_IVRInput_FnTable, VR_IVROverlay_FnTable, VR_IVRSystem_FnTable,
+    VREvent_t,
 };
 
 /// Default retry delay when SteamVR is not yet running (`2000ms` per design doc 7.3).
 pub const DEFAULT_RETRY_INTERVAL: Duration = Duration::from_millis(2000);
+
+/// Polling granularity during retry sleep so `Ctrl+C` / stop signals wake promptly.
+pub const RETRY_SLEEP_STEP: Duration = Duration::from_millis(50);
 
 /// High-level result returned by [`crate::context::VrContext::poll_events`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum VrEventAction {
     /// Continue normal main-loop execution.
     Continue,
-    /// SteamVR requested process exit (`VREvent_Quit` / `VREvent_ProcessQuit`).
+    /// SteamVR requested process exit (`VREvent_Quit`).
     Quit,
 }
 
@@ -36,6 +40,55 @@ pub const fn is_retryable_init_error(code: i32) -> bool {
             | VR_INIT_ERROR_IPC_CONNECT_FAILED
             | VR_INIT_ERROR_IPC_CONNECT_FAILED_AFTER_MULTIPLE_ATTEMPTS
     )
+}
+
+/// Polls all queued OpenVR events from `sys`. Only `VREvent_Quit (700)` triggers
+/// `AcknowledgeQuit_Exiting` and returns [`VrEventAction::Quit`]; other process
+/// broadcasts such as `VREvent_ProcessQuit (701)` are ignored.
+#[must_use]
+pub fn poll_events_from_table(sys: &VR_IVRSystem_FnTable) -> VrEventAction {
+    let mut event = VREvent_t::default();
+    let event_size = std::mem::size_of::<VREvent_t>() as u32;
+    let Some(poll_fn) = sys.PollNextEvent else {
+        return VrEventAction::Continue;
+    };
+
+    let mut should_quit = false;
+    // SAFETY: `event` is valid and `event_size` matches `sizeof(VREvent_t)`.
+    while unsafe { poll_fn(&mut event, event_size) } {
+        if event.eventType == VR_EVENT_QUIT {
+            should_quit = true;
+        }
+    }
+
+    if should_quit {
+        if let Some(ack_fn) = sys.AcknowledgeQuit_Exiting {
+            // SAFETY: Valid function pointer from initialized `IVRSystem`.
+            unsafe { ack_fn() };
+        }
+        return VrEventAction::Quit;
+    }
+    VrEventAction::Continue
+}
+
+/// Sleeps for up to `total` in `RETRY_SLEEP_STEP` increments, checking `should_stop`
+/// before each slice. Returns `true` if the full duration elapsed, or `false` if interrupted.
+pub fn sleep_interruptible<F>(total: Duration, should_stop: &mut F) -> bool
+where
+    F: FnMut() -> bool,
+{
+    let start = Instant::now();
+    loop {
+        if should_stop() {
+            return false;
+        }
+        let elapsed = start.elapsed();
+        if elapsed >= total {
+            return true;
+        }
+        let remaining = total.saturating_sub(elapsed);
+        std::thread::sleep(remaining.min(RETRY_SLEEP_STEP));
+    }
 }
 
 /// Converts a filesystem path into a NUL-terminated [`CString`] for OpenVR C-API calls.
