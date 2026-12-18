@@ -192,7 +192,7 @@ fn input_tracker_caps_tracked_keys_and_sender_queues_safely_without_sending() {
     sender.queue_mouse_move(1000, 2000).unwrap();
     sender.queue_mouse_wheel(0).unwrap(); // zero wheel delta is skipped
     sender.queue_mouse_button(MouseBtn::Left, true).unwrap();
-    assert!(sender.tracker().has_stuck_inputs());
+    assert!(!sender.tracker().has_stuck_inputs());
     sender.queue_mouse_button(MouseBtn::Left, false).unwrap();
     assert!(!sender.tracker().has_stuck_inputs());
     assert_eq!(sender.pending_batch().len(), 3);

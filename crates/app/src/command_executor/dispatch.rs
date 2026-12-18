@@ -80,11 +80,13 @@ impl CommandExecutor {
                 key_idx,
                 state: key_state,
             } => {
-                if let Some(dirty) = self.keyboard_renderer.redraw_key(key_idx, key_state) {
+                if let Some(dirty) = self.keyboard_renderer.redraw_key(key_idx, key_state)
+                    && let Some(tex) = self.keyboard_texture.as_ref()
+                {
                     textures::upload_keyboard_rect(
                         ctx.capturer.d3d(),
                         ctx.overlays,
-                        &self.keyboard_texture,
+                        tex,
                         &self.keyboard_renderer,
                         dirty,
                     );
@@ -92,23 +94,22 @@ impl CommandExecutor {
             }
             AppCommand::SetKeyboardLayout(kind) => {
                 let dirty = self.keyboard_renderer.set_layout(kind);
-                textures::upload_keyboard_rect(
-                    ctx.capturer.d3d(),
-                    ctx.overlays,
-                    &self.keyboard_texture,
-                    &self.keyboard_renderer,
-                    dirty,
-                );
+                if let Some(tex) = self.keyboard_texture.as_ref() {
+                    textures::upload_keyboard_rect(
+                        ctx.capturer.d3d(),
+                        ctx.overlays,
+                        tex,
+                        &self.keyboard_renderer,
+                        dirty,
+                    );
+                }
             }
             AppCommand::RedrawWristUi => {
                 let snap = WristUiSnapshot::from_state(ctx.state, ctx.clock_hms);
                 let bytes = self.wrist_renderer.render(&snap);
-                textures::upload_wrist_full(
-                    ctx.capturer.d3d(),
-                    ctx.overlays,
-                    &self.wrist_texture,
-                    bytes,
-                );
+                if let Some(tex) = self.wrist_texture.as_ref() {
+                    textures::upload_wrist_full(ctx.capturer.d3d(), ctx.overlays, tex, bytes);
+                }
             }
             AppCommand::SaveConfigAsync => {
                 let cfg = *ctx.state.effective_config();

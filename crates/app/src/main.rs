@@ -31,7 +31,11 @@ fn main() -> ExitCode {
 fn install_panic_hook() {
     let default_hook = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
-        eprintln!("[panic] VR Overlay encountered an unrecoverable error: {info}");
+        let released = platform_win::emergency_release_all_inputs();
+        app::request_stop();
+        eprintln!(
+            "[panic] VR Overlay encountered an unrecoverable error (released {released} stuck inputs): {info}"
+        );
         default_hook(info);
     }));
 }

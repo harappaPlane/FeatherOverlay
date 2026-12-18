@@ -1,4 +1,5 @@
 pub mod builder;
+pub mod emergency;
 pub mod tracker;
 
 use std::mem::size_of;
@@ -12,6 +13,7 @@ pub use builder::{
     InputBatch, InputTracker, MAX_INPUT_BATCH, MAX_TRACKED_KEYS, build_key_scancode_input,
     build_mouse_button_input, build_mouse_move_input, build_mouse_wheel_input,
 };
+pub use emergency::{emergency_release_all_inputs, emergency_release_all_inputs_with};
 
 /// Win32 `SendInput` dispatcher with atomic per-tick batching and automatic
 /// stuck-input tracking/release on hide, quit, or [`Drop`].
@@ -51,12 +53,14 @@ impl WinInputSender {
         Ok(())
     }
 
-    /// Queues a mouse button press/release and updates the stuck-input tracker.
+    /// Queues a mouse button press/release into the current tick's batch.
+    ///
+    /// The stuck-input tracker is updated only once `SendInput` actually accepts
+    /// the event during [`flush_batch`](Self::flush_batch).
     pub fn queue_mouse_button(&mut self, button: MouseBtn, pressed: bool) -> PlatformResult<()> {
         if self.batch.len() >= MAX_INPUT_BATCH {
             self.flush_batch()?;
         }
-        self.tracker.record_mouse_button(button, pressed);
         let _ = self.batch.push_mouse_button(button, pressed);
         Ok(())
     }
@@ -73,7 +77,10 @@ impl WinInputSender {
         Ok(())
     }
 
-    /// Queues a hardware scancode key press/release and updates the stuck-input tracker.
+    /// Queues a hardware scancode key press/release into the current tick's batch.
+    ///
+    /// The stuck-input tracker is updated only once `SendInput` actually accepts
+    /// the event during [`flush_batch`](Self::flush_batch).
     pub fn queue_key_scancode(
         &mut self,
         scancode: u16,
@@ -83,8 +90,6 @@ impl WinInputSender {
         if self.batch.len() >= MAX_INPUT_BATCH {
             self.flush_batch()?;
         }
-        self.tracker
-            .record_key_scancode(scancode, extended, pressed);
         let _ = self.batch.push_key_scancode(scancode, extended, pressed);
         Ok(())
     }
@@ -95,9 +100,9 @@ impl WinInputSender {
         self.flush_batch_with(send_input_slice)
     }
 
-    /// Dispatches the queued batch through `dispatch` and **unconditionally**
-    /// clears it, even if `dispatch` fails (e.g. UIPI-blocked `SendInput`), so
-    /// stale inputs never replay on later ticks. Test hook for [`flush_batch`](Self::flush_batch).
+    /// Dispatches the queued batch through `dispatch`, reflects only the OS-accepted
+    /// prefix `&inputs[..sent]` into the stuck-input tracker, and **unconditionally**
+    /// clears the batch even if `dispatch` fails (e.g. UIPI-blocked `SendInput`).
     pub fn flush_batch_with<F>(&mut self, dispatch: F) -> PlatformResult<u32>
     where
         F: FnOnce(&[INPUT]) -> PlatformResult<u32>,
@@ -106,6 +111,13 @@ impl WinInputSender {
             return Ok(0);
         }
         let result = dispatch(self.batch.as_slice());
+        if let Ok(sent) = result {
+            let accepted = (sent as usize).min(self.batch.len());
+            for input in &self.batch.as_slice()[..accepted] {
+                self.tracker.apply_accepted_input(input);
+            }
+            emergency::sync_emergency_state(&self.tracker);
+        }
         self.batch.clear();
         result
     }
@@ -125,10 +137,12 @@ impl WinInputSender {
     {
         self.batch.clear();
         if !self.tracker.has_stuck_inputs() {
+            emergency::sync_emergency_state(&self.tracker);
             return Ok(0);
         }
         let mut release_batch = InputBatch::new();
         self.tracker.drain_release_inputs(&mut release_batch);
+        emergency::sync_emergency_state(&self.tracker);
         dispatch(release_batch.as_slice())
     }
 }

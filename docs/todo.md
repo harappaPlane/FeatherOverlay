@@ -12,15 +12,15 @@
 | 優先度 | 区分 | 件数 | 主な内容 |
 | :--- | :--- | :---: | :--- |
 | **P0** | クリティカル（実機ブロッカー / 安全性 / 入力スタック / 自滅） | 11 | オーバーレイ非表示時入力スタック、他 VR ゲーム終了で自滅、WGC リサイズ GPU UAF・`Recreate` 競合、D3D11 デバイスロスト復旧破綻、手首座標系ズレ、レーザードット横向き、ダブルクリック即ドラッグ化、SteamVR バインド不具合 等 |
-| **P1** | 高優先度（仕様乖離 / 並行性 / リカバリ / 重要テスト欠陥） | 14 | `WgcSession` ドレイン・終了競合・Drop 順、`manifest.vrmanifest` 自動起動不備、`zero_alloc.rs` 未実行パス、動的リサイズ幅追従遅延、FBT バッテリー表示/収集上限、時計同期、`Ctrl+C`/`CTRL_CLOSE` 終了制御、欠落成果物 等 |
-| **P2** | 中優先度（P99 パフォーマンス / 信頼性 / UX / テスト拡充） | 18 | 手首 UI / キーボード再描画のホットパス最適化、非表示中 WGC 停止、`UpdateSubresource` 後 `Flush`、設定書戻しリトライ、ハイブリッド GPU 配慮、各種境界・エッジケース、単体/統合テスト拡充 等 |
+| **P1** | 高優先度（仕様乖離 / 並行性 / リカバリ / 実機操作性 / 重要テスト欠陥） | 18 | `WgcSession` ドレイン・終了競合・Drop 順、`manifest.vrmanifest` 自動起動不備、`zero_alloc.rs` 未実行パス、動的リサイズ幅追従遅延、FBT バッテリー表示/収集上限、時計同期、`Ctrl+C`/`CTRL_CLOSE` 終了制御、実機 UX 改善 4 件（非ホバー誤グラブ・同時起動ゲーム操作遮蔽・グラブ手ぶれ補正・手首ウォッチ自然姿勢）、欠落成果物 等 |
+| **P2** | 中優先度（P99 パフォーマンス / 信頼性 / UX / テスト拡充） | 20 | 手首 UI / キーボード再描画のホットパス最適化、非表示中 WGC 停止、`UpdateSubresource` 後 `Flush`、設定書戻しリトライ、ハイブリッド GPU 配慮、各種境界・エッジケース、単体/統合テスト拡充 等 |
 | **P3** | 低優先度（クリーンアップ / 行数上限 / ドキュメント・配布整備） | 8 | 200 行ソフト上限超過 6 ファイル整理、デッドコード・未使用依存削除、CLI `--help` 対応、`README.md`・日本語ローカライズ・`design.md` 同期 等 |
 
 ---
 
 ## P0: クリティカル（実機テスト前に必須修正）
 
-- [ ] **P0-01: オーバーレイ非表示時に押下中のマウスボタン・Sticky 修飾キーが OS 側で押しっぱなしになる** (`platform-win`, `app`, `domain`)
+- [x] **P0-01: オーバーレイ非表示時に押下中のマウスボタン・Sticky 修飾キーが OS 側で押しっぱなしになる** (`platform-win`, `app`, `domain`)
   - **該当箇所**:
     - `crates/domain/src/state/lifecycle.rs:104-118`
     - `crates/app/src/command_executor/dispatch.rs:26-41`
@@ -31,14 +31,14 @@
   - **修正方針**:
     `WinInputSender::tracker` を「キュー済み状態」ではなく「OS へ実際に送信済み（`SendInput` が受理した）状態」に改める。`queue_*` での `tracker` 更新を削除し、`flush_batch_with` で実際に受理された `&inputs[..sent as usize]` のみ `tracker` へ反映する。回帰テスト（`down -> flush -> queue(up) -> release_all_stuck_inputs`）を `platform-win` と `app` の両方に追加する。
 
-- [ ] **P0-02: 任意の VR ゲーム終了（`VREvent_ProcessQuit`）でオーバーレイ自身が終了してしまう** (`vr-openvr`)
+- [x] **P0-02: 任意の VR ゲーム終了（`VREvent_ProcessQuit`）でオーバーレイ自身が終了してしまう** (`vr-openvr`)
   - **該当箇所**: `crates/vr-openvr/src/context/mod.rs:115-126`
   - **問題**:
     `poll_events()` が `VR_EVENT_QUIT (700)` だけでなく `VR_EVENT_PROCESS_QUIT (701)` でも `AcknowledgeQuit_Exiting()` を呼び `VrEventAction::Quit` を返している。OpenVR では `VREvent_ProcessQuit` は任意の VR アプリ（VRChat や SteamVR Home 等）が終了するたびにブロードキャストされるため、ゲーム切替や終了のたびにオーバーレイが自滅する。
   - **修正方針**:
     終了判定を `event.eventType == VR_EVENT_QUIT` のみに限定する。モック FnTable を用いて `VR_EVENT_PROCESS_QUIT` が `VrEventAction::Continue` を返し `AcknowledgeQuit_Exiting` を呼ばない単体テストを追加する。
 
-- [ ] **P0-03: WGC 動的リサイズ時の 0 フレーム遅延解放（GPU Use-After-Free 競合）** (`platform-win`, `app`)
+- [x] **P0-03: WGC 動的リサイズ時の 0 フレーム遅延解放（GPU Use-After-Free 競合）** (`platform-win`, `app`)
   - **該当箇所**:
     - `crates/platform-win/src/capture/frame_handler.rs:144-150`
     - `crates/platform-win/src/capture/mod.rs:95-108`
@@ -48,14 +48,14 @@
   - **修正方針**:
     3 フレーム遅延解放のカウントダウン開始時点を「WGC リサイズ時点」ではなく「メインスレッドが OpenVR 表示スロットを旧スロットから切り替えた時点」にする。`WgcCapturer` 側で `active_display_slot: Option<Arc<TripleBufferSlot>>` を保持し、`try_acquire_latest_texture()` で異なるスロットへ切り替わった瞬間（または `stop()` 時）に旧スロットを `delayed_release.push(self.last_frame_index, prev)` へ投入する。
 
-- [ ] **P0-04: `Direct3D11CaptureFrame` とサーフェスを開いたまま `FramePool::Recreate` を呼んでいる** (`platform-win`)
+- [x] **P0-04: `Direct3D11CaptureFrame` とサーフェスを開いたまま `FramePool::Recreate` を呼んでいる** (`platform-win`)
   - **該当箇所**: `crates/platform-win/src/capture/frame_handler.rs:78-80, 112-153`
   - **問題**:
     `FrameGuard(frame)` と `surface` / `IDirect3DDxgiInterfaceAccess` / `src_tex` を保持したまま `pool.Recreate(...)` を呼び出している。WGC はアクティブなフレーム（チェックアウト中のバッファ）を `Close()` してから `Recreate` することを要求しており、デッドロック・リソースリーク・クラッシュの要因になる。また破棄される旧フレームに対して不要な COM クエリを実行している。
   - **修正方針**:
     `FrameGuard` を値渡しで `process_frame` に渡し、`frame.Surface()` 取得前に `frame.ContentSize()` をチェックする。サイズ不一致時は明示的に `drop(guard)`（`Close()` 実行）してから `pool.Recreate(...)` とスロット差し替えを行い即 return する。
 
-- [ ] **P0-05: D3D11 デバイスロスト復旧時のクロスデバイス UAF・旧 UI テクスチャ未解放・復旧失敗時の永久破損** (`app`, `platform-win`)
+- [x] **P0-05: D3D11 デバイスロスト復旧時のクロスデバイス UAF・旧 UI テクスチャ未解放・復旧失敗時の永久破損** (`app`, `platform-win`)
   - **該当箇所**:
     - `crates/app/src/runtime/recovery.rs:65-87`
     - `crates/app/src/command_executor/mod.rs:23-24, 62-76`
@@ -113,7 +113,7 @@
     1. `bindings_knuckles.json` のグリップを `mode: "grab"` + `inputs.grab`（または `mode: "button"` + `click`）へ変更する。
     2. `/actions/global` と `/actions/overlay_active` 間で物理入力ソースが衝突しないバインド配置にする（またはオーバーレイホバー中も有効にしたいアクションを衝突しないボタンへ移設・調整する）。
 
-- [ ] **P0-10: モニター構成変更復旧時の一時的な `switch_monitor` 失敗でキャプチャが永久停止する** (`app`)
+- [x] **P0-10: モニター構成変更復旧時の一時的な `switch_monitor` 失敗でキャプチャが永久停止する** (`app`)
   - **該当箇所**:
     - `crates/app/src/runtime/recovery.rs:30-61`
     - `crates/app/src/command_executor/dispatch.rs:70-78`
@@ -122,7 +122,7 @@
   - **修正方針**:
     モニターが 1 台以上存在するにもかかわらず `res.capturer.current_hmonitor().is_none()` の場合は 2 秒ポーリングで再接続をリトライする条件を追加する。
 
-- [ ] **P0-11: 安全な公開関数 `D3dContext::update_texture_region` の検証不足による UB リスク、および `domain` の `NaN`/特異姿勢ガード欠落** (`platform-win`, `domain`)
+- [x] **P0-11: 安全な公開関数 `D3dContext::update_texture_region` の検証不足による UB リスク、および `domain` の `NaN`/特異姿勢ガード欠落** (`platform-win`, `domain`)
   - **該当箇所**:
     - `crates/platform-win/src/d3d/texture.rs:88-150`
     - `crates/domain/src/state/interaction.rs:30-33`
@@ -143,7 +143,7 @@
 
 ## P1: 高優先度（仕様・設計乖離 / 並行性・終了・リカバリ・重要テスト欠陥）
 
-- [ ] **P1-01: `WgcSession` のフレーム未ドレイン・Drop 時のインフライトコールバック競合・エラー時リーク・構造体 Drop 順** (`platform-win`)
+- [x] **P1-01: `WgcSession` のフレーム未ドレイン・Drop 時のインフライトコールバック競合・エラー時リーク・構造体 Drop 順** (`platform-win`)
   - **該当箇所**:
     - `crates/platform-win/src/capture/frame_handler.rs:75-80`
     - `crates/platform-win/src/capture/frame_pool.rs:22-28, 58-127`
@@ -188,7 +188,7 @@
   - **修正方針**:
     `tex.size()` 変化検知時に即時モニター情報/幅を同期する。また `refresh_monitors()` では `closed || next_hmon != prev_hmon || res.capturer.current_hmonitor() != next_hmon` のときのみ WGC を再起動し、同一モニター維持時は `sync_monitor_topology()` によるレイアウト・幅更新のみ行う。
 
-- [ ] **P1-05: 終了制御（`CTRL_CLOSE_EVENT` / `CTRL_SHUTDOWN_EVENT`）・SteamVR リトライ待機中の `Ctrl+C` 応答性・パニック時入力解放** (`app`, `vr-openvr`)
+- [x] **P1-05: 終了制御（`CTRL_CLOSE_EVENT` / `CTRL_SHUTDOWN_EVENT`）・SteamVR リトライ待機中の `Ctrl+C` 応答性・パニック時入力解放** (`app`, `vr-openvr`)
   - **該当箇所**:
     - `crates/app/src/runtime/ctrl_c.rs:50-59`
     - `crates/vr-openvr/src/context/mod.rs:44-71`
@@ -287,6 +287,35 @@
     3. `tracing` / `thiserror` が未導入で全ログが生の `eprintln!`。SteamVR 自動起動時などコンソール無しの実行では診断ログが完全に失われ、`config_watcher` のリロード成功ログ（`Config reloaded`）も出力されない。
   - **修正方針**:
     `THIRD_PARTY_NOTICES.md` を作成、`crates/domain/benches/` に `criterion` ベンチを追加、`tracing`（ファイル/デバッグ出力対応可能な購読者設定）と `thiserror` 導入を検討・整備する。
+
+- [ ] **P1-15: レーザーを画面に向けていなくてもグリップで画面を動かせてしまう（非ホバー誤グラブ）** (`domain`, `assets`)
+  - **該当箇所**: `crates/domain/src/state/interaction.rs`, `crates/domain/src/state/grab.rs`, `assets/bindings_*.json`
+  - **問題**（実機フィードバック）:
+    レーザーがデスクトップ／キーボードにヒットしていない状態でもグリップ入力で `begin_grab` が発火するため、別操作やゲーム中のグリップで意図せずオーバーレイが動いてしまう。
+  - **修正方針**:
+    レーザーが対象オーバーレイ（Desktop または Keyboard）へ実際にヒットしているホバー中のみグラブ開始を許可する。
+
+- [ ] **P1-16: レーザーを画面に向けると同時起動している VR ゲームの操作ができなくなる** (`domain`, `vr-openvr`, `app`, `assets`)
+  - **該当箇所**: `crates/domain/src/state/mod.rs`, `crates/domain/src/wrist/`, `crates/vr-openvr/src/input/mod.rs`, `assets/actions.json`, `assets/bindings_*.json`
+  - **問題**（実機フィードバック）:
+    レーザーが画面をかすめただけで高優先度 Action Set（`/actions/overlay_active`）が即座に有効化され、同時起動中ゲーム（VRChat 等）のトリガー／スティック／ボタン操作が奪われる。
+  - **修正方針**:
+    - 手首ウォッチ（および必要に応じてショートカット）に **「操作ロック（閲覧専用／入力透過）」モード** を追加し、ロック中はレーザー判定および高優先度 Action Set の奪取を無効化してゲーム操作を一切阻害しないようにする。
+    - あわせて操作可能状態でも不要なゲーム入力（移動スティック等）の奪取を最小化するバインド・優先度設計に見直す。
+
+- [ ] **P1-17: 画面を掴んで移動するとガタガタ震える（グラブ時の手ぶれ補正）** (`domain`, `config`)
+  - **該当箇所**: `crates/domain/src/state/grab.rs`, `crates/domain/src/config/`, `config.example.toml`
+  - **問題**（実機フィードバック）:
+    `step_grab` が 90Hz の生コントローラー姿勢を 1:1 でそのまま適用しているため、1.5m 先のてこ比により手首の微小振動が大きく増幅され画面がガタガタ震える。
+  - **修正方針**:
+    グラブ中の位置・回転に 0 アロケーションのスムージング（指数平滑 `lerp`/`slerp` または One-Euro Filter）を導入し、`config.toml` から補正強度を調整可能にする。
+
+- [ ] **P1-18: 手首ウォッチの位置・角度が不自然で手首を強く曲げないと確認できない（腕時計の自然な姿勢へ改善）** (`domain`, `config`)
+  - **該当箇所**: `crates/domain/src/config/`, `crates/domain/src/wrist/mod.rs`, `config.example.toml`（関連: **P0-06**）
+  - **問題**（実機フィードバック）:
+    既定値（`offset_z = -0.08`, `rotation_x_deg = 30.0`）がコントローラー前方・手首側向きになっており、さらに P0-06 の `/pose/raw`・`/pose/tip` 座標系ズレも重なって、手のひら側へ手首を痛くなるほど強く曲げないと時計を確認できない。
+  - **修正方針**:
+    P0-06 の座標系統一とあわせて、自然な腕時計確認姿勢（手の甲・手首の上面側＝コントローラー `+Y` 方向を法線、手首寄りの `+Z` オフセット、`rotation_x_deg ≈ -80°〜-90°` 付近）へ既定のオフセット・回転を再設計し、左右ハンド切替時も自然な向きになるようにする。
 
 ---
 
@@ -450,6 +479,20 @@
     - `domain`: ダブルクリックスナップ後の保持ティック、小数ピクセルスナップ、`NaN` トリガー/バッテリー、グラブ/クリック中のグローバル操作、手首全アクション E2E、US `ImeToggle` + `Alt Locked`、`R-Ctrl`/`R-Alt` 解放、全 4 状態の `SetHighPriorityActionSet`、特異/非有限姿勢、`hide_angle_deg` `+5.0` 境界ペア、縮退モニター矩形
     - `vr-openvr`: `VREvent_ProcessQuit` 無視テスト、レーザードット法線向きテスト、全 FFI 構造体 ABI レイアウトテスト、6 台以上トラッカー時のバッテリー収集テスト
 
+- [ ] **P2-19: `release_all_stuck_inputs_with` の UIPI ブロック失敗時における未受理分トラッカー保持** (`platform-win`)
+  - **該当箇所**: `crates/platform-win/src/input/mod.rs:144-146`
+  - **問題**:
+    `release_all_stuck_inputs_with` が `dispatch` 呼び出し前に `tracker` と緊急解放状態をクリアしているため、一時的な UIPI ブロック等で `SendInput` が失敗・部分受理となった場合、後続の `Drop` や終了時に未解放入力の再解放が行われない。
+  - **修正方針**:
+    `flush_batch_with` と同様に、`dispatch` の戻り値 `Ok(sent)` で実際に受理された `&release_batch[..sent]` のみを `tracker` および緊急解放状態からクリアする。
+
+- [ ] **P2-20: `rebuild_ui_textures` 連続失敗時の 90Hz リトライにバックオフを追加** (`app`)
+  - **該当箇所**: `crates/app/src/runtime/mod.rs:156-162`
+  - **問題**:
+    D3D11 デバイス再生成後に `rebuild_ui_textures()` が連続失敗した場合、90Hz 毎ティックで無制限にリトライとログ出力が走り続ける。
+  - **修正方針**:
+    `rebuild_ui_textures` 再試行に短いバックオフ（例: 200ms〜500ms）およびログレート制限を追加する。
+
 ---
 
 ## P3: 低優先度（クリーンアップ・行数上限・ドキュメント・配布整備）
@@ -518,12 +561,12 @@
 
 ## 推奨対応順序（PR 分割案）
 
-1. **PR-A: 入力安全性・GPU 寿命・OpenVR 終了の致命バグ修正**
+1. **PR-A: 入力安全性・GPU 寿命・OpenVR 終了の致命バグ修正**（✅ PR #10 マージ済み）
    - `P0-01`, `P0-02`, `P0-03`, `P0-04`, `P0-05`, `P0-10`, `P0-11`, `P1-01`, `P1-05`
 2. **PR-B: VR 操作性・座標系・SteamVR バインド・自動起動の修正**
-   - `P0-06`, `P0-07`, `P0-08`, `P0-09`, `P1-02`, `P1-04`, `P1-06`, `P1-09`, `P1-10`
+   - `P0-06`, `P0-07`, `P0-08`, `P0-09`, `P1-02`, `P1-04`, `P1-06`, `P1-09`, `P1-10`, `P1-15`, `P1-16`, `P1-17`, `P1-18`
 3. **PR-C: パフォーマンス最適化（P99）・手首 UI / キーボード品質・テスト拡充**
-   - `P1-03`, `P1-07`, `P1-08`, `P1-11`, `P1-12`, `P1-13`, `P2-01`〜`P2-18`
+   - `P1-03`, `P1-07`, `P1-08`, `P1-11`, `P1-12`, `P1-13`, `P2-01`〜`P2-20`
 4. **PR-D: 配布成果物・ロギング・ベンチマーク・クリーンアップ**
    - `P1-14`, `P3-01`〜`P3-08`
 

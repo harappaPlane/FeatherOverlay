@@ -78,6 +78,13 @@ fn release_all_with_sends_only_up_events_once_and_discards_pending() {
     sender.queue_key_scancode(0x1E, false, false).unwrap(); // not stuck
     sender.queue_mouse_wheel(120).unwrap();
     assert!(sender.pending_batch().len() >= 8);
+    // Flush so the OS accepts the DOWN events into the tracker.
+    sender
+        .flush_batch_with(|inputs| Ok(u32::try_from(inputs.len()).unwrap()))
+        .unwrap();
+    // Queue another pending move that should be discarded by release_all.
+    sender.queue_mouse_move(20, 20).unwrap();
+    assert_eq!(sender.pending_batch().len(), 1);
 
     let mut calls = 0;
     let mut captured: Vec<INPUT> = Vec::new();
@@ -130,6 +137,9 @@ fn release_all_with_error_is_safe_and_clears_state() {
     let mut sender = WinInputSender::new();
     sender.queue_mouse_button(MouseBtn::Left, true).unwrap();
     sender.queue_key_scancode(0x1D, true, true).unwrap();
+    sender
+        .flush_batch_with(|inputs| Ok(u32::try_from(inputs.len()).unwrap()))
+        .unwrap();
 
     let res = sender.release_all_stuck_inputs_with(|_| Err(uipi_blocked()));
     assert_eq!(res, Err(uipi_blocked()));

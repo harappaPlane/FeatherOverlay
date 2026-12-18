@@ -4,15 +4,15 @@ use std::path::Path;
 use std::time::Duration;
 
 pub use helpers::{
-    DEFAULT_RETRY_INTERVAL, VrEventAction, is_retryable_init_error, path_to_cstring,
+    DEFAULT_RETRY_INTERVAL, RETRY_SLEEP_STEP, VrEventAction, is_retryable_init_error,
+    path_to_cstring, poll_events_from_table, sleep_interruptible,
 };
 
-use crate::context::helpers::resolve_fn_tables;
+use crate::context::helpers::{ResolvedFnTables, resolve_fn_tables};
 use crate::error::{VrError, VrResult};
 use crate::openvr_capi::{
-    OpenVrLibrary, VR_APPLICATION_ERROR_NONE, VR_APPLICATION_OVERLAY, VR_EVENT_PROCESS_QUIT,
-    VR_EVENT_QUIT, VR_IVRApplications_FnTable, VR_IVRInput_FnTable, VR_IVROverlay_FnTable,
-    VR_IVRSystem_FnTable, VREvent_t,
+    OpenVrLibrary, VR_APPLICATION_ERROR_NONE, VR_APPLICATION_OVERLAY, VR_IVRApplications_FnTable,
+    VR_IVRInput_FnTable, VR_IVROverlay_FnTable, VR_IVRSystem_FnTable,
 };
 
 /// Owns the initialized OpenVR runtime session and flat C-API function tables.
@@ -40,7 +40,10 @@ impl VrContext {
         Self::init_with_library(lib)
     }
 
-    /// Retries [`Self::init`] on retryable init errors until success, cancellation, or limit.
+    /// Retries OpenVR initialization on retryable init errors until success, cancellation, or limit.
+    ///
+    /// Loads `openvr_api.dll` once outside the retry loop and polls `should_stop` in
+    /// 50ms increments while waiting between attempts.
     pub fn init_with_retry<F>(
         retry_interval: Duration,
         max_attempts: Option<u32>,
@@ -49,21 +52,36 @@ impl VrContext {
     where
         F: FnMut() -> bool,
     {
+        if should_stop() {
+            return Err(VrError::InitCancelled);
+        }
+        let lib = OpenVrLibrary::load()?;
         let mut attempts: u32 = 0;
         loop {
             if should_stop() {
                 return Err(VrError::InitCancelled);
             }
             attempts = attempts.saturating_add(1);
-            match Self::init() {
-                Ok(ctx) => return Ok(ctx),
+            match Self::init_session(&lib) {
+                Ok((system, overlay, input, applications)) => {
+                    return Ok(Self {
+                        lib,
+                        system,
+                        overlay,
+                        input,
+                        applications,
+                        initialized: true,
+                    });
+                }
                 Err(err) if err.is_retryable() => {
                     if let Some(limit) = max_attempts
                         && attempts >= limit
                     {
                         return Err(err);
                     }
-                    std::thread::sleep(retry_interval);
+                    if !sleep_interruptible(retry_interval, &mut should_stop) {
+                        return Err(VrError::InitCancelled);
+                    }
                 }
                 Err(err) => return Err(err),
             }
@@ -71,23 +89,7 @@ impl VrContext {
     }
 
     fn init_with_library(lib: OpenVrLibrary) -> VrResult<Self> {
-        // SAFETY: Paired with `shutdown_internal` on failure or in `Drop`.
-        unsafe { lib.init_internal2(VR_APPLICATION_OVERLAY) }.map_err(|code| {
-            VrError::InitFailed {
-                code,
-                retryable: is_retryable_init_error(code),
-            }
-        })?;
-
-        let (system, overlay, input, applications) = match resolve_fn_tables(&lib) {
-            Ok(t) => t,
-            Err(err) => {
-                // SAFETY: `init_internal2` succeeded above; shut down before returning.
-                unsafe { lib.shutdown_internal() };
-                return Err(err);
-            }
-        };
-
+        let (system, overlay, input, applications) = Self::init_session(&lib)?;
         Ok(Self {
             lib,
             system,
@@ -98,33 +100,31 @@ impl VrContext {
         })
     }
 
+    fn init_session(lib: &OpenVrLibrary) -> VrResult<ResolvedFnTables> {
+        // SAFETY: Paired with `shutdown_internal` on failure or in `Drop`.
+        unsafe { lib.init_internal2(VR_APPLICATION_OVERLAY) }.map_err(|code| {
+            VrError::InitFailed {
+                code,
+                retryable: is_retryable_init_error(code),
+            }
+        })?;
+
+        match resolve_fn_tables(lib) {
+            Ok(tables) => Ok(tables),
+            Err(err) => {
+                // SAFETY: `init_internal2` succeeded above; shut down before returning.
+                unsafe { lib.shutdown_internal() };
+                Err(err)
+            }
+        }
+    }
+
     /// Polls all queued OpenVR events. On `VREvent_Quit`, acknowledges exit and returns `Quit`.
     #[must_use]
     pub fn poll_events(&self) -> VrEventAction {
-        let mut event = VREvent_t::default();
-        let event_size = std::mem::size_of::<VREvent_t>() as u32;
         // SAFETY: `self.system` is valid for the lifetime of `self`.
         let sys = unsafe { &*self.system };
-        let Some(poll_fn) = sys.PollNextEvent else {
-            return VrEventAction::Continue;
-        };
-
-        let mut should_quit = false;
-        // SAFETY: `event` is valid and `event_size` matches `sizeof(VREvent_t)`.
-        while unsafe { poll_fn(&mut event, event_size) } {
-            if event.eventType == VR_EVENT_QUIT || event.eventType == VR_EVENT_PROCESS_QUIT {
-                should_quit = true;
-            }
-        }
-
-        if should_quit {
-            if let Some(ack_fn) = sys.AcknowledgeQuit_Exiting {
-                // SAFETY: Valid function pointer from initialized `IVRSystem`.
-                unsafe { ack_fn() };
-            }
-            return VrEventAction::Quit;
-        }
-        VrEventAction::Continue
+        poll_events_from_table(sys)
     }
 
     /// Registers a `.vrmanifest` file with SteamVR via `IVRApplications::AddApplicationManifest`.

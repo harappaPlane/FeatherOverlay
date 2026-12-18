@@ -1,13 +1,17 @@
 use arrayvec::ArrayVec;
 use domain::MouseBtn;
+use windows::Win32::UI::Input::KeyboardAndMouse::{
+    INPUT, INPUT_KEYBOARD, INPUT_MOUSE, KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, KEYEVENTF_SCANCODE,
+    MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP, MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP,
+};
 
 use crate::input::builder::InputBatch;
 
 /// Maximum number of simultaneously tracked pressed hardware scancodes.
 pub const MAX_TRACKED_KEYS: usize = 32;
 
-const LEFT_BTN_MASK: u8 = 0b01;
-const RIGHT_BTN_MASK: u8 = 0b10;
+pub(crate) const LEFT_BTN_MASK: u8 = 0b01;
+pub(crate) const RIGHT_BTN_MASK: u8 = 0b10;
 
 /// Tracks currently pressed mouse buttons and scancode keys so all stuck inputs
 /// can be safely released on hide, `VREvent_Quit`, or `Drop`.
@@ -65,6 +69,34 @@ impl InputTracker {
     #[must_use]
     pub fn pressed_keys(&self) -> &[(u16, bool)] {
         &self.pressed_keys
+    }
+
+    /// Applies a single OS-accepted Win32 `INPUT` record to the tracker state.
+    pub fn apply_accepted_input(&mut self, input: &INPUT) {
+        if input.r#type == INPUT_MOUSE {
+            // SAFETY: `r#type == INPUT_MOUSE` selects the `mi` union field.
+            let flags = unsafe { input.Anonymous.mi.dwFlags };
+            if (flags & MOUSEEVENTF_LEFTDOWN).0 != 0 {
+                self.record_mouse_button(MouseBtn::Left, true);
+            }
+            if (flags & MOUSEEVENTF_LEFTUP).0 != 0 {
+                self.record_mouse_button(MouseBtn::Left, false);
+            }
+            if (flags & MOUSEEVENTF_RIGHTDOWN).0 != 0 {
+                self.record_mouse_button(MouseBtn::Right, true);
+            }
+            if (flags & MOUSEEVENTF_RIGHTUP).0 != 0 {
+                self.record_mouse_button(MouseBtn::Right, false);
+            }
+        } else if input.r#type == INPUT_KEYBOARD {
+            // SAFETY: `r#type == INPUT_KEYBOARD` selects the `ki` union field.
+            let ki = unsafe { input.Anonymous.ki };
+            if (ki.dwFlags & KEYEVENTF_SCANCODE).0 != 0 {
+                let extended = (ki.dwFlags & KEYEVENTF_EXTENDEDKEY).0 != 0;
+                let pressed = (ki.dwFlags & KEYEVENTF_KEYUP).0 == 0;
+                self.record_key_scancode(ki.wScan, extended, pressed);
+            }
+        }
     }
 
     /// Drains all tracked pressed mouse buttons and keys into `batch` as release
