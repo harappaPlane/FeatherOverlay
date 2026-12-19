@@ -63,7 +63,7 @@ pub(super) fn validate_config(cfg: &AppConfig) -> Result<(), ConfigError> {
     if i.grab_min_distance >= i.grab_max_distance {
         return inv("grab_min_distance must be < grab_max_distance");
     }
-    if w.hide_angle_deg < w.show_angle_deg + 5.0 {
+    if w.hide_angle_deg + 1e-5 < w.show_angle_deg + 5.0 {
         return inv("hide_angle_deg must be >= show_angle_deg + 5.0");
     }
     Ok(())

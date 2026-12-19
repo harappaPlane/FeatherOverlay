@@ -247,7 +247,7 @@
   - **修正方針**:
     `reset_pose`/`cycle_monitor`/`select_monitor` で進行中の `Grabbing`/`ClickingOrDragging` を安全解除、`execute_wrist_action` 後に `hovered`/モードを再評価、`grab_override` にキーボード可視判定＋ホバー解除＋キャンセル専用メソッド（`cancel_click`）を導入、`reset_hover` でダブルクリック履歴もクリアする。
 
-- [ ] **P1-10: `config/validate.rs` の `hide_angle_deg` 境界判定に `f32` 許容誤差がなく正当な境界値を誤拒否する** (`domain`)
+- [x] **P1-10: `config/validate.rs` の `hide_angle_deg` 境界判定に `f32` 許容誤差がなく正当な境界値を誤拒否する** (`domain`)
   - **該当箇所**: `crates/domain/src/config/validate.rs:66`（参考: 60 行目）
   - **問題**:
     60 行目のトリガーヒステリシス判定には `+ 1e-5` がある一方、66 行目の `if w.hide_angle_deg < w.show_angle_deg + 5.0` には許容誤差がなく、`show_angle_deg = 27.01, hide_angle_deg = 32.01` など 120 組の正当な `+5.0°` 境界ペアが `f32` 丸め誤差で拒否される。
