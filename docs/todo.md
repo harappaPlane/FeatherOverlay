@@ -530,26 +530,26 @@
     - `latency.rs` の 1,024 ティックごとの `eprintln!` を `--perf-log` フラグまたは `tracing::debug!` へゲート化する（`docs/design.md` §8.2）。
     - `VrInputAdapter::new` で `manifest_path.is_absolute()` を明示検証する。
 
-- [ ] **P3-04: `README.md`・配布パッケージ案内・初回 `config.toml` テンプレート整備** (Workspace, `app`)
+- [x] **P3-04: `README.md`・配布パッケージ案内・初回 `config.toml` テンプレート整備** (Workspace, `app`)
   - **改善内容**:
     - ルートに `README.md` を追加（ビルド手順、`openvr_api.dll` 配置場所、`manifest.vrmanifest` の相対パス前提の配布ディレクトリ構成、CLI フラグ、既知の MVP 制限: UIPI・HDR・レガシー入力ゲーム）。
     - 初回起動時の自動生成 `config.toml`（`config_watcher/poller.rs:15-16`）に `include_str!("../../../config.example.toml")` を用いてコメント付きテンプレートを書き出す。
 
-- [ ] **P3-05: マニフェスト・ローカライズ・公開 API の細かな磨き込み** (`assets`, `app`, `domain`)
+- [x] **P3-05: マニフェスト・ローカライズ・公開 API の細かな磨き込み** (`assets`, `app`, `domain`)
   - **改善内容**:
     - `assets/actions.json` に `ja_JP` ローカライズを追加（SteamVR バインド UI の日本語対応）。
     - `crates/app/app.manifest` に Windows 10/11 `<compatibility><application><supportedOS Id="{8e0f7a12-bfb3-4fe8-b9a5-48fd50a15a9a}"/></application></compatibility>` を追加。
     - `crates/domain/src/lib.rs` で `WRIST_ASPECT_RATIO` と揃えて `KEYBOARD_ASPECT_RATIO` も再エクスポート。
     - JIS 逆 L 字 `Enter` キー（`jis.rs:161, 176`）の 2 分割ハイライト連動を検討。
 
-- [ ] **P3-06: `docs/design.md` と現行実装の小規模乖離の同期** (`docs`)
+- [x] **P3-06: `docs/design.md` と現行実装の小規模乖離の同期** (`docs`)
   - **該当箇所**: `docs/design.md` §1.2, §3.2, §6.1, §8.4
   - **内容**:
     - `vr-openvr/src/ffi.rs` → `crates/vr-openvr/src/openvr_capi.rs`
     - `AppCommand::SetOverlayTransformTrackedDevice` の `device_index: u32` → `role: DeviceRole`、および追加済み `SetOverlayAlpha` / `SetKeyboardLayout` の反映
     - §6.1 キーボード上向きチルトの X 軸回転符号表記（右手系では `-25°`）の修正
 
-- [ ] **P3-07: `scripts/check_quality.ps1` のリンカ環境チェック改善（任意）** (`scripts`)
+- [x] **P3-07: `scripts/check_quality.ps1` のリンカ環境チェック改善（任意）** (`scripts`)
   - **内容**:
     Git for Windows の `/usr/bin/link.exe` が `PATH` 先頭にある環境で `cargo` リンクが失敗しやすいため、ドキュメントまたはスクリプト先頭で MSVC `link.exe` の検出/案内を出すと開発体験が向上する。
 

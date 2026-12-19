@@ -1,10 +1,23 @@
 $ErrorActionPreference = "Stop"
 
+# Warn if PATH resolves link.exe to GNU coreutils (Git/MSYS) or misses MSVC link.exe
+$gnuLinkWarning = $null
+$linkCmd = Get-Command "link.exe" -ErrorAction SilentlyContinue
+if (-not $linkCmd) {
+    Write-Warning "MSVC link.exe was not found on PATH (rustc will attempt VS auto-detection; if linking fails, load vcvars64.bat)."
+} elseif ($linkCmd.Source -match '(?i)(\\Git\\usr\\bin\\link\.exe$|\\msys.*\\usr\\bin\\link\.exe$)') {
+    $gnuLinkWarning = "PATH resolves link.exe to '$($linkCmd.Source)' (GNU coreutils). If linking fails, load Visual Studio vcvars64.bat so MSVC link.exe precedes Git/MSYS in PATH."
+    Write-Warning $gnuLinkWarning
+}
+
 function Invoke-Step {
     param([string]$Name, [scriptblock]$Action)
     Write-Host "`n==> $Name" -ForegroundColor Cyan
     & $Action
     if ($LASTEXITCODE -ne 0) {
+        if ($gnuLinkWarning) {
+            Write-Warning $gnuLinkWarning
+        }
         Write-Error "Failed at step: $Name (exit code: $LASTEXITCODE)"
         exit $LASTEXITCODE
     }

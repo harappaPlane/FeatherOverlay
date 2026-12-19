@@ -18,6 +18,10 @@ fn app_manifest_declares_per_monitor_v2_and_as_invoker_without_ui_access() {
         !xml.contains(r#"uiAccess="true""#),
         "app.manifest must NOT enable uiAccess=\"true\""
     );
+    assert!(
+        xml.contains("8e0f7a12-bfb3-4fe8-b9a5-48fd50a15a9a"),
+        "app.manifest must declare Windows 10/11 compatibility GUID"
+    );
 }
 
 fn extract_pe_rsrc_section(pe: &[u8]) -> &[u8] {
@@ -74,5 +78,9 @@ fn vr_overlay_exe_embeds_manifest_in_pe_resource_section() {
     assert!(
         !xml.contains(r#"uiAccess="true""#),
         "embedded manifest must NOT contain uiAccess=\"true\""
+    );
+    assert!(
+        xml.contains("8e0f7a12-bfb3-4fe8-b9a5-48fd50a15a9a"),
+        "embedded manifest must declare Windows 10/11 compatibility GUID"
     );
 }

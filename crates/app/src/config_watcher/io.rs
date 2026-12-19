@@ -88,13 +88,10 @@ pub fn file_mtime(path: &Path) -> Option<SystemTime> {
     fs::metadata(path).ok()?.modified().ok()
 }
 
-/// Atomically writes `cfg` as TOML to `path` via a sibling temp file, `sync_all()`, and `rename`.
+/// Atomically writes raw UTF-8 `content` to `path` via a sibling temp file, `sync_all()`, and `rename`.
 ///
 /// Returns the post-rename `mtime` of `path` so the caller can suppress self-triggered reloads.
-pub fn atomic_write_config(path: &Path, cfg: &AppConfig) -> io::Result<Option<SystemTime>> {
-    let serialized = toml::to_string_pretty(cfg)
-        .map_err(|err| io::Error::new(io::ErrorKind::InvalidData, err))?;
-
+pub fn atomic_write_text(path: &Path, content: &str) -> io::Result<Option<SystemTime>> {
     if let Some(parent) = path.parent()
         && !parent.as_os_str().is_empty()
     {
@@ -102,10 +99,15 @@ pub fn atomic_write_config(path: &Path, cfg: &AppConfig) -> io::Result<Option<Sy
     }
 
     let tmp_path = temp_path_for(path);
-    {
+    let write_res = (|| -> io::Result<()> {
         let mut file = File::create(&tmp_path)?;
-        file.write_all(serialized.as_bytes())?;
+        file.write_all(content.as_bytes())?;
         file.sync_all()?;
+        Ok(())
+    })();
+    if let Err(err) = write_res {
+        let _ = fs::remove_file(&tmp_path);
+        return Err(err);
     }
 
     if let Err(err) = retry_io_op(RENAME_RETRY_ATTEMPTS, RENAME_RETRY_DELAY, || {
@@ -116,6 +118,15 @@ pub fn atomic_write_config(path: &Path, cfg: &AppConfig) -> io::Result<Option<Sy
     }
 
     Ok(file_mtime(path))
+}
+
+/// Atomically writes `cfg` as TOML to `path` via a sibling temp file, `sync_all()`, and `rename`.
+///
+/// Returns the post-rename `mtime` of `path` so the caller can suppress self-triggered reloads.
+pub fn atomic_write_config(path: &Path, cfg: &AppConfig) -> io::Result<Option<SystemTime>> {
+    let serialized = toml::to_string_pretty(cfg)
+        .map_err(|err| io::Error::new(io::ErrorKind::InvalidData, err))?;
+    atomic_write_text(path, &serialized)
 }
 
 /// Builds a temp file path in the same directory as `target` for atomic rename.
