@@ -41,7 +41,6 @@ fn wrist_priority_raycast_os_isolation_and_diff_redraws() {
     cfg.wrist.rotation_x_deg = 0.0;
     let mut state = AppState::new(cfg, single_monitor());
     let mut cmds = new_command_buffer();
-
     let left = ControllerSample {
         valid: true,
         pose: Affine3A::from_translation(Vec3::new(0.0, 0.0, -0.4)),
@@ -54,7 +53,6 @@ fn wrist_priority_raycast_os_isolation_and_diff_redraws() {
         WristButtonAction::ToggleQuickSettings,
         false,
     );
-
     // Wrist raycast beats Desktop behind it and isolates OS mouse commands
     state.tick(
         &FrameInput {
@@ -80,7 +78,6 @@ fn wrist_priority_raycast_os_isolation_and_diff_redraws() {
         AppCommand::MoveMouseAbs { .. } | AppCommand::MouseButton { .. }
     )));
     assert!(cmds.contains(&AppCommand::RedrawWristUi));
-
     // Stationary tick -> no RedrawWristUi
     state.tick(
         &FrameInput {
@@ -94,7 +91,6 @@ fn wrist_priority_raycast_os_isolation_and_diff_redraws() {
         &mut cmds,
     );
     assert!(!cmds.contains(&AppCommand::RedrawWristUi));
-
     // Crossing 1s boundary -> RedrawWristUi
     state.tick(
         &FrameInput {
@@ -108,7 +104,6 @@ fn wrist_priority_raycast_os_isolation_and_diff_redraws() {
         &mut cmds,
     );
     assert!(cmds.contains(&AppCommand::RedrawWristUi));
-
     // Battery change -> RedrawWristUi
     let mut batteries = [DeviceBattery::default(); 8];
     batteries[0] = DeviceBattery {
@@ -129,7 +124,6 @@ fn wrist_priority_raycast_os_isolation_and_diff_redraws() {
         &mut cmds,
     );
     assert!(cmds.contains(&AppCommand::RedrawWristUi));
-
     // Open quick settings and mutate FPS, diagonal, opacity, layout
     let mut t = 1040_u64;
     tap_wrist(
@@ -141,7 +135,6 @@ fn wrist_priority_raycast_os_isolation_and_diff_redraws() {
         &mut cmds,
     );
     assert!(state.wrist.quick_settings_open);
-
     tap_wrist(
         &mut state,
         &cfg,
@@ -152,7 +145,6 @@ fn wrist_priority_raycast_os_isolation_and_diff_redraws() {
     );
     assert_eq!(state.effective_config().performance.capture_fps, 60);
     assert!(cmds.contains(&AppCommand::SaveConfigAsync));
-
     tap_wrist(
         &mut state,
         &cfg,
@@ -168,7 +160,6 @@ fn wrist_priority_raycast_os_isolation_and_diff_redraws() {
             ..
         }
     )));
-
     tap_wrist(
         &mut state,
         &cfg,
@@ -184,7 +175,6 @@ fn wrist_priority_raycast_os_isolation_and_diff_redraws() {
             ..
         }
     )));
-
     tap_wrist(
         &mut state,
         &cfg,

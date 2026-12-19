@@ -1,13 +1,13 @@
-use glam::{Affine3A, Vec3};
+use glam::Vec3;
 
 use crate::commands::{AppCommand, CommandBuffer};
 use crate::keyboard_layout::KeyboardLayout;
 use crate::math::{self, RayHit};
-use crate::types::{ControllerSample, DeviceRole, FrameInput, Hand, LaserVisual, OverlayId};
+use crate::types::{DeviceRole, FrameInput, Hand, LaserVisual, OverlayId};
 use crate::wrist::{self, WRIST_ASPECT_RATIO};
 
-use super::wrist_actions::execute_wrist_action;
-use super::{AppState, InteractionMode};
+use super::AppState;
+use super::wrist_interact;
 
 fn hand_role(hand: Hand) -> DeviceRole {
     match hand {
@@ -124,7 +124,7 @@ pub(super) fn step_wrist_hit(
     state.pointer.scroll_accum = 0.0;
     let kb_layout = KeyboardLayout::for_kind(state.config.keyboard.layout);
     state.keyboard.update_hover(kb_layout, None, out);
-    step_wrist_interaction(
+    let hand_switched = wrist_interact::step_wrist_interaction(
         state,
         opp_hand,
         hit,
@@ -133,6 +133,9 @@ pub(super) fn step_wrist_hit(
         input.hmd_pose,
         out,
     );
+    if hand_switched {
+        return LaserVisual::default();
+    }
     let (origin, dir) = math::controller_ray(opp.pose);
     math::compute_laser_visual(
         origin,
@@ -140,58 +143,6 @@ pub(super) fn step_wrist_hit(
         Vec3::from(input.hmd_pose.translation),
         Some(hit),
     )
-}
-
-/// Processes pointer hover/click on the wrist watch overlay while isolating OS input.
-fn step_wrist_interaction(
-    state: &mut AppState,
-    opp_hand: Hand,
-    hit: RayHit,
-    ctrl: &ControllerSample,
-    trigger_rising: bool,
-    hmd_pose: Affine3A,
-    out: &mut CommandBuffer,
-) {
-    let mut hovered = wrist::hit_test_wrist_button(hit.uv, state.wrist.quick_settings_open);
-    let mut pressed = match state.mode {
-        InteractionMode::WristInteracting { pressed_btn, .. } => pressed_btn,
-        _ => None,
-    };
-
-    if pressed.is_none() && trigger_rising {
-        pressed = hovered;
-    } else if pressed.is_some() && !ctrl.trigger_value.is_finite() {
-        pressed = None;
-    } else if pressed.is_some()
-        && ctrl.trigger_value <= state.config.input.trigger_release_threshold
-        && let Some(action) = pressed.take()
-        && hovered == Some(action)
-    {
-        execute_wrist_action(state, action, hmd_pose, out);
-        if state.config.wrist.hand == opp_hand {
-            state.wrist.hovered_btn = None;
-            state.wrist.pressed_btn = None;
-            state.wrist.dirty = true;
-            state.mode = if state.desktop_visible {
-                InteractionMode::Idle
-            } else {
-                InteractionMode::Hidden
-            };
-            return;
-        }
-        hovered = wrist::hit_test_wrist_button(hit.uv, state.wrist.quick_settings_open);
-    }
-
-    if state.wrist.hovered_btn != hovered || state.wrist.pressed_btn != pressed {
-        state.wrist.hovered_btn = hovered;
-        state.wrist.pressed_btn = pressed;
-        state.wrist.dirty = true;
-    }
-    state.mode = InteractionMode::WristInteracting {
-        hand: opp_hand,
-        hovered_btn: hovered,
-        pressed_btn: pressed,
-    };
 }
 
 /// Clears residual hover/press state when wrist interaction is not active this tick.

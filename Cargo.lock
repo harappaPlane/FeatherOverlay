@@ -43,11 +43,9 @@ name = "app"
 version = "0.1.0"
 dependencies = [
  "arc-swap",
- "arrayvec",
  "domain",
  "glam",
  "platform-win",
- "serde",
  "tiny-skia",
  "toml",
  "vr-openvr",

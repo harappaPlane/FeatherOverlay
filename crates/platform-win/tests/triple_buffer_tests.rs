@@ -2,8 +2,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use platform_win::{
-    DEFAULT_DELAY_FRAMES, DelayedReleaseQueue, TripleBufferState, capture_interval_ns,
-    pick_write_index,
+    DEFAULT_DELAY_FRAMES, DelayedReleaseQueue, capture_interval_ns, is_frame_throttled,
 };
 
 struct DropCounter {
@@ -17,92 +16,46 @@ impl Drop for DropCounter {
 }
 
 #[test]
-fn pick_write_index_never_collides_for_all_slot_combinations() {
-    for latest in 0..3 {
-        for displaying in 0..3 {
-            let write = pick_write_index(latest, displaying);
-            assert!(write < 3, "write index {write} out of range");
-            assert_ne!(
-                write, latest,
-                "write {write} collided with latest {latest} (displaying={displaying})"
-            );
-            assert_ne!(
-                write, displaying,
-                "write {write} collided with displaying {displaying} (latest={latest})"
-            );
-        }
-    }
-    // Out-of-range inputs are normalized modulo 3 safely.
-    assert!(pick_write_index(5, 7) < 3);
-}
-
-#[test]
-fn triple_buffer_state_producer_consumer_and_resize_lifecycle() {
-    let mut state = TripleBufferState::new(1920, 1080, 60);
-    assert_eq!(state.size(), (1920, 1080));
-    assert_eq!(state.indices(), (0, 0, false));
-    assert_eq!(state.acquire_for_display(), None);
-
-    // Producer writes first frame.
-    let w1 = state.next_write_index();
-    assert_ne!(w1, 0);
-    state.commit_write(w1, 1_000_000);
-    assert_eq!(state.indices(), (w1, 0, true));
-
-    // Producer writes again before consumer acquires; must avoid both latest(w1) and displaying(0).
-    let w2 = state.next_write_index();
-    assert_ne!(w2, w1);
-    assert_ne!(w2, 0);
-    state.commit_write(w2, 20_000_000);
-    assert_eq!(state.indices(), (w2, 0, true));
-
-    // Consumer acquires latest frame.
-    assert_eq!(state.acquire_for_display(), Some(w2));
-    assert_eq!(state.indices(), (w2, w2, false));
-    assert_eq!(state.acquire_for_display(), None);
-
-    // Dynamic resize resets slot indices and updates size.
-    assert!(state.needs_resize(2560, 1440));
-    assert!(!state.needs_resize(1920, 1080));
-    state.apply_resize(2560, 1440);
-    assert_eq!(state.size(), (2560, 1440));
-    assert_eq!(state.indices(), (0, 0, false));
-}
-
-#[test]
 fn capture_fps_throttling_intervals_boundaries_and_clamping() {
+    assert_eq!(capture_interval_ns(1), 1_000_000_000);
     assert_eq!(capture_interval_ns(30), 1_000_000_000 / 30);
     assert_eq!(capture_interval_ns(60), 1_000_000_000 / 60);
     assert_eq!(capture_interval_ns(90), 1_000_000_000 / 90);
+    assert_eq!(capture_interval_ns(120), 1_000_000_000 / 120);
     // 0 FPS clamps to 1 FPS (1 second interval).
     assert_eq!(capture_interval_ns(0), 1_000_000_000);
+    assert_eq!(capture_interval_ns(0), capture_interval_ns(1));
 
-    for fps in [30_u32, 60, 90] {
-        let interval = capture_interval_ns(fps);
-        let mut state = TripleBufferState::new(1280, 720, fps);
-        assert!(state.should_capture(0));
-
-        let t0 = 5_000_000_000_u64;
-        let w = state.next_write_index();
-        state.commit_write(w, t0);
-
-        // Before interval boundary -> throttled.
-        assert!(!state.should_capture(t0));
-        assert!(!state.should_capture(t0 + interval - 1));
-        // Non-monotonic timestamp safely saturates to 0 < interval.
-        assert!(!state.should_capture(t0 - 1));
-        // Exact boundary and beyond -> allowed.
-        assert!(state.should_capture(t0 + interval));
-        assert!(state.should_capture(t0 + interval + 1));
+    // Higher capture FPS yields a strictly shorter interval.
+    let intervals: Vec<u64> = [30_u32, 60, 90]
+        .into_iter()
+        .map(capture_interval_ns)
+        .collect();
+    for pair in intervals.windows(2) {
+        assert!(pair[0] > pair[1], "intervals must decrease: {intervals:?}");
     }
 
-    let mut zero_fps = TripleBufferState::new(800, 600, 0);
-    assert_eq!(zero_fps.capture_fps(), 1);
-    zero_fps.set_capture_fps(0);
-    assert_eq!(zero_fps.capture_fps(), 1);
-    zero_fps.commit_write(1, 100);
-    assert!(!zero_fps.should_capture(100 + 999_999_999));
-    assert!(zero_fps.should_capture(100 + 1_000_000_000));
+    // Exact boundary: throttled one ns before interval and on non-monotonic timestamp, allowed at interval.
+    for fps in [30_u32, 60, 90] {
+        let interval = capture_interval_ns(fps);
+        let last_capture = 5_000_000_000_u64;
+        assert!(!is_frame_throttled(None, last_capture, fps));
+        assert!(is_frame_throttled(
+            Some(last_capture),
+            last_capture - 1,
+            fps
+        ));
+        assert!(is_frame_throttled(
+            Some(last_capture),
+            last_capture + interval - 1,
+            fps
+        ));
+        assert!(!is_frame_throttled(
+            Some(last_capture),
+            last_capture + interval,
+            fps
+        ));
+    }
 }
 
 #[test]

@@ -25,7 +25,6 @@ pub struct CommandExecutor {
     keyboard_texture: Option<ID3D11Texture2D>,
     wrist_texture: Option<ID3D11Texture2D>,
     desktop_bar_texture: Option<ID3D11Texture2D>,
-    high_priority_active: bool,
 }
 
 impl CommandExecutor {
@@ -54,14 +53,7 @@ impl CommandExecutor {
             keyboard_texture: Some(keyboard_texture),
             wrist_texture: Some(wrist_texture),
             desktop_bar_texture: Some(desktop_bar_texture),
-            high_priority_active: false,
         })
-    }
-
-    /// Returns whether the high-priority OpenVR action set is currently active.
-    #[must_use]
-    pub const fn is_high_priority_active(&self) -> bool {
-        self.high_priority_active
     }
 
     /// Releases any held mouse buttons or keyboard scancodes immediately.

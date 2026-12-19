@@ -11,8 +11,7 @@ pub use capture::frame_handler::{
     is_frame_throttled, is_surface_compatible, needs_subresource_copy, should_skip_frame,
 };
 pub use capture::triple_buffer::{
-    DEFAULT_DELAY_FRAMES, DelayedReleaseQueue, TripleBufferCore, TripleBufferState,
-    capture_interval_ns, pick_write_index,
+    DEFAULT_DELAY_FRAMES, DelayedReleaseQueue, TripleBufferCore, capture_interval_ns,
 };
 pub use capture::triple_core::{
     DIRTY_BIT, IDX_MASK, TripleBufferConsumer, TripleBufferProducer, split_triple_buffer_core,

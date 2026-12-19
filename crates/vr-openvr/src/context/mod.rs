@@ -138,6 +138,7 @@ impl VrContext {
 
     /// Registers a `.vrmanifest` file with SteamVR via `IVRApplications::AddApplicationManifest`.
     pub fn register_manifest(&self, manifest_path: &Path, temporary: bool) -> VrResult<()> {
+        crate::input::validate_manifest_path(manifest_path)?;
         let c_path = path_to_cstring(manifest_path)?;
         // SAFETY: `self.applications` is valid for the lifetime of `self`.
         let apps = unsafe { &*self.applications };

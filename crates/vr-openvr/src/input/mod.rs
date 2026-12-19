@@ -5,13 +5,9 @@ use std::cell::Cell;
 use std::ffi::CStr;
 use std::path::Path;
 
-use domain::{ControllerSample, DeviceBattery, FrameInput, MAX_TRACKED_DEVICES};
-use glam::{Affine3A, Vec2};
-
-pub use crate::input::actions::build_active_action_sets;
-
 use crate::context::{VrContext, path_to_cstring};
 use crate::error::{VrError, VrResult};
+pub use crate::input::actions::build_active_action_sets;
 use crate::input::actions::{
     ACT_GRAB, ACT_POSE_HAND, ACT_RIGHT_CLICK_MOD, ACT_SCROLL_OR_DEPTH, ACT_TOGGLE_OVERLAY,
     ACT_TRIGGER, SOURCE_LEFT_HAND, SOURCE_RIGHT_HAND, get_action, get_action_set, get_input_source,
@@ -22,17 +18,26 @@ use crate::openvr_capi::{
     VR_INPUT_ERROR_NONE, VR_IVRInput_FnTable, VRActionHandle_t, VRActionSetHandle_t,
     VRActiveActionSet_t, VRInputValueHandle_t,
 };
-
+use domain::{ControllerSample, DeviceBattery, FrameInput, MAX_TRACKED_DEVICES};
+use glam::{Affine3A, Vec2};
 /// Always-active low-priority action set path.
 pub const ACTION_SET_GLOBAL: &CStr = c"/actions/global";
 /// High-priority action set active during hover/click/grab/wrist interactions.
 pub const ACTION_SET_OVERLAY_ACTIVE: &CStr = c"/actions/overlay_active";
-
 /// Priority for `/actions/global`.
 pub const PRIORITY_GLOBAL: i32 = 0;
 /// Priority for `/actions/overlay_active` (suppresses input leakage into VR games).
 pub const PRIORITY_OVERLAY_ACTIVE: i32 = 0x0100_0000;
-
+/// Validates that an OpenVR action manifest path is absolute before registration.
+pub fn validate_manifest_path(manifest_path: &Path) -> VrResult<()> {
+    if !manifest_path.is_absolute() {
+        return Err(VrError::InvalidPath(format!(
+            "action manifest path must be absolute: {}",
+            manifest_path.display()
+        )));
+    }
+    Ok(())
+}
 /// Resolves a raw HMD pose, holding the last valid pose through transient tracking loss.
 #[must_use]
 pub fn resolve_hmd_pose(raw: Option<Affine3A>, last_valid: &mut Affine3A) -> Affine3A {
@@ -44,7 +49,6 @@ pub fn resolve_hmd_pose(raw: Option<Affine3A>, last_valid: &mut Affine3A) -> Aff
         _ => *last_valid,
     }
 }
-
 /// Adapter around OpenVR `IVRInput` managing the 2-tier ActionSet and building `FrameInput`.
 pub struct VrInputAdapter {
     set_global: VRActionSetHandle_t,
@@ -59,10 +63,10 @@ pub struct VrInputAdapter {
     scroll_or_depth: VRActionHandle_t,
     last_hmd_pose: Cell<Affine3A>,
 }
-
 impl VrInputAdapter {
     /// Registers `actions.json` and resolves all action set, source, and action handles.
     pub fn new(ctx: &VrContext, manifest_path: &Path) -> VrResult<Self> {
+        validate_manifest_path(manifest_path)?;
         let c_path = path_to_cstring(manifest_path)?;
         // SAFETY: `input_fn` is valid for the lifetime of `ctx`.
         let input = unsafe { &*ctx.input_fn() };
@@ -95,7 +99,6 @@ impl VrInputAdapter {
             last_hmd_pose: Cell::new(Affine3A::IDENTITY),
         })
     }
-
     /// Updates OpenVR action sets and builds a per-tick [`FrameInput`] snapshot.
     pub fn poll_frame_input(
         &self,
@@ -150,7 +153,6 @@ impl VrInputAdapter {
             batteries,
         })
     }
-
     fn sample_hand(
         &self,
         input: &VR_IVRInput_FnTable,
@@ -170,7 +172,6 @@ impl VrInputAdapter {
         } else {
             (0.0, false, Vec2::ZERO)
         };
-
         let grab_pressed = if high_priority_active {
             read_digital(input, self.grab, source)
         } else {

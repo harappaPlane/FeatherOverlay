@@ -4,12 +4,15 @@ pub mod grab;
 mod helpers;
 mod interaction;
 pub mod keyboard;
+mod keyboard_mods;
 mod lifecycle;
 pub mod pointer;
+mod pointer_scroll;
 mod sync;
 mod tick;
 mod visibility;
 mod wrist_actions;
+mod wrist_interact;
 mod wrist_step;
 
 use glam::{Affine3A, Vec2, Vec3};

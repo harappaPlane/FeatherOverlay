@@ -1,7 +1,6 @@
 use std::path::Path;
 use std::time::Duration;
 
-use domain::OverlayId;
 use vr_openvr::openvr_capi::{
     OpenVrLibrary, VR_INIT_ERROR_INIT_HMD_NOT_FOUND, VR_INIT_ERROR_INIT_NOT_INITIALIZED,
     VR_INIT_ERROR_INIT_REBOOTING_BUSY, VR_INIT_ERROR_IPC_COMPOSITOR_CONNECT_FAILED,
@@ -82,7 +81,6 @@ fn init_with_retry_cancellation_and_error_classification() {
         },
         VrError::InvalidPath("bad".into()),
         VrError::InvalidArgument("null"),
-        VrError::OverlayNotCreated(OverlayId::Desktop),
         VrError::InitCancelled,
     ];
     for err in samples {
