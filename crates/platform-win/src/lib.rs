@@ -7,7 +7,9 @@ pub mod input;
 pub mod monitor_enum;
 pub mod timer;
 
-pub use capture::frame_handler::{is_frame_throttled, is_surface_compatible, should_skip_frame};
+pub use capture::frame_handler::{
+    is_frame_throttled, is_surface_compatible, needs_subresource_copy, should_skip_frame,
+};
 pub use capture::triple_buffer::{
     DEFAULT_DELAY_FRAMES, DelayedReleaseQueue, TripleBufferCore, TripleBufferState,
     capture_interval_ns, pick_write_index,
@@ -18,7 +20,7 @@ pub use capture::triple_core::{
 pub use capture::{CapturedTexture, WgcCapturer};
 pub use com::{ComMtaGuard, init_com_mta};
 pub use d3d::D3dContext;
-pub use dpi::enable_per_monitor_dpi_awareness_v2;
+pub use dpi::{enable_per_monitor_dpi_awareness_v2, is_current_thread_pmv2};
 pub use error::{PlatformError, PlatformResult};
 pub use input::{
     InputBatch, InputTracker, MAX_INPUT_BATCH, MAX_TRACKED_KEYS, WinInputSender,

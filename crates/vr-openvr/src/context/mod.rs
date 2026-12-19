@@ -4,9 +4,9 @@ use std::path::Path;
 use std::time::Duration;
 
 pub use helpers::{
-    DEFAULT_RETRY_INTERVAL, RETRY_SLEEP_STEP, VrEventAction, is_retryable_init_error,
-    path_to_cstring, poll_events_from_table, set_application_auto_launch_from_table,
-    sleep_interruptible,
+    DEFAULT_RETRY_INTERVAL, RETRY_SLEEP_STEP, VrEventAction, dxgi_adapter_index_from_table,
+    is_retryable_init_error, path_to_cstring, poll_events_from_table,
+    set_application_auto_launch_from_table, sleep_interruptible,
 };
 
 use crate::context::helpers::{ResolvedFnTables, resolve_fn_tables};
@@ -126,6 +126,14 @@ impl VrContext {
         // SAFETY: `self.system` is valid for the lifetime of `self`.
         let sys = unsafe { &*self.system };
         poll_events_from_table(sys)
+    }
+
+    /// Returns the DXGI adapter index reported by OpenVR (`IVRSystem::GetDXGIOutputInfo`).
+    #[must_use]
+    pub fn dxgi_adapter_index(&self) -> Option<u32> {
+        // SAFETY: `self.system` is valid for the lifetime of `self`.
+        let sys = unsafe { &*self.system };
+        dxgi_adapter_index_from_table(sys)
     }
 
     /// Registers a `.vrmanifest` file with SteamVR via `IVRApplications::AddApplicationManifest`.

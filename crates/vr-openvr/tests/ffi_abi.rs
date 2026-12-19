@@ -54,6 +54,7 @@ fn overlay_fntable_slots_match_openvr_v2_5_1() {
 
 #[test]
 fn system_input_and_applications_fntable_slots_match_openvr_v2_5_1() {
+    assert_eq!(offset_of!(VR_IVRSystem_FnTable, GetDXGIOutputInfo), 7 * PTR);
     assert_eq!(
         offset_of!(VR_IVRSystem_FnTable, GetDeviceToAbsoluteTrackingPose),
         11 * PTR

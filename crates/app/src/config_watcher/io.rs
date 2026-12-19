@@ -9,6 +9,8 @@ use domain::{AppConfig, ConfigError};
 
 const READ_RETRY_ATTEMPTS: usize = 3;
 const READ_RETRY_DELAY: Duration = Duration::from_millis(15);
+const RENAME_RETRY_ATTEMPTS: usize = 5;
+const RENAME_RETRY_DELAY: Duration = Duration::from_millis(20);
 
 /// Errors returned when loading or validating `config.toml`.
 #[derive(Debug)]
@@ -60,6 +62,26 @@ pub fn load_config_file(path: &Path) -> Result<AppConfig, ConfigLoadError> {
     Ok(parsed)
 }
 
+/// Retries a fallible I/O operation up to `attempts` times (`0` means one attempt),
+/// sleeping `delay` between failed attempts.
+pub fn retry_io_op<F>(attempts: usize, delay: Duration, mut op: F) -> io::Result<()>
+where
+    F: FnMut() -> io::Result<()>,
+{
+    let max_attempts = attempts.max(1);
+    let mut attempt = 0;
+    loop {
+        match op() {
+            Ok(()) => return Ok(()),
+            Err(err) if attempt + 1 >= max_attempts => return Err(err),
+            Err(_) => {
+                attempt += 1;
+                thread::sleep(delay);
+            }
+        }
+    }
+}
+
 /// Reads the file's modification timestamp (`mtime`), returning `None` if unavailable.
 #[must_use]
 pub fn file_mtime(path: &Path) -> Option<SystemTime> {
@@ -86,7 +108,9 @@ pub fn atomic_write_config(path: &Path, cfg: &AppConfig) -> io::Result<Option<Sy
         file.sync_all()?;
     }
 
-    if let Err(err) = fs::rename(&tmp_path, path) {
+    if let Err(err) = retry_io_op(RENAME_RETRY_ATTEMPTS, RENAME_RETRY_DELAY, || {
+        fs::rename(&tmp_path, path)
+    }) {
         let _ = fs::remove_file(&tmp_path);
         return Err(err);
     }

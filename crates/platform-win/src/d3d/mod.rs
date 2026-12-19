@@ -3,13 +3,16 @@ mod texture;
 use windows::Graphics::DirectX::Direct3D11::IDirect3DDevice;
 use windows::Win32::Foundation::HMODULE;
 use windows::Win32::Graphics::Direct3D::{
-    D3D_DRIVER_TYPE_HARDWARE, D3D_FEATURE_LEVEL, D3D_FEATURE_LEVEL_11_0, D3D_FEATURE_LEVEL_11_1,
+    D3D_DRIVER_TYPE_HARDWARE, D3D_DRIVER_TYPE_UNKNOWN, D3D_FEATURE_LEVEL, D3D_FEATURE_LEVEL_11_0,
+    D3D_FEATURE_LEVEL_11_1,
 };
 use windows::Win32::Graphics::Direct3D11::{
     D3D11_CREATE_DEVICE_BGRA_SUPPORT, D3D11_SDK_VERSION, D3D11CreateDevice, ID3D11Device,
     ID3D11DeviceContext, ID3D11Multithread,
 };
-use windows::Win32::Graphics::Dxgi::IDXGIDevice;
+use windows::Win32::Graphics::Dxgi::{
+    CreateDXGIFactory1, IDXGIAdapter, IDXGIDevice, IDXGIFactory1,
+};
 use windows::Win32::System::WinRT::Direct3D11::CreateDirect3D11DeviceFromDXGIDevice;
 use windows::core::Interface;
 
@@ -36,17 +39,40 @@ impl D3dContext {
     /// `D3D11_CREATE_DEVICE_BGRA_SUPPORT`, enables `ID3D11Multithread` protection,
     /// and wraps the underlying `IDXGIDevice` as a WinRT [`IDirect3DDevice`].
     pub fn new() -> PlatformResult<Self> {
+        Self::new_on_adapter(None)
+    }
+
+    /// Initializes a hardware D3D11 device on an optional DXGI adapter index
+    /// (e.g. the SteamVR HMD adapter) with fallback-free explicit selection.
+    pub fn new_on_adapter(adapter_index: Option<u32>) -> PlatformResult<Self> {
         let feature_levels = [D3D_FEATURE_LEVEL_11_1, D3D_FEATURE_LEVEL_11_0];
         let mut device: Option<ID3D11Device> = None;
         let mut context: Option<ID3D11DeviceContext> = None;
         let mut feature_level = D3D_FEATURE_LEVEL(0);
 
+        let (adapter, driver_type) = match adapter_index {
+            Some(idx) => {
+                // SAFETY: `CreateDXGIFactory1` returns a valid COM interface.
+                let factory: IDXGIFactory1 = unsafe { CreateDXGIFactory1() }
+                    .map_err(|err| PlatformError::d3d("CreateDXGIFactory1", err))?;
+                // SAFETY: `factory` is a valid `IDXGIFactory1`.
+                let adapter1 = unsafe { factory.EnumAdapters1(idx) }
+                    .map_err(|err| PlatformError::d3d("IDXGIFactory1::EnumAdapters1", err))?;
+                let adapter: IDXGIAdapter = adapter1
+                    .cast()
+                    .map_err(|err| PlatformError::d3d("cast<IDXGIAdapter>", err))?;
+                // MSDN requires D3D_DRIVER_TYPE_UNKNOWN when pAdapter is non-null.
+                (Some(adapter), D3D_DRIVER_TYPE_UNKNOWN)
+            }
+            None => (None, D3D_DRIVER_TYPE_HARDWARE),
+        };
+
         // SAFETY: Output pointers are valid local stack variables; feature_levels
         // slice is valid for the duration of the call.
         unsafe {
             D3D11CreateDevice(
-                None,
-                D3D_DRIVER_TYPE_HARDWARE,
+                adapter.as_ref(),
+                driver_type,
                 HMODULE::default(),
                 D3D11_CREATE_DEVICE_BGRA_SUPPORT,
                 Some(&feature_levels),

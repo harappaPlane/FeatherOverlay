@@ -205,7 +205,7 @@ pub struct VR_IVRSystem_FnTable {
     pub _slot04_get_eye_to_head_transform: FnPtrPlaceholder,
     pub _slot05_get_time_since_last_vsync: FnPtrPlaceholder,
     pub _slot06_get_d3d9_adapter_index: FnPtrPlaceholder,
-    pub _slot07_get_dxgi_output_info: FnPtrPlaceholder,
+    pub GetDXGIOutputInfo: Option<unsafe extern "system" fn(pnAdapterIndex: *mut i32)>,
     pub _slot08_get_output_device: FnPtrPlaceholder,
     pub _slot09_is_display_on_desktop: FnPtrPlaceholder,
     pub _slot10_set_display_visibility: FnPtrPlaceholder,

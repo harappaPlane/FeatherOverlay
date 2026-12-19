@@ -13,7 +13,15 @@ use super::io::{atomic_write_config, file_mtime, load_config_file};
 pub(super) fn load_or_init(path: &Path) -> (AppConfig, Option<SystemTime>) {
     if !path.exists() {
         let default_cfg = AppConfig::default();
-        let mtime = atomic_write_config(path, &default_cfg).ok().flatten();
+        let mtime = match atomic_write_config(path, &default_cfg) {
+            Ok(mtime) => mtime,
+            Err(err) => {
+                eprintln!(
+                    "[config] initial default config write failed ({err}); using in-memory defaults"
+                );
+                None
+            }
+        };
         return (default_cfg, mtime);
     }
     let mtime = file_mtime(path);
@@ -34,8 +42,6 @@ pub(super) fn poller_loop(
     poll_interval: Duration,
     mut last_seen_mtime: Option<SystemTime>,
 ) {
-    let mut last_self_written_mtime: Option<SystemTime> = None;
-
     loop {
         let (pending_save, should_stop) = {
             let Ok(mut guard) = control.state.lock() else {
@@ -53,7 +59,6 @@ pub(super) fn poller_loop(
         if let Some(cfg) = pending_save {
             match atomic_write_config(path, &cfg) {
                 Ok(written_mtime) => {
-                    last_self_written_mtime = written_mtime;
                     last_seen_mtime = written_mtime;
                     control.save_count.fetch_add(1, Ordering::Release);
                 }
@@ -73,15 +78,11 @@ pub(super) fn poller_loop(
         }
         last_seen_mtime = current_mtime;
 
-        // Self-reload suppression guard: skip re-parsing our own atomic write-back.
-        if current_mtime.is_some() && current_mtime == last_self_written_mtime {
-            continue;
-        }
-
         match load_config_file(path) {
             Ok(cfg) => {
                 store.store(Arc::new(cfg));
                 control.reload_count.fetch_add(1, Ordering::Release);
+                eprintln!("[config] reloaded {}", path.display());
             }
             Err(err) => {
                 eprintln!("[config] hot-reload ignored ({err}); keeping previous valid config");
