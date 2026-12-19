@@ -72,20 +72,20 @@ fn tracked_pose_to_affine_validates_flags_and_finiteness() {
     let valid_affine = Affine3A::from_translation(Vec3::new(0.1, 1.5, -0.3));
     let mut pose = TrackedDevicePose_t {
         mDeviceToAbsoluteTracking: affine_to_hmd_matrix34(valid_affine),
-        bPoseIsValid: true,
-        bDeviceIsConnected: true,
+        bPoseIsValid: 1,
+        bDeviceIsConnected: 1,
         ..TrackedDevicePose_t::default()
     };
     assert_affine_close(tracked_pose_to_affine(&pose).unwrap(), valid_affine, 1e-6);
 
-    pose.bPoseIsValid = false;
+    pose.bPoseIsValid = 0;
     assert!(tracked_pose_to_affine(&pose).is_none());
 
-    pose.bPoseIsValid = true;
-    pose.bDeviceIsConnected = false;
+    pose.bPoseIsValid = 1;
+    pose.bDeviceIsConnected = 0;
     assert!(tracked_pose_to_affine(&pose).is_none());
 
-    pose.bDeviceIsConnected = true;
+    pose.bDeviceIsConnected = 1;
     pose.mDeviceToAbsoluteTracking.m[0][3] = f32::NAN;
     assert!(tracked_pose_to_affine(&pose).is_none());
 
@@ -200,8 +200,8 @@ fn laser_transform_rejects_non_uniform_scale_and_matches_domain_visual() {
 fn extract_raw_poses_maps_valid_devices_and_rejects_invalid() {
     let mk = |p| TrackedDevicePose_t {
         mDeviceToAbsoluteTracking: affine_to_hmd_matrix34(Affine3A::from_translation(p)),
-        bPoseIsValid: true,
-        bDeviceIsConnected: true,
+        bPoseIsValid: 1,
+        bDeviceIsConnected: 1,
         ..TrackedDevicePose_t::default()
     };
     let hp = Vec3::new(0.0, 1.6, 0.0);
@@ -216,8 +216,8 @@ fn extract_raw_poses_maps_valid_devices_and_rejects_invalid() {
     let (h, l, r) = extract_raw_poses(&poses, K_UN_TRACKED_DEVICE_INDEX_INVALID, 99);
     assert!(h.is_some() && l.is_none() && r.is_none());
     let mut disc = poses;
-    disc[1].bPoseIsValid = false;
-    disc[2].bDeviceIsConnected = false;
+    disc[1].bPoseIsValid = 0;
+    disc[2].bDeviceIsConnected = 0;
     let (_, l, r) = extract_raw_poses(&disc, 1, 2);
     assert!(l.is_none() && r.is_none());
     let empty: [TrackedDevicePose_t; 0] = [];

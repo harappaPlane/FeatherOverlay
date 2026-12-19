@@ -82,9 +82,22 @@ fn monitor_degenerate_0px_1px_empty_and_truncation() {
             is_primary: false,
         },
     ]);
+    assert_eq!(degen.monitors.len(), 1);
     assert_eq!(degen.primary_index(), 0);
-    assert_eq!(degen.uv_to_sendinput_abs(0, Vec2::ZERO), None);
-    assert_eq!(degen.uv_to_virtual_px(0, Vec2::ZERO), None);
+    assert_eq!(degen.uv_to_sendinput_abs(0, Vec2::ZERO), Some((0, 0)));
+    assert_eq!(degen.uv_to_virtual_px(0, Vec2::ZERO), Some((0, 0)));
+    assert_eq!(degen.uv_to_sendinput_abs(1, Vec2::ZERO), None);
+
+    let all_degen = MonitorLayout::from_monitors(&[MonitorRect {
+        left: 0,
+        top: 0,
+        width: 0,
+        height: 100,
+        is_primary: false,
+    }]);
+    assert!(all_degen.monitors.is_empty());
+    assert_eq!(all_degen.uv_to_sendinput_abs(0, Vec2::ZERO), None);
+    assert_eq!(all_degen.uv_to_virtual_px(0, Vec2::ZERO), None);
 
     let one_px = MonitorLayout::from_monitors(&[MonitorRect {
         left: 10,

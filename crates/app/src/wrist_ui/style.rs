@@ -10,14 +10,25 @@ use super::stack_str::StackStr;
 pub(super) type WristLabel = StackStr<32>;
 
 /// Returns `(fill, border, text)` colors for a wrist button interaction state.
-pub(super) fn button_palette(pressed: bool, hovered: bool) -> (Color, Color, Color) {
+pub(super) fn button_palette(pressed: bool, hovered: bool, active: bool) -> (Color, Color, Color) {
     let rgba = |r, g, b| Color::from_rgba8(r, g, b, 255);
     if pressed {
         (rgba(46, 124, 246), rgba(180, 218, 255), rgba(255, 255, 255))
     } else if hovered {
         (rgba(62, 78, 108), rgba(130, 170, 235), rgba(245, 248, 255))
+    } else if active {
+        (rgba(32, 64, 58), rgba(64, 184, 136), rgba(230, 250, 240))
     } else {
         (rgba(38, 44, 58), rgba(78, 88, 110), rgba(220, 228, 242))
+    }
+}
+
+/// Returns whether a wrist button represents an active/ON toggle state.
+pub(super) fn is_button_active(action: WristButtonAction, snapshot: &WristUiSnapshot) -> bool {
+    match action {
+        WristButtonAction::ToggleDesktop => snapshot.desktop_visible,
+        WristButtonAction::ToggleKeyboard => snapshot.keyboard_visible,
+        _ => false,
     }
 }
 
@@ -46,6 +57,20 @@ pub(super) fn dynamic_button_label(def: &WristButtonDef, snapshot: &WristUiSnaps
         }
         WristButtonAction::SwitchMonitor => {
             let _ = write!(&mut label, "MON {}", snapshot.current_monitor_idx + 1);
+        }
+        WristButtonAction::ToggleDesktop => {
+            label.push_str(if snapshot.desktop_visible {
+                "DESKTOP: ON"
+            } else {
+                "DESKTOP: OFF"
+            });
+        }
+        WristButtonAction::ToggleKeyboard => {
+            label.push_str(if snapshot.keyboard_visible {
+                "KB: ON"
+            } else {
+                "KB: OFF"
+            });
         }
         _ => label.push_ascii_uppercase(def.label),
     }

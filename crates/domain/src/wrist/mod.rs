@@ -154,6 +154,7 @@ pub fn batteries_changed(
 #[derive(Debug, Clone, PartialEq)]
 pub struct WristState {
     pub visible: bool,
+    pub pending_show: bool,
     pub quick_settings_open: bool,
     pub hovered_btn: Option<WristButtonAction>,
     pub pressed_btn: Option<WristButtonAction>,
@@ -169,6 +170,7 @@ impl Default for WristState {
     fn default() -> Self {
         Self {
             visible: false,
+            pending_show: false,
             quick_settings_open: false,
             hovered_btn: None,
             pressed_btn: None,

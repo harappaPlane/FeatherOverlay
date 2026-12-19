@@ -63,9 +63,10 @@ impl AppState {
     }
 
     pub(super) fn compute_keyboard_pose(&self) -> Affine3A {
-        math::keyboard_relative_pose(
+        math::keyboard_relative_pose_for_width(
             self.desktop_pose,
             self.desktop_size.1,
+            self.config.keyboard.width_meters,
             self.config.keyboard.tilt_degrees,
         )
     }

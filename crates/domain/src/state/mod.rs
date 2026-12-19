@@ -94,10 +94,8 @@ impl AppState {
     /// Creates a new [`AppState`] with initial configuration and monitor layout.
     #[must_use]
     pub fn new(config: AppConfig, monitor_layout: MonitorLayout) -> Self {
-        let initial_idx = if monitor_layout.monitors.is_empty()
-            || config.display.initial_monitor >= monitor_layout.monitors.len()
-        {
-            0
+        let initial_idx = if config.display.initial_monitor >= monitor_layout.monitors.len() {
+            monitor_layout.primary_index()
         } else {
             config.display.initial_monitor
         };

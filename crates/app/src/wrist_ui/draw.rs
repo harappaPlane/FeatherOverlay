@@ -5,7 +5,7 @@ use tiny_skia::{BlendMode, Color, Paint, Pixmap, Rect, Transform};
 
 use super::glyphs::{draw_centered_text, draw_text};
 use super::stack_str::StackStr;
-use super::style::{battery_color, button_palette, dynamic_button_label};
+use super::style::{battery_color, button_palette, dynamic_button_label, is_button_active};
 use super::{WRIST_TEX_HEIGHT, WRIST_TEX_WIDTH, WristUiSnapshot};
 
 const BATTERY_LABELS: [&str; 8] = ["HMD", "L", "R", "T1", "T2", "T3", "T4", "T5"];
@@ -161,6 +161,7 @@ fn draw_button(pixmap: &mut Pixmap, def: &WristButtonDef, label: &str, snapshot:
     let (fill, border, text_color) = button_palette(
         snapshot.pressed_btn == Some(def.action),
         snapshot.hovered_btn == Some(def.action),
+        is_button_active(def.action, snapshot),
     );
     fill_rect(pixmap, rx, ry, rw, rh, fill);
     stroke_rect(pixmap, rx, ry, rw, rh, border);

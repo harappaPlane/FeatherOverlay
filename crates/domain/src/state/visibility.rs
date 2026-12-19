@@ -14,6 +14,7 @@ impl AppState {
             return;
         }
         self.desktop_visible = visible;
+        self.wrist.dirty = true;
         if !visible {
             if let InteractionMode::ClickingOrDragging {
                 target: OverlayId::Desktop,
@@ -56,6 +57,7 @@ impl AppState {
             return;
         }
         self.keyboard_visible = visible;
+        self.wrist.dirty = true;
         if visible {
             if self.desktop_bar.picker_open {
                 self.desktop_bar.picker_open = false;
@@ -107,11 +109,10 @@ impl AppState {
 
     pub(super) fn cycle_monitor(&mut self, out: &mut CommandBuffer) {
         let count = self.monitor_layout.monitors.len();
-        let next = if count == 0 {
-            0
-        } else {
-            (self.current_monitor_idx + 1) % count
-        };
+        if count <= 1 {
+            return;
+        }
+        let next = (self.current_monitor_idx + 1) % count;
         self.switch_to_monitor(next, out);
     }
 
@@ -124,6 +125,7 @@ impl AppState {
             return;
         }
         self.current_monitor_idx = index.min(count - 1);
+        self.wrist.dirty = true;
         self.recompute_desktop_size();
         self.pointer.reset_hover();
         out.push(AppCommand::SwitchMonitor {
@@ -142,6 +144,7 @@ impl AppState {
         let became_visible = !self.desktop_visible;
         if became_visible {
             self.desktop_visible = true;
+            self.wrist.dirty = true;
             emit_vis(OverlayId::Desktop, true, out);
             self.mode = InteractionMode::Idle;
         }

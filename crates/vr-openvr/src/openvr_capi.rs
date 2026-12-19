@@ -111,8 +111,8 @@ pub struct TrackedDevicePose_t {
     pub vVelocity: HmdVector3_t,
     pub vAngularVelocity: HmdVector3_t,
     pub eTrackingResult: i32,
-    pub bPoseIsValid: bool,
-    pub bDeviceIsConnected: bool,
+    pub bPoseIsValid: u8,
+    pub bDeviceIsConnected: u8,
 }
 
 /// Graphics API texture descriptor passed to `IVROverlay::SetOverlayTexture`.
@@ -162,10 +162,10 @@ pub struct VRActiveActionSet_t {
 #[repr(C)]
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct InputDigitalActionData_t {
-    pub bActive: bool,
+    pub bActive: u8,
     pub activeOrigin: VRInputValueHandle_t,
-    pub bState: bool,
-    pub bChanged: bool,
+    pub bState: u8,
+    pub bChanged: u8,
     pub fUpdateTime: f32,
 }
 
@@ -173,7 +173,7 @@ pub struct InputDigitalActionData_t {
 #[repr(C)]
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct InputAnalogActionData_t {
-    pub bActive: bool,
+    pub bActive: u8,
     pub activeOrigin: VRInputValueHandle_t,
     pub x: f32,
     pub y: f32,
@@ -188,7 +188,7 @@ pub struct InputAnalogActionData_t {
 #[repr(C)]
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct InputPoseActionData_t {
-    pub bActive: bool,
+    pub bActive: u8,
     pub activeOrigin: VRInputValueHandle_t,
     pub pose: TrackedDevicePose_t,
 }

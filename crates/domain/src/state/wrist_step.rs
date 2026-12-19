@@ -43,17 +43,19 @@ pub(super) fn update_wrist_and_raycast(
 
     if next_visible != state.wrist.visible {
         state.wrist.visible = next_visible;
-        out.push(AppCommand::SetOverlayVisible {
-            target: OverlayId::Wrist,
-            visible: next_visible,
-        });
         if next_visible {
+            state.wrist.pending_show = true;
             state.wrist.dirty = true;
             state.wrist.last_rel_transform = None;
             state.wrist.last_width_meters = None;
         } else {
+            state.wrist.pending_show = false;
             state.wrist.hovered_btn = None;
             state.wrist.pressed_btn = None;
+            out.push(AppCommand::SetOverlayVisible {
+                target: OverlayId::Wrist,
+                visible: false,
+            });
         }
     }
 
@@ -119,6 +121,7 @@ pub(super) fn step_wrist_hit(
     out: &mut CommandBuffer,
 ) -> LaserVisual {
     let opp = *state.controller(input, opp_hand);
+    state.pointer.scroll_accum = 0.0;
     let kb_layout = KeyboardLayout::for_kind(state.config.keyboard.layout);
     state.keyboard.update_hover(kb_layout, None, out);
     step_wrist_interaction(
@@ -205,5 +208,12 @@ pub(super) fn flush_wrist_redraw(state: &mut AppState, out: &mut CommandBuffer) 
     if state.wrist.visible && state.wrist.dirty {
         state.wrist.dirty = false;
         out.push(AppCommand::RedrawWristUi);
+    }
+    if state.wrist.visible && state.wrist.pending_show {
+        state.wrist.pending_show = false;
+        out.push(AppCommand::SetOverlayVisible {
+            target: OverlayId::Wrist,
+            visible: true,
+        });
     }
 }

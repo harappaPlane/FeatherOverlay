@@ -142,7 +142,7 @@ fn global_actions_cancel_active_grab_and_desktop_click() {
     state.tick(&frame(32, grab), &cfg, &mut cmds);
     assert!(!matches!(state.mode, Grabbing { .. }) && state.desktop_pose == expected);
     for reset in [false, true] {
-        let (_, mut state, mut cmds) = setup(single_monitor());
+        let (_, mut state, mut cmds) = setup(dual_monitors());
         let mut click = trig(aim(&state, Vec2::new(0.5, 0.5)), 0.9);
         state.tick(&frame(50, click), &cfg, &mut cmds);
         click.reset_overlay_pose = reset;
