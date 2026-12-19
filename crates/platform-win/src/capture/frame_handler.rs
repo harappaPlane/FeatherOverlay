@@ -7,7 +7,7 @@ use windows::Foundation::{EventRegistrationToken, TypedEventHandler};
 use windows::Graphics::Capture::{Direct3D11CaptureFrame, Direct3D11CaptureFramePool};
 use windows::Graphics::DirectX::DirectXPixelFormat;
 use windows::Graphics::SizeInt32;
-use windows::Win32::Graphics::Direct3D11::{D3D11_TEXTURE2D_DESC, ID3D11Texture2D};
+use windows::Win32::Graphics::Direct3D11::{D3D11_BOX, D3D11_TEXTURE2D_DESC, ID3D11Texture2D};
 use windows::Win32::Graphics::Dxgi::Common::{DXGI_FORMAT, DXGI_FORMAT_B8G8R8A8_UNORM};
 use windows::Win32::System::WinRT::Direct3D11::IDirect3DDxgiInterfaceAccess;
 use windows::core::{IInspectable, Interface};
@@ -29,8 +29,9 @@ pub fn should_skip_frame(paused: bool, last_copy_ns: Option<u64>, now_ns: u64, f
     paused || is_frame_throttled(last_copy_ns, now_ns, fps)
 }
 
-/// Returns `true` if a WGC source surface can be `CopyResource`'d into a
-/// destination slot: identical dimensions and `DXGI_FORMAT_B8G8R8A8_UNORM`.
+/// Returns `true` if a WGC source surface can be copied into a destination slot:
+/// the source must be at least as large as the non-zero destination and use
+/// `DXGI_FORMAT_B8G8R8A8_UNORM` (padded WGC surfaces are copied via a sub-box).
 #[must_use]
 pub fn is_surface_compatible(
     src_width: u32,
@@ -39,7 +40,25 @@ pub fn is_surface_compatible(
     dst_width: u32,
     dst_height: u32,
 ) -> bool {
-    src_width == dst_width && src_height == dst_height && src_format == DXGI_FORMAT_B8G8R8A8_UNORM
+    dst_width > 0
+        && dst_height > 0
+        && src_width >= dst_width
+        && src_height >= dst_height
+        && src_format == DXGI_FORMAT_B8G8R8A8_UNORM
+}
+
+/// Returns `true` when a source surface larger than the destination requires a
+/// `CopySubresourceRegion` sub-box copy instead of a full `CopyResource`.
+#[must_use]
+pub const fn needs_subresource_copy(
+    src_width: u32,
+    src_height: u32,
+    dst_width: u32,
+    dst_height: u32,
+) -> bool {
+    src_width >= dst_width
+        && src_height >= dst_height
+        && (src_width > dst_width || src_height > dst_height)
 }
 
 /// Shared handles captured by the `FrameArrived` closure.
@@ -183,11 +202,33 @@ fn process_frame(
     }
 
     let write_idx = slot.write_index();
-    // SAFETY: `d3d` has `ID3D11Multithread` protection enabled and size/format were verified.
+    // SAFETY: `d3d` has `ID3D11Multithread` protection enabled, size/format were
+    // verified, and the source box lies within the source surface.
     unsafe {
-        sink.d3d
-            .context()
-            .CopyResource(&slot.textures[write_idx], &src_tex);
+        if needs_subresource_copy(desc.Width, desc.Height, slot.width, slot.height) {
+            let src_box = D3D11_BOX {
+                left: 0,
+                top: 0,
+                front: 0,
+                right: slot.width,
+                bottom: slot.height,
+                back: 1,
+            };
+            sink.d3d.context().CopySubresourceRegion(
+                &slot.textures[write_idx],
+                0,
+                0,
+                0,
+                0,
+                &src_tex,
+                0,
+                Some(&src_box),
+            );
+        } else {
+            sink.d3d
+                .context()
+                .CopyResource(&slot.textures[write_idx], &src_tex);
+        }
         sink.d3d.context().Flush();
     }
     slot.commit_write();

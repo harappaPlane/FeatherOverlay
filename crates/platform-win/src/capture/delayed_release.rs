@@ -24,7 +24,7 @@ impl<T> DelayedReleaseQueue<T> {
     pub fn new(delay_frames: u64) -> Self {
         Self {
             delay_frames,
-            entries: VecDeque::new(),
+            entries: VecDeque::with_capacity(8),
         }
     }
 
@@ -70,5 +70,11 @@ impl<T> DelayedReleaseQueue<T> {
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.entries.is_empty()
+    }
+
+    /// Returns the pre-allocated capacity of the internal queue.
+    #[must_use]
+    pub fn capacity(&self) -> usize {
+        self.entries.capacity()
     }
 }

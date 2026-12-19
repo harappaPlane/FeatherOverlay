@@ -43,8 +43,19 @@ impl RuntimeResources {
         let vr_input = VrInputAdapter::new(&vr_ctx, actions_path)?;
 
         let monitors = enumerate_monitors()?;
-        let d3d = D3dContext::new()?;
+        let adapter_idx = vr_ctx.dxgi_adapter_index();
+        let d3d = match D3dContext::new_on_adapter(adapter_idx) {
+            Ok(d3d) => d3d,
+            Err(err) if adapter_idx.is_some() => {
+                eprintln!(
+                    "[d3d] D3D11CreateDevice on adapter {adapter_idx:?} failed ({err}); falling back to default adapter"
+                );
+                D3dContext::new()?
+            }
+            Err(err) => return Err(err.into()),
+        };
         let mut capturer = WgcCapturer::new(d3d, initial_cfg.performance.capture_fps);
+        capturer.set_preferred_adapter(adapter_idx);
         let state = AppState::new(initial_cfg, monitors.layout.clone());
 
         if let Ok(hmon) = monitors.hmonitor_at(state.current_monitor_idx) {

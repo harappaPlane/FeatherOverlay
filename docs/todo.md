@@ -360,7 +360,7 @@
   - **修正方針**:
     可視状態キャッシュにより遷移時のみ `ShowOverlay`/`HideOverlay` を呼び、透明ピクセルの RGB を発光色 `[100, 210, 255, 0]` に揃える（または `VR_OVERLAY_FLAG_IS_PREMULTIPLIED` を有効化する）。
 
-- [ ] **P2-06: `WgcCapturer` ホットパスの不要な原子操作（`swap` / `load_full`）と初回リサイズ時確保の削減** (`platform-win`)
+- [x] **P2-06: `WgcCapturer` ホットパスの不要な原子操作（`swap` / `load_full`）と初回リサイズ時確保の削減** (`platform-win`)
   - **該当箇所**: `crates/platform-win/src/capture/mod.rs:97, 168`, `crates/platform-win/src/capture/delayed_release.rs:27`
   - **修正方針**:
     `drain_worker_retired` は `load(Acquire)` で先にチェックし、`try_acquire_latest_texture` は `store.load()` 後に `acquire_display()` が `Some` のときだけ `Arc::clone` する。`DelayedReleaseQueue::new` は `VecDeque::with_capacity(8)` で事前確保する。
@@ -377,14 +377,14 @@
   - **修正方針**:
     UI 部分/全体更新後に `d3d.flush()` を呼び、OpenVR 転送エラーをログ出力（レート制限付き）＋デバイスロスト確認へ繋げる。
 
-- [ ] **P2-08: `config_watcher` の `fs::rename` リトライ欠如・サイレント失敗・デッドコード修正** (`app`)
+- [x] **P2-08: `config_watcher` の `fs::rename` リトライ欠如・サイレント失敗・デッドコード修正** (`app`)
   - **該当箇所**: `crates/app/src/config_watcher/io.rs:72-95`, `poller.rs:13-18, 70-85`, `mod.rs:70-81`
   - **問題**:
     読み込み側には Windows 共有ロックリトライがあるが、`atomic_write_config` の `fs::rename` にはリトライがなく AV/エディタと競合すると設定保存が失われる。また初回書き出し失敗・スレッド生成失敗が黙殺され、`poller.rs:77-79` の自己リロード抑止分岐が到達不能デッドコードになっており、リロード成功ログも無い。
   - **修正方針**:
     `fs::rename` へ短時間リトライ（3〜5 回、15〜25ms）を追加し、初期化/スレッド生成失敗を警告ログ出力、リロード成功ログを追加、重複 mtime チェックを整理する。
 
-- [ ] **P2-09: パディング付き WGC サーフェス対応（`CopySubresourceRegion`）および `recover_device` 失敗時の `current_hmonitor` 整合** (`platform-win`)
+- [x] **P2-09: パディング付き WGC サーフェス対応（`CopySubresourceRegion`）および `recover_device` 失敗時の `current_hmonitor` 整合** (`platform-win`)
   - **該当箇所**: `crates/platform-win/src/capture/frame_handler.rs:29-37, 157-174`, `crates/platform-win/src/capture/mod.rs:151-163`
   - **問題**:
     1. WGC がパディング付きテクスチャ（`desc.Width > content_w` 等）を返した場合、完全一致チェックにより全フレームが永久ドロップされる。
@@ -416,7 +416,7 @@
   - **修正方針**:
     手首の姿勢・幅・再描画を `SetOverlayVisible(true)` より先に発行する。ランチャーボタンに `desktop_visible`/`keyboard_visible` 状態を反映する。`count <= 1` では `cycle_monitor` を no-op にし、切替成功時に `wrist.dirty = true` を設定する。
 
-- [ ] **P2-12: `dpi.rs` の `E_ACCESSDENIED` 時 PMv2 実確認、およびハイブリッド GPU 向け DXGI アダプタ選択対応** (`platform-win`, `vr-openvr`)
+- [x] **P2-12: `dpi.rs` の `E_ACCESSDENIED` 時 PMv2 実確認、およびハイブリッド GPU 向け DXGI アダプタ選択対応** (`platform-win`, `vr-openvr`)
   - **該当箇所**: `crates/platform-win/src/dpi.rs:23`, `crates/platform-win/src/d3d/mod.rs:47`
   - **問題**:
     1. 事前設定された非 PMv2 コンテキストによる `E_ACCESSDENIED` を成功と誤認する。
@@ -479,14 +479,14 @@
     - `domain`: ダブルクリックスナップ後の保持ティック、小数ピクセルスナップ、`NaN` トリガー/バッテリー、グラブ/クリック中のグローバル操作、手首全アクション E2E、US `ImeToggle` + `Alt Locked`、`R-Ctrl`/`R-Alt` 解放、全 4 状態の `SetHighPriorityActionSet`、特異/非有限姿勢、`hide_angle_deg` `+5.0` 境界ペア、縮退モニター矩形
     - `vr-openvr`: `VREvent_ProcessQuit` 無視テスト、レーザードット法線向きテスト、全 FFI 構造体 ABI レイアウトテスト、6 台以上トラッカー時のバッテリー収集テスト
 
-- [ ] **P2-19: `release_all_stuck_inputs_with` の UIPI ブロック失敗時における未受理分トラッカー保持** (`platform-win`)
+- [x] **P2-19: `release_all_stuck_inputs_with` の UIPI ブロック失敗時における未受理分トラッカー保持** (`platform-win`)
   - **該当箇所**: `crates/platform-win/src/input/mod.rs:144-146`
   - **問題**:
     `release_all_stuck_inputs_with` が `dispatch` 呼び出し前に `tracker` と緊急解放状態をクリアしているため、一時的な UIPI ブロック等で `SendInput` が失敗・部分受理となった場合、後続の `Drop` や終了時に未解放入力の再解放が行われない。
   - **修正方針**:
     `flush_batch_with` と同様に、`dispatch` の戻り値 `Ok(sent)` で実際に受理された `&release_batch[..sent]` のみを `tracker` および緊急解放状態からクリアする。
 
-- [ ] **P2-20: `rebuild_ui_textures` 連続失敗時の 90Hz リトライにバックオフを追加** (`app`)
+- [x] **P2-20: `rebuild_ui_textures` 連続失敗時の 90Hz リトライにバックオフを追加** (`app`)
   - **該当箇所**: `crates/app/src/runtime/mod.rs:156-162`
   - **問題**:
     D3D11 デバイス再生成後に `rebuild_ui_textures()` が連続失敗した場合、90Hz 毎ティックで無制限にリトライとログ出力が走り続ける。

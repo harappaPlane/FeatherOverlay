@@ -29,6 +29,7 @@ pub struct WgcCapturer {
     paused: Arc<AtomicBool>,
     current_hmonitor: Option<isize>,
     last_frame_index: u64,
+    preferred_adapter: Option<u32>,
     d3d: D3dContext,
 }
 
@@ -45,6 +46,7 @@ impl WgcCapturer {
             paused: Arc::new(AtomicBool::new(false)),
             current_hmonitor: None,
             last_frame_index: 0,
+            preferred_adapter: None,
             d3d,
         }
     }
@@ -53,6 +55,17 @@ impl WgcCapturer {
     #[must_use]
     pub fn d3d(&self) -> &D3dContext {
         &self.d3d
+    }
+
+    /// Sets the optional DXGI adapter index preferred when recreating the D3D11 device.
+    pub fn set_preferred_adapter(&mut self, adapter_index: Option<u32>) {
+        self.preferred_adapter = adapter_index;
+    }
+
+    /// Returns the preferred DXGI adapter index used for device recreation.
+    #[must_use]
+    pub const fn preferred_adapter(&self) -> Option<u32> {
+        self.preferred_adapter
     }
 
     /// Starts capturing the specified monitor `hmonitor`.
@@ -105,8 +118,9 @@ impl WgcCapturer {
     #[must_use]
     pub fn try_acquire_latest_texture(&mut self) -> Option<CapturedTexture> {
         let store = self.slot_store.as_ref()?;
-        let slot = store.load_full();
-        let next_idx = slot.acquire_display()?;
+        let slot_guard = store.load();
+        let next_idx = slot_guard.acquire_display()?;
+        let slot = Arc::clone(&*slot_guard);
         match &self.active_display_slot {
             Some(prev) if Arc::ptr_eq(prev, &slot) => {}
             Some(_) => {
@@ -185,7 +199,16 @@ impl WgcCapturer {
         self.slot_store = None;
         self.active_display_slot = None;
         let _ = self.delayed_release.drain_all();
-        self.d3d = D3dContext::new()?;
+        self.d3d = match D3dContext::new_on_adapter(self.preferred_adapter) {
+            Ok(d3d) => d3d,
+            Err(err) if self.preferred_adapter.is_some() => {
+                eprintln!(
+                    "[d3d] preferred adapter recreation failed ({err}); using default adapter"
+                );
+                D3dContext::new()?
+            }
+            Err(err) => return Err(err),
+        };
         Ok(())
     }
 

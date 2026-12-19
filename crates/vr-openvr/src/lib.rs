@@ -9,8 +9,8 @@ pub mod overlay;
 
 pub use battery::{BatteryPoller, TrackedDeviceBattery, sanitize_battery_sample};
 pub use context::{
-    DEFAULT_RETRY_INTERVAL, VrContext, VrEventAction, is_retryable_init_error,
-    set_application_auto_launch_from_table,
+    DEFAULT_RETRY_INTERVAL, VrContext, VrEventAction, dxgi_adapter_index_from_table,
+    is_retryable_init_error, set_application_auto_launch_from_table,
 };
 pub use error::{VrError, VrResult};
 pub use input::{

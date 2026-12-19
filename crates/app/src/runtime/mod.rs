@@ -24,7 +24,10 @@ pub use self::ctrl_c::{
     wait_for_shutdown_complete,
 };
 pub use self::paths::{resolve_path_with_bases, resolve_runtime_path, strip_verbatim_prefix};
-pub use self::recovery::{should_refresh_monitors, should_restart_wgc, sync_monitor_topology};
+pub use self::recovery::{
+    UI_REBUILD_BACKOFF_MS, UiRebuildBackoff, should_refresh_monitors, should_restart_wgc,
+    sync_monitor_topology,
+};
 use self::session::RuntimeResources;
 
 const MONITOR_POLL_INTERVAL: Duration = Duration::from_secs(2);
@@ -82,6 +85,7 @@ pub fn run(opts: CliOptions) -> Result<(), AppError> {
     let mut last_monitor_check = start_time;
     let mut frame_index: u64 = 0;
     let mut input_err_streak: u64 = 0;
+    let mut ui_rebuild_backoff = recovery::UiRebuildBackoff::new();
 
     loop {
         if is_stop_requested() {
@@ -192,12 +196,19 @@ pub fn run(opts: CliOptions) -> Result<(), AppError> {
 
         if res.capturer.is_device_lost() {
             recovery::recover_device(&monitors, &state, &mut res);
+            ui_rebuild_backoff.reset();
         } else if res.executor.needs_ui_texture_rebuild()
-            && let Err(err) = res
-                .executor
-                .rebuild_ui_textures(res.capturer.d3d(), &res.overlays)
+            && ui_rebuild_backoff.should_attempt(now_ms)
         {
-            eprintln!("[d3d] deferred rebuild_ui_textures failed: {err}");
+            let d3d = res.capturer.d3d();
+            let result = res.executor.rebuild_ui_textures(d3d, &res.overlays);
+            match result {
+                Ok(()) => ui_rebuild_backoff.reset(),
+                Err(err) if ui_rebuild_backoff.record_failure(now_ms) => {
+                    eprintln!("[d3d] deferred rebuild_ui_textures failed: {err}");
+                }
+                Err(_) => {}
+            }
         }
 
         record_and_log_latency(&mut latency, frame_index, tick_start.elapsed());

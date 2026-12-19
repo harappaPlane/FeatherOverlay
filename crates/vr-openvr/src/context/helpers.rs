@@ -80,6 +80,17 @@ pub fn poll_events_from_table(sys: &VR_IVRSystem_FnTable) -> VrEventAction {
     VrEventAction::Continue
 }
 
+/// Reads the DXGI adapter index reported by OpenVR's `IVRSystem::GetDXGIOutputInfo`.
+/// Returns `None` if the function pointer is absent or reports a negative index.
+#[must_use]
+pub fn dxgi_adapter_index_from_table(sys: &VR_IVRSystem_FnTable) -> Option<u32> {
+    let get_adapter = sys.GetDXGIOutputInfo?;
+    let mut idx: i32 = -1;
+    // SAFETY: `get_adapter` is a valid function pointer from initialized `IVRSystem`.
+    unsafe { get_adapter(&mut idx) };
+    u32::try_from(idx).ok()
+}
+
 /// Sleeps for up to `total` in `RETRY_SLEEP_STEP` increments, checking `should_stop`
 /// before each slice. Returns `true` if the full duration elapsed, or `false` if interrupted.
 pub fn sleep_interruptible<F>(total: Duration, should_stop: &mut F) -> bool
