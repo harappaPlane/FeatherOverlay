@@ -7,13 +7,16 @@ use arc_swap::ArcSwap;
 use domain::AppConfig;
 
 use super::SharedControl;
-use super::io::{atomic_write_config, file_mtime, load_config_file};
+use super::io::{atomic_write_config, atomic_write_text, file_mtime, load_config_file};
+
+/// Commented default `config.toml` template written on first launch when missing.
+const DEFAULT_CONFIG_TEMPLATE: &str = include_str!("../../../../config.example.toml");
 
 /// Loads `path` (or writes a default `config.toml` when missing) and returns its initial mtime.
 pub(super) fn load_or_init(path: &Path) -> (AppConfig, Option<SystemTime>) {
     if !path.exists() {
         let default_cfg = AppConfig::default();
-        let mtime = match atomic_write_config(path, &default_cfg) {
+        let mtime = match atomic_write_text(path, DEFAULT_CONFIG_TEMPLATE) {
             Ok(mtime) => mtime,
             Err(err) => {
                 eprintln!(

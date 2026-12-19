@@ -25,7 +25,7 @@ Antigravity IDE での保守性および差分ビルド速度を維持するた�
 
 - **ソフト上限**: 200 行 / ファイル
 - **ハード上限**: 250 行 / ファイル
-- **適用除外**: 静的キー配列データテーブル（`domain/src/keyboard_layout/jis.rs`, `us.rs`）および OpenVR C-API 関数テーブル FFI 定義（`vr-openvr/src/ffi.rs`）
+- **適用除外**: 静的キー配列データテーブル（`domain/src/keyboard_layout/jis.rs`, `us.rs`）および OpenVR C-API 関数テーブル FFI 定義（`vr-openvr/src/openvr_capi.rs`）
 - 責務が肥大化するモジュール（例：`state`, `keyboard_layout`, `capture`, `overlay`）はディレクトリモジュール（`mod.rs` + 機能別サブモジュール）へ分割する。
 
 ### 1.3 採用ライブラリ方針（車輪の再発明の回避）
@@ -121,7 +121,7 @@ vr-overlay/
     │       └── color_convert.rs        # (~150行) ID3D11VideoProcessor 双方向色変換 (BGRA8↔NV12) ゼロコピー
     ├── vr-openvr/src/
     │   ├── lib.rs                      # (~40行) モジュール公開
-    │   ├── ffi.rs                      # (例外) openvr_capi.h 動的ローダー・フラット関数テーブル (~300行)
+    │   ├── openvr_capi.rs              # (例外) openvr_capi.h 動的ローダー・フラット関数テーブル
     │   ├── context.rs                  # (~150行) VR_Init リトライ・VREvent_Quit・VR_Shutdown
     │   ├── battery.rs                  # (~120行) 低頻度 (10〜30s) バッテリー/充電取得・固定長配列化
     │   ├── overlay/
@@ -257,14 +257,17 @@ pub enum AppCommand {
     KeyScanCode { scancode: u16, extended: bool, pressed: bool },
     ReleaseAllInputs,
     SetOverlayTransform { target: OverlayId, transform: Affine3A },
-    SetOverlayTransformTrackedDevice { target: OverlayId, device_index: u32, transform: Affine3A },
+    SetOverlayTransformTrackedDevice { target: OverlayId, role: DeviceRole, transform: Affine3A },
     SetOverlayVisible { target: OverlayId, visible: bool },
     SetOverlayWidth { target: OverlayId, width_meters: f32 },
+    SetOverlayAlpha { target: OverlayId, alpha: f32 },
     UpdateLaser(LaserVisual),
     SetHighPriorityActionSet { active: bool },
     SwitchMonitor { index: usize },
+    SetKeyboardLayout(KeyboardLayoutKind),
     RedrawKeyboardKey { key_idx: u8, state: KeyVisualState },
     RedrawWristUi,
+    RedrawDesktopBar,
     SaveConfigAsync,
 }
 ```
@@ -496,7 +499,7 @@ pub enum InteractionMode {
 
 ### 6.1 配置・トグル制御
 
-- メインデスクトップオーバーレイの直下（相対オフセット: `Y = -(main_height * 0.5) - 0.16m`, `Z = +0.06m`, X 軸回転 `+25°` で上向きチルト）に 2 枚目のオーバーレイ `OverlayId::Keyboard` として配置。
+- メインデスクトップオーバーレイの直下（相対オフセット: `Y = -(main_height * 0.5) - max(0.24, kb_height * 0.5 * cos(tilt) + 0.12)m`, `Z = +0.06m`, 右手系 X 軸回転 `-25°` で上向きチルト）に 2 枚目のオーバーレイ `OverlayId::Keyboard` として配置。
 - `toggle_keyboard` 操作で表示/非表示を切り替え、非表示化時に必ず Sticky 修飾キーの安全解放を実行する。
 
 ### 6.2 レイアウトとハードウェアスキャンコード定義（`domain::keyboard_layout`）
@@ -717,7 +720,7 @@ Antigravity IDE での実装・PR ごとに以下を一括検証する。
 2. `cargo clippy --workspace --all-targets -- -D warnings`
 3. `cargo test --workspace`
 4. `cargo test -p domain --test zero_alloc -- --test-threads=1`
-5. 全 `.rs` ファイルの行数チェック（200 行超過で警告、250 行超過でエラー終了。ただし、配列定義データテーブルである `domain/src/keyboard_layout/jis.rs`, `us.rs`、および OpenVR フラット C-API 関数ポインタ構造体定義 `vr-openvr/src/ffi.rs` は適用除外とする）。
+5. 全 `.rs` ファイルの行数チェック（200 行超過で警告、250 行超過でエラー終了。ただし、配列定義データテーブルである `domain/src/keyboard_layout/jis.rs`, `us.rs`、および OpenVR フラット C-API 関数ポインタ構造体定義 `vr-openvr/src/openvr_capi.rs` は適用除外とする）。
 
 ## 9. フェーズ 2 拡張設計（P2P 画面共有・E2EE・閲覧専用）
 
