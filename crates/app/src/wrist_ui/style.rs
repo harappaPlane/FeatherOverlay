@@ -1,7 +1,13 @@
+use core::fmt::Write as _;
+
 use domain::{DeviceBattery, Hand, KeyboardLayoutKind, WristButtonAction, WristButtonDef};
 use tiny_skia::Color;
 
 use super::WristUiSnapshot;
+use super::stack_str::StackStr;
+
+/// Stack-allocated buffer type holding a wrist button label.
+pub(super) type WristLabel = StackStr<32>;
 
 /// Returns `(fill, border, text)` colors for a wrist button interaction state.
 pub(super) fn button_palette(pressed: bool, hovered: bool) -> (Color, Color, Color) {
@@ -15,23 +21,35 @@ pub(super) fn button_palette(pressed: bool, hovered: bool) -> (Color, Color, Col
     }
 }
 
-/// Builds the (possibly state-dependent) label shown on a wrist button.
-pub(super) fn dynamic_button_label(def: &WristButtonDef, snapshot: &WristUiSnapshot) -> String {
+/// Builds the (possibly state-dependent) label shown on a wrist button without heap allocation.
+pub(super) fn dynamic_button_label(def: &WristButtonDef, snapshot: &WristUiSnapshot) -> WristLabel {
+    let mut label = WristLabel::new();
     match def.action {
         WristButtonAction::CycleCaptureFps => {
-            format!("CAPTURE FPS: {}", snapshot.config.performance.capture_fps)
+            let _ = write!(
+                &mut label,
+                "CAPTURE FPS: {}",
+                snapshot.config.performance.capture_fps
+            );
         }
-        WristButtonAction::ToggleWristHand => match snapshot.config.wrist.hand {
-            Hand::Left => "WRIST: LEFT".to_owned(),
-            Hand::Right => "WRIST: RIGHT".to_owned(),
-        },
-        WristButtonAction::ToggleKeyboardLayout => match snapshot.config.keyboard.layout {
-            KeyboardLayoutKind::Jis => "LAYOUT: JIS".to_owned(),
-            KeyboardLayoutKind::Us => "LAYOUT: US".to_owned(),
-        },
-        WristButtonAction::SwitchMonitor => format!("MON {}", snapshot.current_monitor_idx + 1),
-        _ => def.label.to_ascii_uppercase(),
+        WristButtonAction::ToggleWristHand => {
+            label.push_str(match snapshot.config.wrist.hand {
+                Hand::Left => "WRIST: LEFT",
+                Hand::Right => "WRIST: RIGHT",
+            });
+        }
+        WristButtonAction::ToggleKeyboardLayout => {
+            label.push_str(match snapshot.config.keyboard.layout {
+                KeyboardLayoutKind::Jis => "LAYOUT: JIS",
+                KeyboardLayoutKind::Us => "LAYOUT: US",
+            });
+        }
+        WristButtonAction::SwitchMonitor => {
+            let _ = write!(&mut label, "MON {}", snapshot.current_monitor_idx + 1);
+        }
+        _ => label.push_ascii_uppercase(def.label),
     }
+    label
 }
 
 /// Battery bar color: blue while charging, then green / amber / red by level.

@@ -1,21 +1,51 @@
-use tiny_skia::{Color, Paint, Pixmap, Rect, Transform};
+use tiny_skia::{Color, Pixmap};
 
 /// Draws uppercase ASCII text using a compact 5x7 bitmap glyph table.
 pub fn draw_text(pixmap: &mut Pixmap, text: &str, x: f32, y: f32, scale: f32, color: Color) {
-    let mut paint = Paint::default();
-    paint.set_color(color);
-    let step_x = 6.0 * scale;
+    if !scale.is_finite() || scale <= 0.0 || !x.is_finite() || !y.is_finite() {
+        return;
+    }
+    let s = scale.round().clamp(1.0, 256.0) as i64;
+    let origin_x = x.round() as i64;
+    let origin_y = y.round() as i64;
+    let c = color.to_color_u8().premultiply();
+    let src = [c.red(), c.green(), c.blue(), c.alpha()];
+    let width = i64::from(pixmap.width());
+    let height = i64::from(pixmap.height());
+    let stride = width * 4;
+    let data = pixmap.data_mut();
+    let step_x = 6 * s;
 
     for (idx, ch) in text.chars().enumerate() {
         let rows = glyph_5x7(ch.to_ascii_uppercase());
-        let gx = x + (idx as f32) * step_x;
+        let gx = origin_x.saturating_add((idx as i64).saturating_mul(step_x));
         for (row_idx, &bits) in rows.iter().enumerate() {
+            if bits == 0 {
+                continue;
+            }
+            let py0 = origin_y.saturating_add((row_idx as i64) * s);
+            let py1 = py0.saturating_add(s);
+            let cy0 = py0.max(0);
+            let cy1 = py1.min(height);
+            if cy0 >= cy1 {
+                continue;
+            }
             for col in 0..5 {
-                if (bits & (1 << (4 - col))) != 0 {
-                    let px = gx + (col as f32) * scale;
-                    let py = y + (row_idx as f32) * scale;
-                    if let Some(r) = Rect::from_xywh(px, py, scale, scale) {
-                        pixmap.fill_rect(r, &paint, Transform::identity(), None);
+                if (bits & (1 << (4 - col))) == 0 {
+                    continue;
+                }
+                let px0 = gx.saturating_add((col as i64) * s);
+                let px1 = px0.saturating_add(s);
+                let cx0 = px0.max(0);
+                let cx1 = px1.min(width);
+                if cx0 >= cx1 {
+                    continue;
+                }
+                for py in cy0..cy1 {
+                    let row_offset = (py * stride) as usize;
+                    for px in cx0..cx1 {
+                        let off = row_offset + (px * 4) as usize;
+                        blend_pixel(data, off, src);
                     }
                 }
             }
@@ -33,14 +63,32 @@ pub fn draw_centered_text(
 ) {
     let (rx, ry, rw, rh) = bounds;
     let char_count = text.chars().count();
-    if char_count == 0 {
+    if char_count == 0 || !scale.is_finite() || scale <= 0.0 {
         return;
     }
-    let text_w = (char_count as f32 * 6.0 - 1.0) * scale;
-    let text_h = 7.0 * scale;
+    let s = scale.round().clamp(1.0, 256.0);
+    let text_w = (char_count as f32 * 6.0 - 1.0) * s;
+    let text_h = 7.0 * s;
     let x = rx + (rw - text_w) * 0.5;
     let y = ry + (rh - text_h) * 0.5;
-    draw_text(pixmap, text, x, y, scale, color);
+    draw_text(pixmap, text, x, y, s, color);
+}
+
+fn blend_pixel(data: &mut [u8], off: usize, src: [u8; 4]) {
+    let alpha = src[3];
+    if alpha == 0 {
+        return;
+    }
+    if alpha == 255 {
+        data[off..off + 4].copy_from_slice(&src);
+        return;
+    }
+    let inv = u32::from(255 - alpha);
+    for i in 0..4 {
+        let dst = u32::from(data[off + i]);
+        let blended = u32::from(src[i]) + (dst * inv + 127) / 255;
+        data[off + i] = blended.min(255) as u8;
+    }
 }
 
 fn glyph_5x7(ch: char) -> [u8; 7] {

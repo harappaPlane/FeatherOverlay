@@ -21,4 +21,6 @@ pub use runtime::{
     run, should_refresh_monitors, should_restart_wgc, strip_verbatim_prefix, sync_monitor_topology,
     target_frame_interval, wait_for_shutdown_complete, wall_clock_hms,
 };
-pub use wrist_ui::{WRIST_TEX_HEIGHT, WRIST_TEX_WIDTH, WristUiRenderer, WristUiSnapshot};
+pub use wrist_ui::{
+    WRIST_CLOCK_RECT, WRIST_TEX_HEIGHT, WRIST_TEX_WIDTH, WristUiRenderer, WristUiSnapshot,
+};

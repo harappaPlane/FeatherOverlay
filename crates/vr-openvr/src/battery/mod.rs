@@ -4,6 +4,7 @@ use arrayvec::ArrayVec;
 use domain::{DeviceBattery, DeviceRole, MAX_TRACKED_DEVICES};
 
 use crate::battery::query::query_openvr_batteries;
+pub use crate::battery::query::sanitize_battery_sample;
 use crate::context::VrContext;
 use crate::openvr_capi::{
     TRACKED_CONTROLLER_ROLE_LEFT_HAND, TRACKED_CONTROLLER_ROLE_RIGHT_HAND,

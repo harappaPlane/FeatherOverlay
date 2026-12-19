@@ -1,6 +1,7 @@
 mod actions;
 pub mod pose;
 
+use std::cell::Cell;
 use std::ffi::CStr;
 use std::path::Path;
 
@@ -32,6 +33,18 @@ pub const PRIORITY_GLOBAL: i32 = 0;
 /// Priority for `/actions/overlay_active` (suppresses input leakage into VR games).
 pub const PRIORITY_OVERLAY_ACTIVE: i32 = 0x0100_0000;
 
+/// Resolves a raw HMD pose, holding the last valid pose through transient tracking loss.
+#[must_use]
+pub fn resolve_hmd_pose(raw: Option<Affine3A>, last_valid: &mut Affine3A) -> Affine3A {
+    match raw {
+        Some(p) if p.is_finite() => {
+            *last_valid = p;
+            p
+        }
+        _ => *last_valid,
+    }
+}
+
 /// Adapter around OpenVR `IVRInput` managing the 2-tier ActionSet and building `FrameInput`.
 pub struct VrInputAdapter {
     set_global: VRActionSetHandle_t,
@@ -44,6 +57,7 @@ pub struct VrInputAdapter {
     grab: VRActionHandle_t,
     right_click_mod: VRActionHandle_t,
     scroll_or_depth: VRActionHandle_t,
+    last_hmd_pose: Cell<Affine3A>,
 }
 
 impl VrInputAdapter {
@@ -78,6 +92,7 @@ impl VrInputAdapter {
             grab: get_action(input, ACT_GRAB)?,
             right_click_mod: get_action(input, ACT_RIGHT_CLICK_MOD)?,
             scroll_or_depth: get_action(input, ACT_SCROLL_OR_DEPTH)?,
+            last_hmd_pose: Cell::new(Affine3A::IDENTITY),
         })
     }
 
@@ -120,7 +135,9 @@ impl VrInputAdapter {
         }
 
         let (hmd_raw, left_raw, right_raw) = poll_device_poses(ctx);
-        let hmd_pose = hmd_raw.unwrap_or(Affine3A::IDENTITY);
+        let mut last_hmd_pose = self.last_hmd_pose.get();
+        let hmd_pose = resolve_hmd_pose(hmd_raw, &mut last_hmd_pose);
+        self.last_hmd_pose.set(last_hmd_pose);
         let left = self.sample_hand(input, self.left_source, high_priority_active, left_raw);
         let right = self.sample_hand(input, self.right_source, high_priority_active, right_raw);
 

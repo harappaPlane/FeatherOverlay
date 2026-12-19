@@ -323,14 +323,14 @@
 
 ### パフォーマンス・ホットパス最適化（P99 < 0.5ms / 0 アロケーション強化）
 
-- [ ] **P2-01: `RedrawWristUi` の 1 Hz ごとのヒープ確保・大量 `fill_rect`・768KB 全転送を最適化** (`app`)
+- [x] **P2-01: `RedrawWristUi` の 1 Hz ごとのヒープ確保・大量 `fill_rect`・768KB 全転送を最適化** (`app`)
   - **該当箇所**: `crates/app/src/wrist_ui/draw.rs:37-160`, `glyphs.rs:4-24`, `style.rs:19-35`, `command_executor/textures.rs:70-90`
   - **問題**:
     手首表示中は 1 秒ごとに再描画が走り、90Hz 動作では **全フレームの 1.11% = P99 バケットを直撃** する。現状は毎秒 15〜25 回の `String`/`PathBuilder` ヒープ確保、5×7 文字ごとの ~1,500 回 `fill_rect`、768KB の全画面再描画・転送を行っている。
   - **修正方針**:
     `ArrayString` / スタックバッファでの整形、枠線の 4 辺 `fill_rect` 化、5×7 グリフのピクセルスライス直接書き込み、および時計秒更新のみの `D3D11_BOX` 部分アップロードへ最適化する。
 
-- [ ] **P2-02: `KeyboardRenderer` のキー再描画時ヒープ確保・分数スケール文字ボケ・パディング部アルファ蓄積を解消** (`vr-openvr`)
+- [x] **P2-02: `KeyboardRenderer` のキー再描画時ヒープ確保・分数スケール文字ボケ・パディング部アルファ蓄積を解消** (`vr-openvr`)
   - **該当箇所**: `crates/vr-openvr/src/keyboard_glyphs/mod.rs:48-86, 143-169`
   - **問題**:
     1. 単一キー再描画時に半透明背景 `(24, 26, 32, 245)` を `BlendMode::SourceOver` で上書きするためアルファが 255 に蓄積し、ホバーしたキーの周囲に不透明な縁（ハロー）が残る。
@@ -338,7 +338,7 @@
   - **修正方針**:
     背景塗りつぶしに `BlendMode::Source` を使用し、枠線と 5×7 グリフを整数スケールでピクセルバッファへ直接書き込んで 0 アロケーション＋鮮明表示にする。
 
-- [ ] **P2-03: 2 秒周期 `enumerate_monitors()` の `Vec` ヒープ確保を排除** (`platform-win`)
+- [x] **P2-03: 2 秒周期 `enumerate_monitors()` の `Vec` ヒープ確保を排除** (`platform-win`)
   - **該当箇所**: `crates/platform-win/src/monitor_enum/win32.rs:19`, `crates/app/src/runtime/mod.rs:145`
   - **問題**:
     メインループのレイテンシ計測範囲内で 2 秒ごとに `Vec::with_capacity` をヒープ確保している。
@@ -367,7 +367,7 @@
 
 ### 信頼性・エッジケース・UX 改善
 
-- [ ] **P2-07: `UpdateSubresource` 後の `Flush()` 欠如および OpenVR 転送エラーの握りつぶし解消** (`app`, `platform-win`)
+- [x] **P2-07: `UpdateSubresource` 後の `Flush()` 欠如および OpenVR 転送エラーの握りつぶし解消** (`app`, `platform-win`)
   - **該当箇所**:
     - `crates/app/src/runtime/mod.rs:138-142`
     - `crates/app/src/command_executor/textures.rs:43-97`
@@ -392,7 +392,7 @@
   - **修正方針**:
     `desc.Width >= slot.width && desc.Height >= slot.height` を許容し、サイズ不一致時は `CopySubresourceRegion` で有効領域のみコピーする。`recover_device` 破棄時に `current_hmonitor = None` を明示クリアする。
 
-- [ ] **P2-10: HMD 一時トラッキングロスト時の床原点スナップ・`poll_frame_input` 失敗スパム・バッテリー取得失敗時の `0%` 誤表示** (`vr-openvr`, `app`)
+- [x] **P2-10: HMD 一時トラッキングロスト時の床原点スナップ・`poll_frame_input` 失敗スパム・バッテリー取得失敗時の `0%` 誤表示** (`vr-openvr`, `app`)
   - **該当箇所**:
     - `crates/vr-openvr/src/input/mod.rs:129`
     - `crates/app/src/runtime/mod.rs:114-118`
