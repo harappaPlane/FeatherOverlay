@@ -11,6 +11,20 @@ use crate::openvr_capi::{
     VR_IVRSystem_FnTable,
 };
 
+/// Validates a raw OpenVR battery sample and clamps it into `[0.0, 1.0]`.
+#[must_use]
+pub fn sanitize_battery_sample(
+    has_battery_ok: bool,
+    level_ok: bool,
+    raw_level: f32,
+) -> Option<f32> {
+    if has_battery_ok && level_ok && raw_level.is_finite() {
+        Some(raw_level.clamp(0.0, 1.0))
+    } else {
+        None
+    }
+}
+
 pub(crate) unsafe fn query_openvr_batteries(
     sys_ptr: *const VR_IVRSystem_FnTable,
     out: &mut ArrayVec<TrackedDeviceBattery, MAX_TRACKED_DEVICES>,
@@ -65,10 +79,19 @@ pub(crate) unsafe fn query_openvr_batteries(
         let mut lvl_err = TRACKED_PROP_SUCCESS;
         let raw_level =
             unsafe { get_float_prop(dev_idx, PROP_DEVICE_BATTERY_PERCENTAGE_FLOAT, &mut lvl_err) };
-        let level = if lvl_err == TRACKED_PROP_SUCCESS {
-            raw_level
-        } else {
-            0.0
+        let Some(level) = sanitize_battery_sample(
+            err == TRACKED_PROP_SUCCESS && has_battery,
+            lvl_err == TRACKED_PROP_SUCCESS,
+            raw_level,
+        ) else {
+            return Some(RawDeviceBattery {
+                device_index: dev_idx,
+                device_class,
+                controller_role,
+                provides_battery: false,
+                level: 0.0,
+                is_charging: false,
+            });
         };
 
         let mut chg_err = TRACKED_PROP_SUCCESS;

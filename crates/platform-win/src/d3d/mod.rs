@@ -116,6 +116,14 @@ impl D3dContext {
         self.feature_level
     }
 
+    /// Submits all pending immediate-context commands to the GPU.
+    pub fn flush(&self) {
+        // SAFETY: `Flush` is a valid immediate-context operation on a live device.
+        unsafe {
+            self.context.Flush();
+        }
+    }
+
     /// Returns `true` if the D3D11 device has been removed or reset.
     #[must_use]
     pub fn is_device_lost(&self) -> bool {

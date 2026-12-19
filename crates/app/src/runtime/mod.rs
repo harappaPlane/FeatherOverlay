@@ -81,6 +81,7 @@ pub fn run(opts: CliOptions) -> Result<(), AppError> {
     let mut last_tick = start_time;
     let mut last_monitor_check = start_time;
     let mut frame_index: u64 = 0;
+    let mut input_err_streak: u64 = 0;
 
     loop {
         if is_stop_requested() {
@@ -114,9 +115,15 @@ pub fn run(opts: CliOptions) -> Result<(), AppError> {
             state.is_high_priority_active(),
             batteries,
         ) {
-            Ok(fi) => fi,
+            Ok(fi) => {
+                input_err_streak = 0;
+                fi
+            }
             Err(err) => {
-                eprintln!("[input] poll_frame_input failed: {err}");
+                input_err_streak = input_err_streak.saturating_add(1);
+                if input_err_streak == 1 || input_err_streak.is_multiple_of(90) {
+                    eprintln!("[input] poll_frame_input failed: {err}");
+                }
                 sleep_for_remaining(&timer, tick_start, &state, &cfg.performance);
                 continue;
             }

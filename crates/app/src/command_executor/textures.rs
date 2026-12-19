@@ -1,3 +1,5 @@
+use std::sync::atomic::{AtomicU64, Ordering};
+
 use domain::OverlayId;
 use platform_win::{D3dContext, PlatformResult};
 use vr_openvr::{
@@ -7,6 +9,8 @@ use windows::Win32::Graphics::Direct3D11::ID3D11Texture2D;
 
 use crate::desktop_bar_ui::{DESKTOP_BAR_TEX_HEIGHT, DESKTOP_BAR_TEX_WIDTH, DesktopBarRenderer};
 use crate::wrist_ui::{WRIST_TEX_HEIGHT, WRIST_TEX_WIDTH, WristUiRenderer};
+
+static SUBMIT_ERR_COUNT: AtomicU64 = AtomicU64::new(0);
 
 /// Computes the starting byte offset of `(x, y)` in a packed BGRA8 buffer of width `tex_width`.
 #[must_use]
@@ -71,6 +75,7 @@ pub fn upload_keyboard_rect(
         )
         .is_ok()
     {
+        d3d.flush();
         submit_texture(overlays, OverlayId::Keyboard, texture);
     }
 }
@@ -94,6 +99,38 @@ pub fn upload_wrist_full(
         )
         .is_ok()
     {
+        d3d.flush();
+        submit_texture(overlays, OverlayId::Wrist, texture);
+    }
+}
+
+/// Uploads a `(x, y, width, height)` sub-region of the wrist UI buffer to D3D11.
+pub fn upload_wrist_rect(
+    d3d: &D3dContext,
+    overlays: &OverlayManager,
+    texture: &ID3D11Texture2D,
+    bytes: &[u8],
+    rect: (u32, u32, u32, u32),
+) {
+    let (x, y, width, height) = rect;
+    let offset = subregion_byte_offset(x, y, WRIST_TEX_WIDTH);
+    let Some(region) = bytes.get(offset..) else {
+        eprintln!("[overlay] upload_wrist_rect offset {offset} out of bounds");
+        return;
+    };
+    if d3d
+        .update_texture_region(
+            texture,
+            x,
+            y,
+            width,
+            height,
+            subregion_row_pitch(WRIST_TEX_WIDTH),
+            region,
+        )
+        .is_ok()
+    {
+        d3d.flush();
         submit_texture(overlays, OverlayId::Wrist, texture);
     }
 }
@@ -117,6 +154,7 @@ pub fn upload_desktop_bar_full(
         )
         .is_ok()
     {
+        d3d.flush();
         submit_texture(overlays, OverlayId::DesktopBar, texture);
     }
 }
@@ -125,5 +163,10 @@ pub fn upload_desktop_bar_full(
 pub fn submit_texture(overlays: &OverlayManager, id: OverlayId, tex: &ID3D11Texture2D) {
     let raw = D3dContext::texture_raw_ptr(tex);
     // SAFETY: `tex` is owned by `CommandExecutor` and remains alive while bound.
-    let _ = unsafe { overlays.submit_d3d11_texture(id, raw) };
+    if let Err(err) = unsafe { overlays.submit_d3d11_texture(id, raw) } {
+        let count = SUBMIT_ERR_COUNT.fetch_add(1, Ordering::Relaxed);
+        if count == 0 || count.is_multiple_of(60) {
+            eprintln!("[overlay] submit_d3d11_texture({id:?}) failed: {err}");
+        }
+    }
 }

@@ -1,6 +1,7 @@
 use std::mem::size_of;
 
-use domain::{MAX_MONITORS, MonitorRect};
+use arrayvec::ArrayVec;
+use domain::MonitorRect;
 use windows::Win32::Foundation::{BOOL, LPARAM, RECT};
 use windows::Win32::Graphics::Gdi::{
     EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITORINFO,
@@ -13,10 +14,12 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use super::{MonitorInfo, MonitorSnapshot, build_monitor_snapshot};
 use crate::error::{PlatformError, PlatformResult};
 
+const MAX_ENUMERATED_MONITORS: usize = 16;
+
 /// Enumerates all active OS displays via `EnumDisplayMonitors` and
 /// `GetSystemMetrics(SM_*VIRTUALSCREEN)`.
 pub fn enumerate_monitors() -> PlatformResult<MonitorSnapshot> {
-    let mut collected: Vec<MonitorInfo> = Vec::with_capacity(MAX_MONITORS);
+    let mut collected: ArrayVec<MonitorInfo, MAX_ENUMERATED_MONITORS> = ArrayVec::new();
 
     // SAFETY: `enum_monitor_proc` receives a valid pointer to `collected` for the
     // synchronous duration of `EnumDisplayMonitors`.
@@ -25,7 +28,9 @@ pub fn enumerate_monitors() -> PlatformResult<MonitorSnapshot> {
             HDC::default(),
             None,
             Some(enum_monitor_proc),
-            LPARAM((&mut collected as *mut Vec<MonitorInfo>) as isize),
+            LPARAM(
+                (&mut collected as *mut ArrayVec<MonitorInfo, MAX_ENUMERATED_MONITORS>) as isize,
+            ),
         )
     };
 
@@ -55,11 +60,15 @@ unsafe extern "system" fn enum_monitor_proc(
     _clip_rect: *mut RECT,
     lparam: LPARAM,
 ) -> BOOL {
-    let list = unsafe { &mut *(lparam.0 as *mut Vec<MonitorInfo>) };
+    let list = unsafe { &mut *(lparam.0 as *mut ArrayVec<MonitorInfo, MAX_ENUMERATED_MONITORS>) };
     let mut info = MONITORINFO {
         cbSize: size_of::<MONITORINFO>() as u32,
         ..Default::default()
     };
+
+    if list.len() >= MAX_ENUMERATED_MONITORS {
+        return BOOL(1);
+    }
 
     if unsafe { GetMonitorInfoW(hmonitor, &mut info).as_bool() } {
         let r = info.rcMonitor;

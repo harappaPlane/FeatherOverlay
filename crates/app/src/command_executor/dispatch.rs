@@ -107,9 +107,25 @@ impl CommandExecutor {
             }
             AppCommand::RedrawWristUi => {
                 let snap = WristUiSnapshot::from_state(ctx.state, ctx.clock_hms);
-                let bytes = self.wrist_renderer.render(&snap);
+                let (bytes, dirty_opt) = self.wrist_renderer.render_diff(&snap);
                 if let Some(tex) = self.wrist_texture.as_ref() {
-                    textures::upload_wrist_full(ctx.capturer.d3d(), ctx.overlays, tex, bytes);
+                    match dirty_opt {
+                        Some(rect) => textures::upload_wrist_rect(
+                            ctx.capturer.d3d(),
+                            ctx.overlays,
+                            tex,
+                            bytes,
+                            rect,
+                        ),
+                        None => {
+                            textures::upload_wrist_full(
+                                ctx.capturer.d3d(),
+                                ctx.overlays,
+                                tex,
+                                bytes,
+                            );
+                        }
+                    }
                 }
             }
             AppCommand::RedrawDesktopBar => {
