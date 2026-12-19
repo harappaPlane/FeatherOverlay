@@ -23,7 +23,7 @@ param(
     [string]$ImplTaskFile = "",
     [string]$TestTaskFile = "",
 
-    [string]$Model = "opencode/deepseek-v4.1-flash-free",
+    [string]$Model = $(if ($env:OPENCODE_MODEL) { $env:OPENCODE_MODEL } else { "opencode/deepseek-v4.1-flash-free" }),
     [int]$TimeoutSec = 600,
     [string]$LogDir = ".tasks/logs",
 
@@ -166,7 +166,7 @@ function Start-OpenCodeJob {
     $prompt = if ($WorkerRole -eq "implementer") {
         "You are the implementer role. Read AGENTS.md, the attached role skill file, and the attached task file. Implement all requirements strictly within implementer file ownership (NO tests/** edits). Run cargo fmt --all, cargo check --workspace --all-targets, and cargo clippy --workspace --all-targets -- -D warnings before finishing."
     } else {
-        "You are the tester role. Read AGENTS.md, the attached role skill file, and the attached task file. Write spec-driven black-box tests strictly within tester file ownership (crates/*/tests/** ONLY; NO src/**, Cargo.toml, or assets/** edits). Keep each test file within 200 lines soft / 250 lines hard limit."
+        "You are the tester role. Read AGENTS.md, the attached role skill file, and the attached task file. Write spec-driven black-box tests strictly within tester file ownership (crates/*/tests/** ONLY; NO src/**, Cargo.toml, or assets/** edits). Keep each test file within 200 lines soft / 250 lines hard limit. Run cargo fmt --all before finishing."
     }
 
     $ocArgs = @(
@@ -513,15 +513,26 @@ if ($Action -eq "parallel") {
     $implCode = Verify-JobResult -Job $implJob
     $testCode = Verify-JobResult -Job $testJob
 
+    if ($implCode -eq 0) {
+        Write-Host "==> Applying implementer changes to main workspace..." -ForegroundColor Cyan
+        Apply-WorktreeChangesToMain -WorkDir $implDir -ChangedFiles $implJob.ChangedFiles
+    }
+    if ($testCode -eq 0) {
+        Write-Host "==> Applying tester changes to main workspace..." -ForegroundColor Cyan
+        Apply-WorktreeChangesToMain -WorkDir $testDir -ChangedFiles $testJob.ChangedFiles
+    }
+
     if ($implCode -ne 0 -or $testCode -ne 0) {
         $finalCode = if ($implCode -ne 0) { $implCode } else { $testCode }
-        Write-Host "Parallel run failed (implementer=$implCode, tester=$testCode). Main workspace untouched." -ForegroundColor Red
+        Write-Host "Parallel run partially or fully failed (implementer=$implCode, tester=$testCode)." -ForegroundColor Red
+        if ($implCode -eq 0 -and $testCode -ne 0) {
+            Write-Host "HINT: implementer changes were already applied. Retry tester only with: -Action run -Role tester -TaskFile <file>" -ForegroundColor Yellow
+        } elseif ($testCode -eq 0 -and $implCode -ne 0) {
+            Write-Host "HINT: tester changes were already applied. Retry implementer only with: -Action run -Role implementer -TaskFile <file>" -ForegroundColor Yellow
+        }
         exit $finalCode
     }
 
-    Write-Host "==> Applying implementer and tester changes to main workspace..." -ForegroundColor Cyan
-    Apply-WorktreeChangesToMain -WorkDir $implDir -ChangedFiles $implJob.ChangedFiles
-    Apply-WorktreeChangesToMain -WorkDir $testDir -ChangedFiles $testJob.ChangedFiles
     Write-Host "==> Parallel OpenCode run completed and applied successfully!" -ForegroundColor Green
     exit 0
 }

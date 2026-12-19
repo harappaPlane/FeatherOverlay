@@ -47,7 +47,7 @@ Stage 1（契約フリーズ）・Stage 4（フレッシュ `auditor`）・Stage
      powershell -ExecutionPolicy Bypass -File scripts/run-opencode.ps1 -Action parallel -ImplTaskFile .tasks/<id>-impl.md -TestTaskFile .tasks/<id>-test.md
      ```
    - 常設 2 worktree（`../vr-overlay-wt-impl`, `../vr-overlay-wt-test`）で並列実行され、所有権・250 行上限チェック通過後に自動で親ワークツリーへ回収される。
-   - **終了コード判定**: `0`=成功 / `10`=所有権違反（親ワークツリー未変更） / `11`=250 行超過 / `12`=タイムアウト（`taskkill /T /F` 済み）。非ゼロ時は原因を `.tasks/<id>-fix-N.md` に書いて再実行するか、`native` へ切り替える。
+   - **終了コード判定**: `0`=成功 / `10`=所有権違反 / `11`=250 行超過 / `12`=タイムアウト（`taskkill /T /F` 済み）。片方のみ成功した場合は成功側の変更が親ワークツリーへ自動回収済みのため、失敗側のみ `-Action run -Role <失敗側> -TaskFile .tasks/<id>-fix-N.md` で再実行する（両方失敗時は原因解消後に再実行または `native` へ切替）。
 3. **Stage 3（品質ゲート・差し戻し最大 2 回）**:
    - 通常サンドボックスで `powershell -ExecutionPolicy Bypass -File scripts/check_quality.ps1` を実行する。
    - 失敗した場合、失敗ログ抜粋と修正指示を `.tasks/<id>-fix-1.md`（2 回目は `-fix-2.md`）へ書き出し、**新規セッションで**差し戻す（`BypassSandbox: true`）：

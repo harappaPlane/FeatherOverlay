@@ -37,6 +37,7 @@ Full specification and design details live in `docs/spec.md`, `docs/design.md`, 
 - **Ownership**: Only edit files explicitly permitted by your assigned role / task file.
   - Implementer: `crates/*/src/**`, `crates/*/Cargo.toml`, `Cargo.toml`, `Cargo.lock`, `assets/**` (NO `tests/**`).
   - Tester: `crates/*/tests/**` ONLY (NO `src/**`, `Cargo.toml`, `assets/**`).
+  - Do NOT leave scratch/temp files outside `.tasks/` (untracked files outside allowed paths fail the ownership check).
 
 ## 4. Verification Commands
 - Format & Lint: `cargo fmt --all` and `cargo clippy --workspace --all-targets -- -D warnings`
