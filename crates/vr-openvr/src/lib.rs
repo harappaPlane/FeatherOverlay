@@ -8,11 +8,15 @@ pub mod openvr_capi;
 pub mod overlay;
 
 pub use battery::{BatteryPoller, TrackedDeviceBattery};
-pub use context::{DEFAULT_RETRY_INTERVAL, VrContext, VrEventAction, is_retryable_init_error};
+pub use context::{
+    DEFAULT_RETRY_INTERVAL, VrContext, VrEventAction, is_retryable_init_error,
+    set_application_auto_launch_from_table,
+};
 pub use error::{VrError, VrResult};
 pub use input::{
     ACTION_SET_GLOBAL, ACTION_SET_OVERLAY_ACTIVE, PRIORITY_GLOBAL, PRIORITY_OVERLAY_ACTIVE,
     VrInputAdapter, build_active_action_sets,
 };
 pub use keyboard_renderer::{DirtyRect, KEYBOARD_TEX_HEIGHT, KEYBOARD_TEX_WIDTH, KeyboardRenderer};
+pub use openvr_capi::VR_OVERLAY_APP_KEY;
 pub use overlay::OverlayManager;

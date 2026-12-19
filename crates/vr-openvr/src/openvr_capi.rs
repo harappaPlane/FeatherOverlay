@@ -10,6 +10,9 @@ use crate::error::{VrError, VrResult};
 /// Default OpenVR runtime DLL filename on Windows.
 pub const OPENVR_DLL_NAME: &str = "openvr_api.dll";
 
+/// SteamVR application key for this overlay (matches `assets/manifest.vrmanifest`).
+pub const VR_OVERLAY_APP_KEY: &str = "vr_overlay.desktop_overlay";
+
 /// OpenVR C-API flat function table interface versions.
 pub const FNTABLE_IVRSYSTEM_VERSION: &CStr = c"FnTable:IVRSystem_022";
 pub const FNTABLE_IVROVERLAY_VERSION: &CStr = c"FnTable:IVROverlay_027";
@@ -460,6 +463,11 @@ pub struct VR_IVRApplications_FnTable {
     >,
     pub RemoveApplicationManifest:
         Option<unsafe extern "system" fn(pchApplicationManifestFullPath: *const c_char) -> i32>,
+    pub _reserved: [*const c_void; 15],
+    pub SetApplicationAutoLaunch:
+        Option<unsafe extern "system" fn(pchAppKey: *const c_char, bAutoLaunch: bool) -> i32>,
+    pub GetApplicationAutoLaunch:
+        Option<unsafe extern "system" fn(pchAppKey: *const c_char) -> bool>,
 }
 
 type FnVrInitInternal2 = unsafe extern "C" fn(

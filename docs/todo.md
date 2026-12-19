@@ -156,7 +156,7 @@
   - **修正方針**:
     `while let Ok(frame) = pool.TryGetNextFrame()` で最新フレームのみ残してドレインする。セッションごとの `stopped: Arc<AtomicBool>` を導入して `Drop` 先頭で `true` にし、コールバック先頭・スワップ前でチェックする。終了順を `stopped -> session.Close() -> RemoveFrameArrived -> frame_pool.Close() -> RemoveClosed` にし、初期化失敗時も RAII で解放する。`WgcCapturer` の `d3d` を最終フィールドへ、`WgcSession` を `session -> frame_pool -> item` 順へ並び替える。
 
-- [ ] **P1-02: SteamVR 自動起動マニフェスト登録が機能しない** (`assets`, `vr-openvr`, `app`)
+- [x] **P1-02: SteamVR 自動起動マニフェスト登録が機能しない** (`assets`, `vr-openvr`, `app`)
   - **該当箇所**:
     - `assets/manifest.vrmanifest:8`
     - `crates/vr-openvr/src/context/mod.rs:131-150`
@@ -212,7 +212,7 @@
   - **修正方針**:
     `FnVrInitInternal2` を `u32` に修正し、上記の一時 IPC / 再起動エラーコードを `is_retryable_init_error` に追加する。
 
-- [ ] **P1-07: FBT 環境でのバッテリー表示上限（4 台打ち切り）および 6 台以上トラッカー接続時のコントローラー欠落** (`app`, `vr-openvr`)
+- [x] **P1-07: FBT 環境でのバッテリー表示上限（4 台打ち切り）および 6 台以上トラッカー接続時のコントローラー欠落** (`app`, `vr-openvr`)
   - **該当箇所**:
     - `crates/app/src/wrist_ui/draw.rs:46-57`
     - `crates/vr-openvr/src/battery/mod.rs:153-188`
@@ -303,7 +303,7 @@
     - 手首ウォッチ（および必要に応じてショートカット）に **「操作ロック（閲覧専用／入力透過）」モード** を追加し、ロック中はレーザー判定および高優先度 Action Set の奪取を無効化してゲーム操作を一切阻害しないようにする。
     - あわせて操作可能状態でも不要なゲーム入力（移動スティック等）の奪取を最小化するバインド・優先度設計に見直す。
 
-- [ ] **P1-17: 画面を掴んで移動するとガタガタ震える（グラブ時の手ぶれ補正）** (`domain`, `config`)
+- [x] **P1-17: 画面を掴んで移動するとガタガタ震える（グラブ時の手ぶれ補正）** (`domain`, `config`)
   - **該当箇所**: `crates/domain/src/state/grab.rs`, `crates/domain/src/config/`, `config.example.toml`
   - **問題**（実機フィードバック）:
     `step_grab` が 90Hz の生コントローラー姿勢を 1:1 でそのまま適用しているため、1.5m 先のてこ比により手首の微小振動が大きく増幅され画面がガタガタ震える。

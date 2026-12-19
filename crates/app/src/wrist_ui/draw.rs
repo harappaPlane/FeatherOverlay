@@ -38,21 +38,23 @@ fn draw_clock_and_batteries(pixmap: &mut Pixmap, snapshot: &WristUiSnapshot) {
     draw_centered_text(
         pixmap,
         &clock_str,
-        (16.0, 14.0, WRIST_TEX_WIDTH as f32 - 32.0, 44.0),
-        5.0,
+        (16.0, 10.0, WRIST_TEX_WIDTH as f32 - 32.0, 38.0),
+        4.5,
         Color::from_rgba8(238, 244, 255, 255),
     );
 
-    let mut x = 20.0_f32;
-    let y = 74.0_f32;
     let slot_w = 112.0_f32;
+    let slot_h = 38.0_f32;
     let mut drawn = 0usize;
     for (idx, bat) in snapshot.batteries.iter().enumerate() {
-        if !bat.present || drawn >= 4 {
+        if !bat.present || drawn >= 8 {
             continue;
         }
-        draw_battery_pill(pixmap, BATTERY_LABELS[idx], *bat, x, y, slot_w, 46.0);
-        x += slot_w + 8.0;
+        let col = drawn % 4;
+        let row = drawn / 4;
+        let x = 20.0 + col as f32 * 120.0;
+        let y = 58.0 + row as f32 * 44.0;
+        draw_battery_pill(pixmap, BATTERY_LABELS[idx], *bat, x, y, slot_w, slot_h);
         drawn += 1;
     }
 
@@ -60,7 +62,7 @@ fn draw_clock_and_batteries(pixmap: &mut Pixmap, snapshot: &WristUiSnapshot) {
         draw_centered_text(
             pixmap,
             "NO BATTERY INFO",
-            (20.0, y, WRIST_TEX_WIDTH as f32 - 40.0, 40.0),
+            (20.0, 58.0, WRIST_TEX_WIDTH as f32 - 40.0, 40.0),
             2.0,
             Color::from_rgba8(140, 152, 174, 255),
         );
@@ -87,22 +89,22 @@ fn draw_battery_pill(
         pixmap,
         &title,
         x + 8.0,
-        y + 8.0,
-        1.8,
+        y + 5.0,
+        1.5,
         Color::from_rgba8(225, 232, 245, 255),
     );
 
-    let (bar_x, bar_y, bar_w) = (x + 8.0, y + h - 14.0, w - 16.0);
+    let (bar_x, bar_y, bar_w) = (x + 8.0, y + h - 11.0, w - 16.0);
     fill_rect(
         pixmap,
         bar_x,
         bar_y,
         bar_w,
-        8.0,
+        6.0,
         Color::from_rgba8(55, 62, 78, 255),
     );
     let fill_w = (bar_w * bat.level.clamp(0.0, 1.0)).max(2.0);
-    fill_rect(pixmap, bar_x, bar_y, fill_w, 8.0, battery_color(bat));
+    fill_rect(pixmap, bar_x, bar_y, fill_w, 6.0, battery_color(bat));
 }
 
 fn draw_quick_settings_header(pixmap: &mut Pixmap, snapshot: &WristUiSnapshot) {

@@ -4,6 +4,7 @@ use crate::commands::{AppCommand, CommandBuffer};
 use crate::config::InputConfig;
 use crate::types::{ControllerSample, DEFAULT_OVERLAY_DISTANCE, FrameInput, Hand, OverlayId};
 
+use super::helpers::{normalized_quat, safe_grab_bounds, smooth_grab_pose};
 use super::{AppState, InteractionMode};
 
 /// Active grab relative-transform state (prevents start-of-grab distance warp).
@@ -13,20 +14,7 @@ pub struct GrabAnchor {
     pub local_dir: Vec3,
     pub local_rot: Quat,
     pub current_dist: f32,
-}
-
-fn safe_grab_bounds(cfg: &InputConfig) -> (f32, f32) {
-    let a = if cfg.grab_min_distance.is_finite() && cfg.grab_min_distance > 0.0 {
-        cfg.grab_min_distance
-    } else {
-        0.3
-    };
-    let b = if cfg.grab_max_distance.is_finite() && cfg.grab_max_distance > 0.0 {
-        cfg.grab_max_distance
-    } else {
-        5.0
-    };
-    (a.min(b), a.max(b))
+    pub smoothed_pose: Affine3A,
 }
 
 /// Captures the overlay's pose relative to the grabbing controller without snapping distance.
@@ -38,11 +26,17 @@ pub fn begin_grab(
     cfg: &InputConfig,
 ) -> GrabAnchor {
     let (min_d, max_d) = safe_grab_bounds(cfg);
+    let smoothed_pose = if overlay_pose.is_finite() {
+        overlay_pose
+    } else {
+        Affine3A::IDENTITY
+    };
     let fallback = GrabAnchor {
         target,
         local_dir: Vec3::NEG_Z,
         local_rot: Quat::IDENTITY,
         current_dist: DEFAULT_OVERLAY_DISTANCE.clamp(min_d, max_d),
+        smoothed_pose,
     };
     if !ctrl_pose.is_finite()
         || !overlay_pose.is_finite()
@@ -67,17 +61,13 @@ pub fn begin_grab(
         DEFAULT_OVERLAY_DISTANCE
     };
     let current_dist = base_dist.clamp(min_d, max_d);
-    let raw_rot = Quat::from_affine3(&rel);
-    let local_rot = if raw_rot.is_finite() && raw_rot.length_squared() > 1e-8 {
-        raw_rot.normalize()
-    } else {
-        Quat::IDENTITY
-    };
+    let local_rot = normalized_quat(Quat::from_affine3(&rel));
     GrabAnchor {
         target,
         local_dir,
         local_rot,
         current_dist,
+        smoothed_pose,
     }
 }
 
@@ -112,17 +102,15 @@ pub fn step_grab(
     } else {
         Vec3::NEG_Z
     };
-    let local_rot = if anchor.local_rot.is_finite() && anchor.local_rot.length_squared() > 1e-8 {
-        anchor.local_rot.normalize()
-    } else {
-        Quat::IDENTITY
-    };
+    let local_rot = normalized_quat(anchor.local_rot);
     let rel = Affine3A::from_rotation_translation(local_rot, local_dir * anchor.current_dist);
-    if !ctrl.pose.is_finite() || ctrl.pose.matrix3.determinant().abs() < 1e-6 {
-        return rel;
-    }
-    let world = ctrl.pose * rel;
-    if world.is_finite() { world } else { rel }
+    let target_pose = if !ctrl.pose.is_finite() || ctrl.pose.matrix3.determinant().abs() < 1e-6 {
+        rel
+    } else {
+        let world = ctrl.pose * rel;
+        if world.is_finite() { world } else { rel }
+    };
+    smooth_grab_pose(anchor, target_pose, dt_secs, cfg)
 }
 
 impl AppState {
@@ -139,6 +127,7 @@ impl AppState {
             local_dir: a.local_dir,
             local_rot: a.local_rot,
             current_dist: a.current_dist,
+            smoothed_pose: a.smoothed_pose,
         };
     }
 
@@ -149,6 +138,7 @@ impl AppState {
             local_dir,
             local_rot,
             current_dist,
+            smoothed_pose,
         } = self.mode
         else {
             return;
@@ -174,6 +164,7 @@ impl AppState {
             local_dir,
             local_rot,
             current_dist,
+            smoothed_pose,
         };
         let new_pose = step_grab(&mut anchor, &ctrl, input.dt_secs, &self.config.input);
         self.mode = InteractionMode::Grabbing {
@@ -182,6 +173,7 @@ impl AppState {
             local_dir: anchor.local_dir,
             local_rot: anchor.local_rot,
             current_dist: anchor.current_dist,
+            smoothed_pose: anchor.smoothed_pose,
         };
         match target {
             OverlayId::Keyboard => self.keyboard_pose = new_pose,

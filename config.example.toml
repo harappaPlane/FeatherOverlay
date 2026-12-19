@@ -20,6 +20,7 @@ stick_deadzone = 0.15            # Thumbstick deadzone [0.05 ..= 0.5]
 grab_depth_speed = 1.2           # Grab depth adjustment speed (m/s) [0.2 ..= 5.0]
 grab_min_distance = 0.3          # Minimum grab distance (m) [0.2 ..= 1.0]
 grab_max_distance = 4.0          # Maximum grab distance (m) [1.0 ..= 10.0]
+grab_smoothing = 0.65            # Grab pose smoothing [0.0 ..= 0.95] (0 = raw 1:1)
 
 [keyboard]
 layout = "jis"                   # "jis" | "us"

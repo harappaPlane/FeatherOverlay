@@ -121,6 +121,14 @@ fn system_input_and_applications_fntable_slots_match_openvr_v2_5_1() {
         offset_of!(VR_IVRApplications_FnTable, RemoveApplicationManifest),
         PTR
     );
+    assert_eq!(
+        offset_of!(VR_IVRApplications_FnTable, SetApplicationAutoLaunch),
+        17 * PTR
+    );
+    assert_eq!(
+        offset_of!(VR_IVRApplications_FnTable, GetApplicationAutoLaunch),
+        18 * PTR
+    );
 }
 
 #[test]
