@@ -202,13 +202,13 @@
     - `init_with_retry` は DLL をループ外で 1 度だけロードし、`50ms` 刻みで `should_stop()` を確認しながら待機する。
     - 押下中ボタン/修飾キーのグローバル原子的ビットマスクを保持し、パニックフックから緊急解放 `SendInput` と `request_stop()` を実行する。
 
-- [ ] **P1-06: `VR_InitInternal2` の FFI 戻り値型不一致と SteamVR 起動中一時 IPC エラーの非リトライ扱い** (`vr-openvr`)
+- [x] **P1-06: `VR_InitInternal2` の FFI 戻り値型不一致と SteamVR 起動中一時 IPC エラーの非リトライ扱い** (`vr-openvr`)
   - **該当箇所**:
     - `crates/vr-openvr/src/openvr_capi.rs:75-81, 459-463, 518-527`
     - `crates/vr-openvr/src/context/helpers.rs:29-39`
   - **問題**:
     1. `FnVrInitInternal2` の戻り値型が `isize` になっているが、公式 `openvr.h` は `uint32_t` (`u32`)。
-    2. SteamVR 起動直後・再起動中に出やすい `302` (`IPC_SharedStateInitFailed`), `303` (`IPC_CompositorInitFailed`), `305` (`IPC_Failed`), `306` (`IPC_CompositorConnectFailed`), `309` (`IPC_ConnectFailedAfterTargetExited`), `133` (`Init_RebootingBusy`) がリトライ対象外のため即終了してしまう。
+    2. SteamVR 起動直後・再起動中に出やすい `302` (`IPC_SharedStateInitFailed`), `303` (`IPC_CompositorInitFailed`), `305` (`IPC_Failed`), `306` (`IPC_CompositorConnectFailed`), `309` (`IPC_ConnectFailedAfterTargetExited`), `137` (`Init_RebootingBusy`) がリトライ対象外のため即終了してしまう。
   - **修正方針**:
     `FnVrInitInternal2` を `u32` に修正し、上記の一時 IPC / 再起動エラーコードを `is_retryable_init_error` に追加する。
 
