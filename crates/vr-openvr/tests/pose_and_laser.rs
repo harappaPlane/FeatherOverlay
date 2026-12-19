@@ -185,8 +185,11 @@ fn laser_transform_rejects_non_uniform_scale_and_matches_domain_visual() {
 
     let hit_pt = visual.hit_point.expect("ray hit must carry hit_point");
     let dot_xf = laser_dot_transform(visual.transform, hit_pt);
-    assert!(is_rigid_transform(dot_xf));
-    let expected_dot =
-        hit_pt + Vec3::from(visual.transform.matrix3.z_axis) * LASER_DOT_Z_OFFSET_METERS;
+    assert!(is_rigid_transform(dot_xf) && dot_xf.matrix3.determinant() > 0.99);
+    let dot_z = Vec3::from(dot_xf.matrix3.z_axis);
+    // Dot normal must face -ray_dir (+Z), not lie perpendicular to the overlay.
+    assert!(dot_z.dot(-Vec3::NEG_Z) > 0.999, "dot normal {dot_z:?}");
+    let expected_dot = hit_pt + Vec3::Z * LASER_DOT_Z_OFFSET_METERS;
     assert!((Vec3::from(dot_xf.translation) - expected_dot).length() < 1e-5);
+    assert!(dot_xf.translation.z > hit_pt.z);
 }

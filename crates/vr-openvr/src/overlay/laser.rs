@@ -24,7 +24,6 @@ pub const LASER_DOT_WIDTH_METERS: f32 = 0.012;
 
 /// Forward offset (`2mm`) along the HMD-facing normal to prevent Z-fighting with target overlays.
 pub const LASER_DOT_Z_OFFSET_METERS: f32 = 0.002;
-
 /// Computes fixed-span (`vMax - vMin == 0.5`) sliding UV bounds for the 2-split laser texture.
 ///
 /// The upper half of the texture (`v in [0.0, 0.5)`) is opaque cyan and the lower half
@@ -44,13 +43,11 @@ pub fn laser_texture_bounds(v_max: f32) -> VRTextureBounds_t {
         vMax: 1.0 - 0.5 * r,
     }
 }
-
 /// Computes `VRTextureBounds_t` directly from a world hit distance `L`.
 #[must_use]
 pub fn laser_bounds_from_distance(hit_distance: f32) -> VRTextureBounds_t {
     laser_texture_bounds(laser_uv_v_max(hit_distance))
 }
-
 /// Verifies that a transform is rigid (unit-length orthonormal basis, no non-uniform scaling).
 #[must_use]
 pub fn is_rigid_transform(transform: Affine3A) -> bool {
@@ -72,9 +69,12 @@ pub fn is_rigid_transform(transform: Affine3A) -> bool {
 /// Computes the rigid HMD-facing transform for the laser hit indicator dot.
 #[must_use]
 pub fn laser_dot_transform(beam_transform: Affine3A, hit_point: Vec3) -> Affine3A {
-    let z_axis = Vec3::from(beam_transform.matrix3.z_axis);
-    let pos = hit_point + z_axis * LASER_DOT_Z_OFFSET_METERS;
-    Affine3A::from_mat3_translation(Mat3::from(beam_transform.matrix3), pos)
+    let dot_z = Vec3::from(beam_transform.matrix3.y_axis).normalize_or(Vec3::Z);
+    let seed_x = Vec3::from(beam_transform.matrix3.x_axis).normalize_or(Vec3::X);
+    let dot_y = dot_z.cross(seed_x).normalize_or(Vec3::Y);
+    let dot_x = dot_y.cross(dot_z).normalize_or(Vec3::X);
+    let pos = hit_point + dot_z * LASER_DOT_Z_OFFSET_METERS;
+    Affine3A::from_mat3_translation(Mat3::from_cols(dot_x, dot_y, dot_z), pos)
 }
 
 /// Generates a 2-split RGBA8 laser beam texture (`width x height`):

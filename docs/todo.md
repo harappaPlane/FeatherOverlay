@@ -79,7 +79,7 @@
   - **修正方針**:
     レーザーポインター用には `/pose/tip` を維持しつつ、手首ウォッチの相対変換と `domain::wrist` 判定を同一基準フレームへ統一する。具体的には、(a) `FrameInput` の `ControllerSample`（または専用フィールド）に `GetDeviceToAbsoluteTrackingPose` 由来の raw 姿勢を追加して `domain::wrist` が raw 姿勢を使う、または (b) `OverlayManager::set_transform_for_role` 側で `raw_pose.inverse() * tip_pose * rel` へ変換して設定する。
 
-- [ ] **P0-07: レーザー着弾ドットが 90° 横向き（エッジオン）になり対象オーバーレイへ貫通する** (`vr-openvr`, `domain`)
+- [x] **P0-07: レーザー着弾ドットが 90° 横向き（エッジオン）になり対象オーバーレイへ貫通する** (`vr-openvr`, `domain`)
   - **該当箇所**:
     - `crates/vr-openvr/src/overlay/laser.rs:74-78`
     - `crates/domain/src/math.rs:116-149`
@@ -265,14 +265,14 @@
   - **修正方針**:
     公開可視性を `pub(crate)`（または SPSC を型で強制するハンドル分離）へ絞り、呼び出し側で `submit_d3d11_texture` 失敗時に `clear_texture` / 復旧を行うようにする。
 
-- [ ] **P1-12: `ID3D11Multithread` クエリ先の MSDN・設計書との不整合** (`platform-win`)
+- [x] **P1-12: `ID3D11Multithread` クエリ先の MSDN・設計書との不整合** (`platform-win`)
   - **該当箇所**: `crates/platform-win/src/d3d/mod.rs:68-75`（`docs/spec.md` §5, `docs/design.md` §4.1）
   - **問題**:
     `ID3D11Multithread` を `ID3D11Device` から `cast()` している。MSDN 公式仕様では `ID3D11Multithread` は即時 `ID3D11DeviceContext` に対して `QueryInterface` すべきであり（`ID3D10Multithread` が `ID3D11Device` 向け）、ドライバラッパーや一部環境で `E_NOINTERFACE` になる恐れがある。
   - **修正方針**:
     `context.cast::<ID3D11Multithread>()`（または設計書通り `device.cast::<ID3D10Multithread>()`）へ修正し、`D3dContext::new()` のスモークテストを追加する。
 
-- [ ] **P1-13: `HighResTimer::new()` に Win10 1803 未満向けフォールバックがない** (`platform-win`)
+- [x] **P1-13: `HighResTimer::new()` に Win10 1803 未満向けフォールバックがない** (`platform-win`)
   - **該当箇所**: `crates/platform-win/src/timer.rs:38-52`
   - **問題**:
     `CREATE_WAITABLE_TIMER_HIGH_RESOLUTION` 非対応環境で即起動失敗する。
