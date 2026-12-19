@@ -9,6 +9,8 @@ use domain::{AppConfig, ConfigError};
 
 const READ_RETRY_ATTEMPTS: usize = 3;
 const READ_RETRY_DELAY: Duration = Duration::from_millis(15);
+const RENAME_RETRY_ATTEMPTS: usize = 5;
+const RENAME_RETRY_DELAY: Duration = Duration::from_millis(20);
 
 /// Errors returned when loading or validating `config.toml`.
 #[derive(Debug)]
@@ -60,10 +62,62 @@ pub fn load_config_file(path: &Path) -> Result<AppConfig, ConfigLoadError> {
     Ok(parsed)
 }
 
+/// Retries a fallible I/O operation up to `attempts` times (`0` means one attempt),
+/// sleeping `delay` between failed attempts.
+pub fn retry_io_op<F>(attempts: usize, delay: Duration, mut op: F) -> io::Result<()>
+where
+    F: FnMut() -> io::Result<()>,
+{
+    let max_attempts = attempts.max(1);
+    let mut attempt = 0;
+    loop {
+        match op() {
+            Ok(()) => return Ok(()),
+            Err(err) if attempt + 1 >= max_attempts => return Err(err),
+            Err(_) => {
+                attempt += 1;
+                thread::sleep(delay);
+            }
+        }
+    }
+}
+
 /// Reads the file's modification timestamp (`mtime`), returning `None` if unavailable.
 #[must_use]
 pub fn file_mtime(path: &Path) -> Option<SystemTime> {
     fs::metadata(path).ok()?.modified().ok()
+}
+
+/// Atomically writes raw UTF-8 `content` to `path` via a sibling temp file, `sync_all()`, and `rename`.
+///
+/// Returns the post-rename `mtime` of `path` so the caller can suppress self-triggered reloads.
+pub fn atomic_write_text(path: &Path, content: &str) -> io::Result<Option<SystemTime>> {
+    if let Some(parent) = path.parent()
+        && !parent.as_os_str().is_empty()
+    {
+        fs::create_dir_all(parent)?;
+    }
+
+    let tmp_path = temp_path_for(path);
+    let write_res = (|| -> io::Result<()> {
+        let mut file = File::create(&tmp_path)?;
+        file.write_all(content.as_bytes())?;
+        file.sync_all()?;
+        Ok(())
+    })();
+    if let Err(err) = write_res {
+        let _ = fs::remove_file(&tmp_path);
+        return Err(err);
+    }
+
+    if let Err(err) = retry_io_op(RENAME_RETRY_ATTEMPTS, RENAME_RETRY_DELAY, || {
+        fs::rename(&tmp_path, path)
+    }) {
+        let _ = fs::remove_file(&tmp_path);
+        return Err(err);
+    }
+
+    Ok(file_mtime(path))
 }
 
 /// Atomically writes `cfg` as TOML to `path` via a sibling temp file, `sync_all()`, and `rename`.
@@ -72,26 +126,7 @@ pub fn file_mtime(path: &Path) -> Option<SystemTime> {
 pub fn atomic_write_config(path: &Path, cfg: &AppConfig) -> io::Result<Option<SystemTime>> {
     let serialized = toml::to_string_pretty(cfg)
         .map_err(|err| io::Error::new(io::ErrorKind::InvalidData, err))?;
-
-    if let Some(parent) = path.parent()
-        && !parent.as_os_str().is_empty()
-    {
-        fs::create_dir_all(parent)?;
-    }
-
-    let tmp_path = temp_path_for(path);
-    {
-        let mut file = File::create(&tmp_path)?;
-        file.write_all(serialized.as_bytes())?;
-        file.sync_all()?;
-    }
-
-    if let Err(err) = fs::rename(&tmp_path, path) {
-        let _ = fs::remove_file(&tmp_path);
-        return Err(err);
-    }
-
-    Ok(file_mtime(path))
+    atomic_write_text(path, &serialized)
 }
 
 /// Builds a temp file path in the same directory as `target` for atomic rename.

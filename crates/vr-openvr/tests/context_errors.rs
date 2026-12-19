@@ -1,10 +1,12 @@
 use std::path::Path;
 use std::time::Duration;
 
-use domain::OverlayId;
 use vr_openvr::openvr_capi::{
     OpenVrLibrary, VR_INIT_ERROR_INIT_HMD_NOT_FOUND, VR_INIT_ERROR_INIT_NOT_INITIALIZED,
-    VR_INIT_ERROR_IPC_CONNECT_FAILED, VR_INIT_ERROR_NONE,
+    VR_INIT_ERROR_INIT_REBOOTING_BUSY, VR_INIT_ERROR_IPC_COMPOSITOR_CONNECT_FAILED,
+    VR_INIT_ERROR_IPC_COMPOSITOR_INIT_FAILED, VR_INIT_ERROR_IPC_CONNECT_FAILED,
+    VR_INIT_ERROR_IPC_CONNECT_FAILED_AFTER_TARGET_EXITED, VR_INIT_ERROR_IPC_FAILED,
+    VR_INIT_ERROR_IPC_SHARED_STATE_INIT_FAILED, VR_INIT_ERROR_NONE,
 };
 use vr_openvr::{VrContext, VrError, is_retryable_init_error};
 
@@ -79,7 +81,6 @@ fn init_with_retry_cancellation_and_error_classification() {
         },
         VrError::InvalidPath("bad".into()),
         VrError::InvalidArgument("null"),
-        VrError::OverlayNotCreated(OverlayId::Desktop),
         VrError::InitCancelled,
     ];
     for err in samples {
@@ -96,4 +97,47 @@ fn path_to_cstring_validates_paths() {
     let bad = vr_openvr::context::path_to_cstring(Path::new("bad\0path"))
         .expect_err("path with interior NUL must fail");
     assert!(matches!(bad, VrError::InvalidPath(_)));
+}
+
+#[test]
+fn transient_init_error_constants_match_openvr_v2_5_1() {
+    assert_eq!(VR_INIT_ERROR_INIT_REBOOTING_BUSY, 137);
+    assert_eq!(VR_INIT_ERROR_IPC_SHARED_STATE_INIT_FAILED, 302);
+    assert_eq!(VR_INIT_ERROR_IPC_COMPOSITOR_INIT_FAILED, 303);
+    assert_eq!(VR_INIT_ERROR_IPC_FAILED, 305);
+    assert_eq!(VR_INIT_ERROR_IPC_COMPOSITOR_CONNECT_FAILED, 306);
+    assert_eq!(VR_INIT_ERROR_IPC_CONNECT_FAILED_AFTER_TARGET_EXITED, 309);
+}
+
+#[test]
+fn all_twelve_retryable_init_errors_are_accepted() {
+    let retryable_codes = [108, 109, 121, 126, 137, 301, 302, 303, 305, 306, 308, 309];
+    let mut checked = 0usize;
+    for code in retryable_codes {
+        assert!(
+            is_retryable_init_error(code),
+            "expected retryable init error code {code}"
+        );
+        checked += 1;
+    }
+    assert_eq!(checked, 12, "every retryable code case must execute");
+}
+
+#[test]
+fn non_retryable_init_errors_are_rejected() {
+    let non_retryable_codes = [0, 100, 101, 105, 133, 304, 307, 9999];
+    let mut checked = 0usize;
+    for code in non_retryable_codes {
+        assert!(
+            !is_retryable_init_error(code),
+            "expected non-retryable init error code {code}"
+        );
+        checked += 1;
+    }
+    assert_eq!(checked, 8, "every non-retryable code case must execute");
+}
+
+#[test]
+fn init_internal2_returns_u32_token_signature() {
+    let _: unsafe fn(&OpenVrLibrary, i32) -> Result<u32, i32> = OpenVrLibrary::init_internal2;
 }

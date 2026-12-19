@@ -26,6 +26,38 @@ description: >-
 
 - 推奨モデル: ユーザー指定がなければ Coordinator と同一モデル（または既存運用に合わせ `implementer` / `tester` に指定モデル）を使用する。
 
+## 実行バックエンド選択（`native` vs `opencode`）
+
+Stage 1（契約フリーズ）・Stage 4（フレッシュ `auditor`）・Stage 5（クローズ）は **常に Antigravity（Coordinator / Auditor）** が担当し、Stage 2〜3 の実行エンジンのみ切り替えられる。
+
+| モード | Stage 2〜3 の実行エンジン | 切替条件・用途 |
+| :--- | :--- | :--- |
+| **`native`** | Swarm ネイティブワーカー（`swarm add` で `implementer` / `tester` 起動） | デフォルト、または OpenCode 差し戻し上限（2 回）超過時のエスカレーション先。 |
+| **`opencode`** | `scripts/run-opencode.ps1`（非対話 `opencode run`、既定モデル: `opencode-go/deepseek-v4.1-flash-fast`） | ユーザーが OpenCode 委譲を指定した場合。コスト・利用枠を抑えつつ常設 `git worktree` で並列実行する。 |
+
+### `opencode` モード時の Stage 2〜3 実行手順（Coordinator チェックリスト）
+
+`opencode` モードでは **Stage 2〜3 で `swarm add` しない**（`auditor` のみ Stage 4 でフレッシュ起動する）。
+
+1. **タスクファイル書き出し（Stage 1 末尾）**:
+   - `.tasks/<id>-impl.md` と `.tasks/<id>-test.md`（`.gitignore` 対象）を作成し、Stage 1 の確定契約・所有権・必須異常系を記載する。
+2. **Stage 2（並列実行 ∥ 自動回収）**:
+   - **必ず `BypassSandbox: true`** で以下を実行する（OpenCode のログ出力・API 通信のため）：
+     ```powershell
+     powershell -ExecutionPolicy Bypass -File scripts/run-opencode.ps1 -Action parallel -ImplTaskFile .tasks/<id>-impl.md -TestTaskFile .tasks/<id>-test.md
+     ```
+   - 常設 2 worktree（`../vr-overlay-wt-impl`, `../vr-overlay-wt-test`）で並列実行され、所有権・250 行上限チェック通過後に自動で親ワークツリーへ回収される。
+   - **終了コード判定**: `0`=成功 / `10`=所有権違反 / `11`=250 行超過 / `12`=タイムアウト（`taskkill /T /F` 済み）。片方のみ成功した場合は成功側の変更が親ワークツリーへ自動回収済みのため、失敗側のみ `-Action run -Role <失敗側> -TaskFile .tasks/<id>-fix-N.md` で再実行する（両方失敗時は原因解消後に再実行または `native` へ切替）。
+3. **Stage 3（品質ゲート・差し戻し最大 2 回）**:
+   - 通常サンドボックスで `powershell -ExecutionPolicy Bypass -File scripts/check_quality.ps1` を実行する。
+   - 失敗した場合、失敗ログ抜粋と修正指示を `.tasks/<id>-fix-1.md`（2 回目は `-fix-2.md`）へ書き出し、**新規セッションで**差し戻す（`BypassSandbox: true`）：
+     ```powershell
+     powershell -ExecutionPolicy Bypass -File scripts/run-opencode.ps1 -Action run -Role implementer -TaskFile .tasks/<id>-fix-1.md
+     ```
+     （※テスト側の契約誤りが原因の場合は `-Role tester` を指定する）。
+   - **2 回の差し戻しで解決しない場合**: 深追いせず `native` モード（`swarm add`）へエスカレーションする。
+4. **Stage 4 以降**: `check_quality.ps1` 全通過後、通常通り `auditor` をフレッシュ起動（`fork` 禁止）する。
+
 ## 5 ステージ協調フロー（ハンドオフ規約の正本）
 
 ```text

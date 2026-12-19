@@ -10,6 +10,9 @@ use crate::error::{VrError, VrResult};
 /// Default OpenVR runtime DLL filename on Windows.
 pub const OPENVR_DLL_NAME: &str = "openvr_api.dll";
 
+/// SteamVR application key for this overlay (matches `assets/manifest.vrmanifest`).
+pub const VR_OVERLAY_APP_KEY: &str = "vr_overlay.desktop_overlay";
+
 /// OpenVR C-API flat function table interface versions.
 pub const FNTABLE_IVRSYSTEM_VERSION: &CStr = c"FnTable:IVRSystem_022";
 pub const FNTABLE_IVROVERLAY_VERSION: &CStr = c"FnTable:IVROverlay_027";
@@ -77,8 +80,14 @@ pub const VR_INIT_ERROR_INIT_HMD_NOT_FOUND: i32 = 108;
 pub const VR_INIT_ERROR_INIT_NOT_INITIALIZED: i32 = 109;
 pub const VR_INIT_ERROR_INIT_NO_SERVER_FOR_BACKGROUND_APP: i32 = 121;
 pub const VR_INIT_ERROR_INIT_HMD_NOT_FOUND_PRESENCE_FAILED: i32 = 126;
+pub const VR_INIT_ERROR_INIT_REBOOTING_BUSY: i32 = 137;
 pub const VR_INIT_ERROR_IPC_CONNECT_FAILED: i32 = 301;
+pub const VR_INIT_ERROR_IPC_SHARED_STATE_INIT_FAILED: i32 = 302;
+pub const VR_INIT_ERROR_IPC_COMPOSITOR_INIT_FAILED: i32 = 303;
+pub const VR_INIT_ERROR_IPC_FAILED: i32 = 305;
+pub const VR_INIT_ERROR_IPC_COMPOSITOR_CONNECT_FAILED: i32 = 306;
 pub const VR_INIT_ERROR_IPC_CONNECT_FAILED_AFTER_MULTIPLE_ATTEMPTS: i32 = 308;
+pub const VR_INIT_ERROR_IPC_CONNECT_FAILED_AFTER_TARGET_EXITED: i32 = 309;
 
 /// Row-major 3x4 affine transformation matrix used by OpenVR.
 #[repr(C)]
@@ -102,8 +111,8 @@ pub struct TrackedDevicePose_t {
     pub vVelocity: HmdVector3_t,
     pub vAngularVelocity: HmdVector3_t,
     pub eTrackingResult: i32,
-    pub bPoseIsValid: bool,
-    pub bDeviceIsConnected: bool,
+    pub bPoseIsValid: u8,
+    pub bDeviceIsConnected: u8,
 }
 
 /// Graphics API texture descriptor passed to `IVROverlay::SetOverlayTexture`.
@@ -153,10 +162,10 @@ pub struct VRActiveActionSet_t {
 #[repr(C)]
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct InputDigitalActionData_t {
-    pub bActive: bool,
+    pub bActive: u8,
     pub activeOrigin: VRInputValueHandle_t,
-    pub bState: bool,
-    pub bChanged: bool,
+    pub bState: u8,
+    pub bChanged: u8,
     pub fUpdateTime: f32,
 }
 
@@ -164,7 +173,7 @@ pub struct InputDigitalActionData_t {
 #[repr(C)]
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct InputAnalogActionData_t {
-    pub bActive: bool,
+    pub bActive: u8,
     pub activeOrigin: VRInputValueHandle_t,
     pub x: f32,
     pub y: f32,
@@ -179,7 +188,7 @@ pub struct InputAnalogActionData_t {
 #[repr(C)]
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct InputPoseActionData_t {
-    pub bActive: bool,
+    pub bActive: u8,
     pub activeOrigin: VRInputValueHandle_t,
     pub pose: TrackedDevicePose_t,
 }
@@ -196,7 +205,7 @@ pub struct VR_IVRSystem_FnTable {
     pub _slot04_get_eye_to_head_transform: FnPtrPlaceholder,
     pub _slot05_get_time_since_last_vsync: FnPtrPlaceholder,
     pub _slot06_get_d3d9_adapter_index: FnPtrPlaceholder,
-    pub _slot07_get_dxgi_output_info: FnPtrPlaceholder,
+    pub GetDXGIOutputInfo: Option<unsafe extern "system" fn(pnAdapterIndex: *mut i32)>,
     pub _slot08_get_output_device: FnPtrPlaceholder,
     pub _slot09_is_display_on_desktop: FnPtrPlaceholder,
     pub _slot10_set_display_visibility: FnPtrPlaceholder,
@@ -454,13 +463,18 @@ pub struct VR_IVRApplications_FnTable {
     >,
     pub RemoveApplicationManifest:
         Option<unsafe extern "system" fn(pchApplicationManifestFullPath: *const c_char) -> i32>,
+    pub _reserved: [*const c_void; 15],
+    pub SetApplicationAutoLaunch:
+        Option<unsafe extern "system" fn(pchAppKey: *const c_char, bAutoLaunch: bool) -> i32>,
+    pub GetApplicationAutoLaunch:
+        Option<unsafe extern "system" fn(pchAppKey: *const c_char) -> bool>,
 }
 
 type FnVrInitInternal2 = unsafe extern "C" fn(
     peError: *mut i32,
     eApplicationType: i32,
     pStartupInfo: *const c_char,
-) -> isize;
+) -> u32;
 type FnVrShutdownInternal = unsafe extern "C" fn();
 type FnVrGetGenericInterface =
     unsafe extern "C" fn(pchInterfaceVersion: *const c_char, peError: *mut i32) -> *mut c_void;
@@ -515,7 +529,7 @@ impl OpenVrLibrary {
     ///
     /// # Safety
     /// Must be paired with [`Self::shutdown_internal`] on success.
-    pub unsafe fn init_internal2(&self, app_type: i32) -> Result<isize, i32> {
+    pub unsafe fn init_internal2(&self, app_type: i32) -> Result<u32, i32> {
         let mut err: i32 = VR_INIT_ERROR_NONE;
         // SAFETY: Valid pointer to `err`; `pStartupInfo` may be null per OpenVR spec.
         let token = unsafe { (self.vr_init_internal2)(&mut err, app_type, std::ptr::null()) };

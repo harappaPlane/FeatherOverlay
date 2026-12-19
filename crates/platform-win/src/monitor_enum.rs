@@ -87,12 +87,18 @@ pub fn build_monitor_snapshot(
     virtual_rect: (i32, i32, i32, i32),
 ) -> MonitorSnapshot {
     let mut ordered: ArrayVec<MonitorInfo, MAX_MONITORS> = ArrayVec::new();
-    for m in raw_monitors.iter().filter(|m| m.rect.is_primary) {
+    for m in raw_monitors
+        .iter()
+        .filter(|m| m.rect.width > 0 && m.rect.height > 0 && m.rect.is_primary)
+    {
         if ordered.try_push(*m).is_err() {
             break;
         }
     }
-    for m in raw_monitors.iter().filter(|m| !m.rect.is_primary) {
+    for m in raw_monitors
+        .iter()
+        .filter(|m| m.rect.width > 0 && m.rect.height > 0 && !m.rect.is_primary)
+    {
         if ordered.try_push(*m).is_err() {
             break;
         }

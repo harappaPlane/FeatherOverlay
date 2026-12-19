@@ -1,7 +1,7 @@
 use glam::Vec2;
 
 use crate::commands::{AppCommand, CommandBuffer};
-use crate::keyboard_layout::{KeyDef, KeyKind, KeyboardLayout, ModKey};
+use crate::keyboard_layout::{KeyDef, KeyKind, KeyboardLayout};
 use crate::types::{KeyVisualState, KeyboardLayoutKind};
 
 const ALT_SCANCODE: u16 = 0x38;
@@ -32,7 +32,7 @@ pub struct KeyboardState {
     pub alt: ModifierSlot,
 }
 
-fn emit_key(scancode: u16, extended: bool, pressed: bool, out: &mut CommandBuffer) {
+pub(super) fn emit_key(scancode: u16, extended: bool, pressed: bool, out: &mut CommandBuffer) {
     out.push(AppCommand::KeyScanCode {
         scancode,
         extended,
@@ -40,7 +40,7 @@ fn emit_key(scancode: u16, extended: bool, pressed: bool, out: &mut CommandBuffe
     });
 }
 
-fn emit_redraw(key_idx: u8, state: KeyVisualState, out: &mut CommandBuffer) {
+pub(super) fn emit_redraw(key_idx: u8, state: KeyVisualState, out: &mut CommandBuffer) {
     out.push(AppCommand::RedrawKeyboardKey { key_idx, state });
 }
 
@@ -48,8 +48,9 @@ impl KeyboardState {
     /// Returns the visual state of `key_idx` for differential keycap rendering.
     #[must_use]
     pub fn key_visual_state(&self, key_idx: u8) -> KeyVisualState {
-        if let Some((idx, _, _, _)) = self.pressed_key
+        if let Some((idx, _, _, kind)) = self.pressed_key
             && idx == key_idx
+            && !matches!(kind, KeyKind::Modifier(_))
         {
             return KeyVisualState::Pressed;
         }
@@ -140,67 +141,6 @@ impl KeyboardState {
                 emit_key(scancode, extended, false, out);
                 emit_redraw(idx, self.key_visual_state(idx), out);
                 self.release_oneshot_modifiers(out);
-            }
-        }
-    }
-
-    /// Releases all held keys and all Sticky modifiers (called on hide/quit/reset).
-    pub fn release_all(&mut self, layout_kind: KeyboardLayoutKind, out: &mut CommandBuffer) {
-        self.release_active_key(layout_kind, out);
-        for slot in [&mut self.shift, &mut self.ctrl, &mut self.alt] {
-            if slot.state != StickyState::Off
-                && let Some((idx, scancode, extended)) = slot.active.take()
-            {
-                emit_key(scancode, extended, false, out);
-                emit_redraw(idx, KeyVisualState::Normal, out);
-            }
-            slot.state = StickyState::Off;
-            slot.active = None;
-        }
-        if let Some(prev) = self.hovered_key.take() {
-            emit_redraw(prev, KeyVisualState::Normal, out);
-        }
-    }
-
-    fn toggle_modifier(&mut self, mod_key: ModKey, key: &KeyDef, out: &mut CommandBuffer) {
-        let slot = match mod_key {
-            ModKey::Shift => &mut self.shift,
-            ModKey::Ctrl => &mut self.ctrl,
-            ModKey::Alt => &mut self.alt,
-        };
-        match slot.state {
-            StickyState::Off => {
-                slot.state = StickyState::OneShot;
-                slot.active = Some((key.id, key.scancode, key.extended));
-                emit_key(key.scancode, key.extended, true, out);
-                emit_redraw(key.id, KeyVisualState::OneShot, out);
-            }
-            StickyState::OneShot => {
-                slot.state = StickyState::Locked;
-                if let Some((prev_idx, _, _)) = slot.active {
-                    emit_redraw(prev_idx, KeyVisualState::Locked, out);
-                }
-            }
-            StickyState::Locked => {
-                let (rel_idx, sc, ext) =
-                    slot.active
-                        .take()
-                        .unwrap_or((key.id, key.scancode, key.extended));
-                slot.state = StickyState::Off;
-                emit_key(sc, ext, false, out);
-                emit_redraw(rel_idx, KeyVisualState::Normal, out);
-            }
-        }
-    }
-
-    fn release_oneshot_modifiers(&mut self, out: &mut CommandBuffer) {
-        for slot in [&mut self.shift, &mut self.ctrl, &mut self.alt] {
-            if slot.state == StickyState::OneShot {
-                slot.state = StickyState::Off;
-                if let Some((idx, sc, ext)) = slot.active.take() {
-                    emit_key(sc, ext, false, out);
-                    emit_redraw(idx, KeyVisualState::Normal, out);
-                }
             }
         }
     }

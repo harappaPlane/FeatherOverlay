@@ -1,27 +1,38 @@
-use platform_win::{capture_interval_ns, is_frame_throttled, is_surface_compatible};
+use platform_win::{
+    capture_interval_ns, is_frame_throttled, is_surface_compatible, needs_subresource_copy,
+};
 use windows::Win32::Graphics::Dxgi::Common::{
     DXGI_FORMAT, DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_FORMAT_R8G8B8A8_UNORM,
     DXGI_FORMAT_R16G16B16A16_FLOAT, DXGI_FORMAT_UNKNOWN,
 };
 
 #[test]
-fn surface_compatible_only_when_size_and_bgra8_match() {
+fn surface_compatible_accepts_matching_or_padded_bgra8() {
     let bgra = DXGI_FORMAT_B8G8R8A8_UNORM;
     assert!(is_surface_compatible(1920, 1080, bgra, 1920, 1080));
     assert!(is_surface_compatible(1, 1, bgra, 1, 1));
 
-    // Width / height mismatches (e.g. stale pool surface after resize).
-    assert!(!is_surface_compatible(1921, 1080, bgra, 1920, 1080));
-    assert!(!is_surface_compatible(1920, 1081, bgra, 1920, 1080));
-    assert!(!is_surface_compatible(2560, 1440, bgra, 1920, 1080));
-    // Swapped dimensions are not "the same size".
+    // Padded WGC surfaces are compatible and cropped with CopySubresourceRegion.
+    assert!(is_surface_compatible(1921, 1080, bgra, 1920, 1080));
+    assert!(is_surface_compatible(1920, 1081, bgra, 1920, 1080));
+    assert!(is_surface_compatible(2560, 1440, bgra, 1920, 1080));
+
+    // Smaller source surfaces cannot fill the destination slot.
+    assert!(!is_surface_compatible(1919, 1080, bgra, 1920, 1080));
+    assert!(!is_surface_compatible(1920, 1079, bgra, 1920, 1080));
+    // Swapped dimensions are not compatible.
     assert!(!is_surface_compatible(1080, 1920, bgra, 1920, 1080));
     // Zero-size source never matches a real slot.
     assert!(!is_surface_compatible(0, 0, bgra, 1920, 1080));
+
+    // Zero destination dimensions are always rejected.
+    assert!(!is_surface_compatible(1920, 1080, bgra, 0, 1080));
+    assert!(!is_surface_compatible(1920, 1080, bgra, 1920, 0));
+    assert!(!is_surface_compatible(0, 0, bgra, 0, 0));
 }
 
 #[test]
-fn surface_incompatible_for_other_formats_even_with_same_size() {
+fn surface_incompatible_for_other_formats_even_with_same_or_padded_size() {
     for fmt in [
         DXGI_FORMAT_R8G8B8A8_UNORM,
         DXGI_FORMAT_R16G16B16A16_FLOAT,
@@ -32,7 +43,26 @@ fn surface_incompatible_for_other_formats_even_with_same_size() {
             !is_surface_compatible(1920, 1080, fmt, 1920, 1080),
             "format {fmt:?} must be rejected"
         );
+        assert!(
+            !is_surface_compatible(2560, 1440, fmt, 1920, 1080),
+            "padded format {fmt:?} must be rejected"
+        );
     }
+}
+
+#[test]
+fn needs_subresource_copy_is_false_for_exact_and_true_for_padded_surfaces() {
+    assert!(!needs_subresource_copy(1920, 1080, 1920, 1080));
+    assert!(!needs_subresource_copy(1, 1, 1, 1));
+
+    assert!(needs_subresource_copy(1921, 1080, 1920, 1080));
+    assert!(needs_subresource_copy(1920, 1081, 1920, 1080));
+    assert!(needs_subresource_copy(2560, 1440, 1920, 1080));
+    assert!(needs_subresource_copy(1921, 1081, 1920, 1080));
+
+    // Smaller surfaces are rejected before any copy is requested.
+    assert!(!needs_subresource_copy(1919, 1080, 1920, 1080));
+    assert!(!needs_subresource_copy(1920, 1079, 1920, 1080));
 }
 
 #[test]
@@ -139,4 +169,30 @@ fn resize_discarded_frame_does_not_pollute_throttle_window() {
     ));
     assert_eq!(lc, None);
     assert!(on_frame(&mut lc, 6, (64, 64, bgra), (64, 64)));
+}
+
+#[test]
+fn padded_frame_copies_without_throttle_regression() {
+    let bgra = DXGI_FORMAT_B8G8R8A8_UNORM;
+    let interval = capture_interval_ns(30);
+    let t0 = 2_000_000_000_u64;
+    let mut lc = None;
+    assert!(on_frame(&mut lc, t0, (1921, 1081, bgra), (1920, 1080)));
+    assert_eq!(lc, Some(t0));
+    assert!(needs_subresource_copy(1921, 1081, 1920, 1080));
+    // Padded frames still honor the 30fps throttle boundary.
+    assert!(!on_frame(
+        &mut lc,
+        t0 + interval - 1,
+        (1921, 1081, bgra),
+        (1920, 1080)
+    ));
+    assert_eq!(lc, Some(t0));
+    assert!(on_frame(
+        &mut lc,
+        t0 + interval,
+        (1921, 1081, bgra),
+        (1920, 1080)
+    ));
+    assert_eq!(lc, Some(t0 + interval));
 }

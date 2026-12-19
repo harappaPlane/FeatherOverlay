@@ -119,9 +119,18 @@ fn atomic_save_cleans_temp_files_and_suppresses_self_reload() {
     let temp = TempDirGuard::new("atomic_save");
     let cfg_path = temp.path().join("config.toml");
 
-    // Starting on a non-existent file initializes default config.toml.
+    // Starting on a non-existent file initializes default commented config.toml template.
     let watcher = ConfigWatcher::with_poll_interval(&cfg_path, Duration::from_millis(20));
     assert!(cfg_path.exists());
+    let init_raw = fs::read_to_string(&cfg_path).expect("read initialized config.toml");
+    assert!(
+        init_raw.contains('#'),
+        "initial config.toml should be written from the commented template"
+    );
+    assert_eq!(
+        load_config_file(&cfg_path).expect("initial template must parse"),
+        AppConfig::default()
+    );
     assert_eq!(watcher.reload_count(), 0);
 
     let mut modified = **watcher.load();

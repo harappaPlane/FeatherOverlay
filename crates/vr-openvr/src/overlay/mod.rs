@@ -1,8 +1,11 @@
 pub mod laser;
+mod laser_visibility;
+mod lifecycle;
 mod raw;
 pub mod texture;
 
-use std::ffi::{CStr, c_void};
+use std::cell::Cell;
+use std::ffi::c_void;
 use std::sync::Arc;
 
 use domain::{DeviceRole, LaserVisual, OverlayId};
@@ -10,20 +13,9 @@ use glam::Affine3A;
 
 use crate::context::VrContext;
 use crate::error::{VrError, VrResult};
-use crate::openvr_capi::{
-    INVALID_OVERLAY_HANDLE, TrackedDeviceIndex_t, VR_OVERLAY_FLAG_IS_PREMULTIPLIED,
-    VROverlayHandle_t,
-};
-use crate::overlay::laser::{apply_laser_visual, init_laser_overlays};
+use crate::openvr_capi::{TrackedDeviceIndex_t, VROverlayHandle_t};
+use crate::overlay::laser::{LaserVisibilityCache, apply_laser_visual_cached};
 use crate::overlay::texture::{clear_overlay_texture, submit_d3d11_texture};
-
-const OVERLAY_SPECS: [(&CStr, &CStr, u32); 5] = [
-    (c"vr_overlay.desktop", c"VR Overlay Desktop", 0),
-    (c"vr_overlay.keyboard", c"VR Overlay Keyboard", 1),
-    (c"vr_overlay.wrist", c"VR Overlay Wrist", 2),
-    (c"vr_overlay.laser", c"VR Overlay Laser", 3),
-    (c"vr_overlay.laser_dot", c"VR Overlay Laser Dot", 4),
-];
 
 /// Manages the lifecycle, transforms, visibility, and textures of flat OpenVR overlays.
 ///
@@ -32,67 +24,32 @@ const OVERLAY_SPECS: [(&CStr, &CStr, u32); 5] = [
 /// Strictly flat planes in MVP (never configures curvature).
 pub struct OverlayManager {
     ctx: Arc<VrContext>,
-    handles: [VROverlayHandle_t; 5],
+    handles: [VROverlayHandle_t; 6],
+    laser_vis: Cell<LaserVisibilityCache>,
 }
 
 impl OverlayManager {
-    /// Creates all Phase 1 MVP overlays (Desktop, Keyboard, Wrist, Laser, LaserDot) in hidden state.
-    pub fn new(ctx: Arc<VrContext>) -> VrResult<Self> {
-        let mut mgr = Self {
-            ctx,
-            handles: [INVALID_OVERLAY_HANDLE; 5],
-        };
-        let overlay_fn = mgr.ctx.overlay_fn();
-        for (i, &(key, name, sort_order)) in OVERLAY_SPECS.iter().enumerate() {
-            // SAFETY: `overlay_fn` is valid while `mgr.ctx` is alive.
-            let handle = unsafe { raw::create_flat_overlay(overlay_fn, key, name)? };
-            mgr.handles[i] = handle;
-            unsafe { raw::set_sort_order(overlay_fn, handle, sort_order)? };
-        }
-
-        // Keyboard and Wrist textures are rendered by `tiny-skia` in premultiplied alpha.
-        unsafe {
-            raw::set_flag(
-                overlay_fn,
-                mgr.handle(OverlayId::Keyboard),
-                VR_OVERLAY_FLAG_IS_PREMULTIPLIED,
-                true,
-            )?;
-            raw::set_flag(
-                overlay_fn,
-                mgr.handle(OverlayId::Wrist),
-                VR_OVERLAY_FLAG_IS_PREMULTIPLIED,
-                true,
-            )?;
-        }
-
-        // Upload fixed 2-split beam texture (`2 x 4000`, cropped `2 x 2000` -> `4mm x 4.0m`) and hit dot.
-        unsafe {
-            init_laser_overlays(overlay_fn, mgr.laser_handle(), mgr.laser_dot_handle())?;
-        }
-        Ok(mgr)
-    }
-
     /// Returns the OpenVR handle for a logical [`OverlayId`].
     #[must_use]
     pub const fn handle(&self, id: OverlayId) -> VROverlayHandle_t {
         match id {
             OverlayId::Desktop => self.handles[0],
-            OverlayId::Keyboard => self.handles[1],
-            OverlayId::Wrist => self.handles[2],
+            OverlayId::DesktopBar => self.handles[1],
+            OverlayId::Keyboard => self.handles[2],
+            OverlayId::Wrist => self.handles[3],
         }
     }
 
     /// Returns the OpenVR handle for the laser beam overlay.
     #[must_use]
     pub const fn laser_handle(&self) -> VROverlayHandle_t {
-        self.handles[3]
+        self.handles[4]
     }
 
     /// Returns the OpenVR handle for the laser hit-point indicator dot overlay.
     #[must_use]
     pub const fn laser_dot_handle(&self) -> VROverlayHandle_t {
-        self.handles[4]
+        self.handles[5]
     }
 
     /// Shows or hides an overlay.
@@ -157,10 +114,15 @@ impl OverlayManager {
         unsafe { clear_overlay_texture(self.ctx.overlay_fn(), self.handle(id)) }
     }
 
-    /// Clears bound textures on Desktop, Keyboard, and Wrist overlays for safe shutdown or reset.
+    /// Clears bound textures on Desktop, DesktopBar, Keyboard, and Wrist overlays for safe shutdown or reset.
     pub fn clear_all_textures(&self) -> VrResult<()> {
         let mut first_err = None;
-        for id in [OverlayId::Desktop, OverlayId::Keyboard, OverlayId::Wrist] {
+        for id in [
+            OverlayId::Desktop,
+            OverlayId::DesktopBar,
+            OverlayId::Keyboard,
+            OverlayId::Wrist,
+        ] {
             if let Err(err) = self.clear_texture(id)
                 && first_err.is_none()
             {
@@ -175,23 +137,17 @@ impl OverlayManager {
 
     /// Updates the rigid laser beam quad and hit indicator dot from [`LaserVisual`].
     pub fn update_laser(&self, visual: &LaserVisual) -> VrResult<()> {
-        unsafe {
-            apply_laser_visual(
+        let mut cache = self.laser_vis.get();
+        let result = unsafe {
+            apply_laser_visual_cached(
                 self.ctx.overlay_fn(),
                 self.laser_handle(),
                 self.laser_dot_handle(),
                 visual,
+                &mut cache,
             )
-        }
-    }
-}
-
-impl Drop for OverlayManager {
-    fn drop(&mut self) {
-        let overlay_fn = self.ctx.overlay_fn();
-        for &h in self.handles.iter().rev() {
-            // SAFETY: `self.ctx` is dropped after `Drop::drop` completes.
-            unsafe { raw::destroy_if_valid(overlay_fn, h) };
-        }
+        };
+        self.laser_vis.set(cache);
+        result
     }
 }

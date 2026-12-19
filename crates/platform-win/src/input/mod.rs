@@ -129,8 +129,9 @@ impl WinInputSender {
     }
 
     /// Same as [`release_all_stuck_inputs`](Self::release_all_stuck_inputs) but
-    /// dispatches the release events through `dispatch` (test hook). The pending
-    /// batch and tracker are cleared regardless of the dispatch result.
+    /// dispatches the release events through `dispatch` (test hook). Only the
+    /// OS-accepted prefix of release events updates the tracker; unaccepted
+    /// inputs remain tracked so a later release can retry them.
     pub fn release_all_stuck_inputs_with<F>(&mut self, dispatch: F) -> PlatformResult<u32>
     where
         F: FnOnce(&[INPUT]) -> PlatformResult<u32>,
@@ -140,10 +141,17 @@ impl WinInputSender {
             emergency::sync_emergency_state(&self.tracker);
             return Ok(0);
         }
-        let mut release_batch = InputBatch::new();
-        self.tracker.drain_release_inputs(&mut release_batch);
-        emergency::sync_emergency_state(&self.tracker);
-        dispatch(release_batch.as_slice())
+        self.tracker.collect_release_inputs(&mut self.batch);
+        let result = dispatch(self.batch.as_slice());
+        if let Ok(sent) = result {
+            let accepted = (sent as usize).min(self.batch.len());
+            for input in &self.batch.as_slice()[..accepted] {
+                self.tracker.apply_accepted_input(input);
+            }
+            emergency::sync_emergency_state(&self.tracker);
+        }
+        self.batch.clear();
+        result
     }
 }
 
@@ -165,6 +173,9 @@ fn send_input_slice(inputs: &[INPUT]) -> PlatformResult<u32> {
             "SendInput",
             windows::core::Error::from_win32(),
         ));
+    }
+    if sent > 0 && (sent as usize) < inputs.len() {
+        eprintln!("[input] SendInput partial accept: {sent}/{}", inputs.len());
     }
     Ok(sent)
 }

@@ -96,9 +96,17 @@ fn apply_laser_visual_updates_beam_and_dot_visibility_and_rejects_non_rigid() {
         assert_eq!(s.transforms.len(), 2);
         let (th, mat) = s.transforms[1];
         assert_eq!(th, dot_h);
-        let expected_pos = hit + Vec3::from(rigid.matrix3.z_axis) * LASER_DOT_Z_OFFSET_METERS;
+        let expected_pos =
+            hit + Vec3::from(rigid.matrix3.y_axis).normalize() * LASER_DOT_Z_OFFSET_METERS;
         let actual_pos = Vec3::new(mat.m[0][3], mat.m[1][3], mat.m[2][3]);
         assert!((actual_pos - expected_pos).length() < 1e-5);
+        // Dot billboard normal (Z-axis column) must face -ray_dir (the beam's Y axis).
+        let dot_z = Vec3::new(mat.m[0][2], mat.m[1][2], mat.m[2][2]);
+        let expected_z = Vec3::from(rigid.matrix3.y_axis).normalize();
+        assert!(
+            (dot_z - expected_z).length() < 1e-5,
+            "dot normal {dot_z:?} must match beam Y axis {expected_z:?}"
+        );
     });
 
     // 2. Visible without hit point: shows beam, hides dot.
@@ -161,7 +169,8 @@ fn d3d11_texture_bounds_and_laser_beam_and_dot_rgba_generation() {
         (dummy, TEXTURE_TYPE_DIRECTX, COLOR_SPACE_AUTO)
     );
 
-    // 2-split laser beam: upper half opaque, lower half fully transparent (alpha == 0).
+    // 2-split laser beam: upper half opaque, lower half fully transparent (alpha == 0)
+    // with emissive RGB to avoid a black bilinear halo.
     let (bw, bh) = (4_u32, 16_u32);
     let beam = generate_laser_beam_rgba(bw, bh);
     assert_eq!(beam.len(), (bw * bh * 4) as usize);
@@ -171,7 +180,7 @@ fn d3d11_texture_bounds_and_laser_beam_and_dot_rgba_generation() {
             if y < bh / 2 {
                 assert_eq!(beam[idx + 3], 255, "upper ({x},{y}) must be opaque");
             } else {
-                assert_eq!(&beam[idx..idx + 4], &[0, 0, 0, 0]);
+                assert_eq!(&beam[idx..idx + 4], &[100, 210, 255, 0]);
             }
         }
     }

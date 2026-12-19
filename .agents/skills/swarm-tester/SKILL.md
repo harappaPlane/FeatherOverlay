@@ -44,9 +44,11 @@ description: >-
 
 ## 完了検証とハンドオフ
 
-`@implementer [done]` 受領後、テストを統合実行し以下を確認する：
-
-1. `powershell -ExecutionPolicy Bypass -File scripts/check_quality.ps1` を実行し、全ステップ（`fmt` / `clippy` / `test` / `zero_alloc` / 行数チェック）がエラーゼロで通過すること。
-   - リンカ環境で MSVC `link.exe` と Windows SDK `LIB` が必要な場合は環境設定して再実行する。
-2. 200 行ソフト上限超過の警告が出た場合は、新規・変更ファイルについては原則 200 行以内へ整理してから報告する。
-3. 全通過後、**追加・更新したテスト項目、発火実績の確認結果、品質ゲート結果（警告有無含む）** をまとめて `@coordinator [done]` を投稿し待機する。
+- **Swarm ネイティブワーカー時**: `@implementer [done]` 受領後、テストを統合実行し以下を確認する：
+  1. `powershell -ExecutionPolicy Bypass -File scripts/check_quality.ps1` を実行し、全ステップ（`fmt` / `clippy` / `test` / `zero_alloc` / 行数チェック）がエラーゼロで通過すること。
+     - リンカ環境で MSVC `link.exe` と Windows SDK `LIB` が必要な場合は環境設定して再実行する。
+  2. 200 行ソフト上限超過の警告が出た場合は、新規・変更ファイルについては原則 200 行以内へ整理してから報告する。
+  3. 全通過後、**追加・更新したテスト項目、発火実績の確認結果、品質ゲート結果（警告有無含む）** をまとめて `@coordinator [done]` を投稿し待機する。
+- **OpenCode 非対話実行時（Stage 2 並列先書き）**:
+  - 隔離 worktree 上で未実装の型・関数に対する仕様ベーステストを先書きするため、Stage 2 時点では統合コンパイル通過を必須としない（`cargo fmt --all` と各ファイル 200 行ソフト / 250 行ハード上限のみ確認）。
+  - メッセージボード投稿は不要。作成したテストファイル一覧と検証観点を要約して終了する（結合実行と `check_quality.ps1` は Stage 3 で Coordinator が実施する）。

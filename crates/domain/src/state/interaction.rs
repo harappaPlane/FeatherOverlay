@@ -2,99 +2,53 @@ use glam::Vec3;
 
 use crate::commands::CommandBuffer;
 use crate::keyboard_layout::KeyboardLayout;
-use crate::math;
-use crate::types::{FrameInput, LaserVisual, MouseBtn, OverlayId};
+use crate::math::{self, RayHit};
+use crate::types::{ControllerSample, FrameInput, LaserVisual, MouseBtn, OverlayId};
 
 use super::helpers::hand_idx;
-use super::{AppState, InteractionMode};
+use super::{AppState, InteractionMode, bar_step};
+
+#[derive(Clone, Copy)]
+enum HitChoice {
+    Bar(RayHit),
+    Overlay(OverlayId, RayHit),
+}
+
+impl HitChoice {
+    const fn distance(self) -> f32 {
+        match self {
+            Self::Bar(hit) | Self::Overlay(_, hit) => hit.distance,
+        }
+    }
+}
+
+fn best_choice(state: &AppState, ctrl: &ControllerSample) -> Option<HitChoice> {
+    let bar = bar_step::raycast_desktop_bar(state, ctrl);
+    let overlay = state.raycast_best(ctrl);
+    match (bar, overlay) {
+        (Some((bar_hit, _)), Some((target, overlay_hit))) => {
+            if target == OverlayId::Desktop
+                || HitChoice::Bar(bar_hit).distance() <= overlay_hit.distance
+            {
+                Some(HitChoice::Bar(bar_hit))
+            } else {
+                Some(HitChoice::Overlay(target, overlay_hit))
+            }
+        }
+        (Some((bar_hit, _)), None) => Some(HitChoice::Bar(bar_hit)),
+        (None, Some((target, overlay_hit))) => Some(HitChoice::Overlay(target, overlay_hit)),
+        (None, None) => None,
+    }
+}
+
+fn close_picker_on_click(state: &mut AppState, trigger_rising: bool) {
+    if trigger_rising && state.desktop_bar.picker_open {
+        state.desktop_bar.picker_open = false;
+        state.desktop_bar.dirty = true;
+    }
+}
 
 impl AppState {
-    pub(super) fn step_active_click(
-        &mut self,
-        input: &FrameInput,
-        out: &mut CommandBuffer,
-    ) -> LaserVisual {
-        let InteractionMode::ClickingOrDragging {
-            hand,
-            target,
-            button,
-            press_screen_px,
-            mut is_dragging,
-        } = self.mode
-        else {
-            return LaserVisual::default();
-        };
-        let ctrl = *self.controller(input, hand);
-        let grab_override =
-            ctrl.valid && ctrl.grab_pressed && !self.prev_edges(hand)[0] && self.desktop_visible;
-        let released = !ctrl.valid
-            || !ctrl.trigger_value.is_finite()
-            || ctrl.trigger_value <= self.config.input.trigger_release_threshold
-            || !self.desktop_visible
-            || (target == OverlayId::Keyboard && !self.keyboard_visible);
-
-        if grab_override || released {
-            if target == OverlayId::Desktop {
-                self.pointer
-                    .end_click(input.now_ms, button, is_dragging, press_screen_px, out);
-            } else {
-                self.keyboard
-                    .release_active_key(self.config.keyboard.layout, out);
-            }
-            if grab_override {
-                self.start_grab(hand, target, &ctrl);
-            } else {
-                self.mode = if self.desktop_visible {
-                    InteractionMode::Idle
-                } else {
-                    InteractionMode::Hidden
-                };
-            }
-            return LaserVisual::default();
-        }
-
-        let (origin, dir) = math::controller_ray(ctrl.pose);
-        let hmd_pos = Vec3::from(input.hmd_pose.translation);
-        let hit = self.raycast_overlay(&ctrl, target);
-        if target == OverlayId::Desktop {
-            if let Some(h) = hit {
-                self.pointer.step_drag(
-                    press_screen_px,
-                    &mut is_dragging,
-                    &self.monitor_layout,
-                    self.current_monitor_idx,
-                    h.uv,
-                    out,
-                );
-                self.mode = InteractionMode::ClickingOrDragging {
-                    hand,
-                    target,
-                    button,
-                    press_screen_px,
-                    is_dragging,
-                };
-            }
-        } else {
-            let kb_layout = KeyboardLayout::for_kind(self.config.keyboard.layout);
-            let hovered_id = hit.and_then(|h| kb_layout.hit_test(h.uv)).map(|(id, _)| id);
-            if let Some((pressed_id, _, _, _)) = self.keyboard.pressed_key {
-                if hovered_id != Some(pressed_id) {
-                    if self.keyboard.hovered_key == Some(pressed_id) {
-                        self.keyboard.hovered_key = None;
-                    }
-                    self.keyboard
-                        .release_active_key(self.config.keyboard.layout, out);
-                    self.keyboard
-                        .update_hover(kb_layout, hit.map(|h| h.uv), out);
-                }
-            } else {
-                self.keyboard
-                    .update_hover(kb_layout, hit.map(|h| h.uv), out);
-            }
-        }
-        math::compute_laser_visual(origin, dir, hmd_pos, hit)
-    }
-
     pub(super) fn step_idle_or_hover(
         &mut self,
         input: &FrameInput,
@@ -102,98 +56,133 @@ impl AppState {
         out: &mut CommandBuffer,
     ) -> LaserVisual {
         let kb_layout = KeyboardLayout::for_kind(self.config.keyboard.layout);
-        for hand in [self.active_hand, self.active_hand.other()] {
-            let ctrl = *self.controller(input, hand);
-            if ctrl.valid && ctrl.grab_pressed && !self.prev_edges(hand)[0] {
-                self.active_hand = hand;
-                self.keyboard.update_hover(kb_layout, None, out);
-                let target = self
-                    .raycast_best(&ctrl)
-                    .map_or(OverlayId::Desktop, |(t, _)| t);
-                self.start_grab(hand, target, &ctrl);
-                return LaserVisual::default();
+        if !self.desktop_bar.locked {
+            for hand in [self.active_hand, self.active_hand.other()] {
+                let ctrl = *self.controller(input, hand);
+                if ctrl.valid
+                    && ctrl.grab_pressed
+                    && !self.prev_edges(hand)[0]
+                    && let Some((target, _)) = self.raycast_best(&ctrl)
+                {
+                    self.active_hand = hand;
+                    self.pointer.scroll_accum = 0.0;
+                    self.keyboard.update_hover(kb_layout, None, out);
+                    self.start_grab(hand, target, &ctrl);
+                    return LaserVisual::default();
+                }
             }
         }
 
         let other_hand = self.active_hand.other();
-        let cur_hit = self.raycast_best(self.controller(input, self.active_hand));
+        let cur_ctrl = *self.controller(input, self.active_hand);
         let other_ctrl = *self.controller(input, other_hand);
-        if self.raycast_best(&other_ctrl).is_some()
-            && (trigger_rising[hand_idx(other_hand)] || cur_hit.is_none())
+        let cur_choice = best_choice(self, &cur_ctrl);
+        let other_choice = best_choice(self, &other_ctrl);
+        if other_choice.is_some() && (trigger_rising[hand_idx(other_hand)] || cur_choice.is_none())
         {
             self.active_hand = other_hand;
         }
 
         let hand = self.active_hand;
         let ctrl = *self.controller(input, hand);
-        let Some((target, hit)) = self.raycast_best(&ctrl) else {
+        let Some(choice) = best_choice(self, &ctrl) else {
+            self.pointer.scroll_accum = 0.0;
             self.keyboard.update_hover(kb_layout, None, out);
             self.mode = InteractionMode::Idle;
             return LaserVisual::default();
         };
 
-        if target == OverlayId::Desktop {
-            self.keyboard.update_hover(kb_layout, None, out);
-            if trigger_rising[hand_idx(hand)] {
-                let (button, press_screen_px) = self.pointer.begin_click(
-                    input.now_ms,
-                    ctrl.right_click_mod,
-                    (&self.monitor_layout, self.current_monitor_idx),
-                    hit.uv,
-                    &self.config.input,
-                    out,
-                );
-                self.mode = InteractionMode::ClickingOrDragging {
+        match choice {
+            HitChoice::Bar(hit) => {
+                self.pointer.scroll_accum = 0.0;
+                self.keyboard.update_hover(kb_layout, None, out);
+                bar_step::step_bar_hit(
+                    self,
                     hand,
-                    target,
-                    button,
-                    press_screen_px,
-                    is_dragging: false,
-                };
-            } else {
-                self.pointer.emit_hover_move(
-                    &self.monitor_layout,
-                    self.current_monitor_idx,
-                    hit.uv,
+                    &ctrl,
+                    hit,
+                    trigger_rising[hand_idx(hand)],
+                    input.hmd_pose,
                     out,
-                );
-                self.pointer
-                    .step_scroll(ctrl.stick.y, input.dt_secs, &self.config.input, out);
-                self.mode = InteractionMode::Hovering {
-                    hand,
-                    target,
-                    uv: hit.uv,
-                };
+                )
             }
-        } else {
-            self.keyboard.update_hover(kb_layout, Some(hit.uv), out);
-            if trigger_rising[hand_idx(hand)] {
-                if let Some((_, key_def)) = kb_layout.hit_test(hit.uv) {
-                    self.keyboard
-                        .press_key(key_def, self.config.keyboard.layout, out);
+            HitChoice::Overlay(OverlayId::Desktop, hit) => {
+                close_picker_on_click(self, trigger_rising[hand_idx(hand)]);
+                self.keyboard.update_hover(kb_layout, None, out);
+                if trigger_rising[hand_idx(hand)] {
+                    let click = self.pointer.begin_click(
+                        input.now_ms,
+                        ctrl.right_click_mod,
+                        (&self.monitor_layout, self.current_monitor_idx),
+                        hit.uv,
+                        &self.config.input,
+                        out,
+                    );
+                    self.mode = InteractionMode::ClickingOrDragging {
+                        hand,
+                        target: OverlayId::Desktop,
+                        button: click.button,
+                        press_screen_px: click.press_px,
+                        raw_press_px: click.raw_press_px,
+                        press_abs: click.press_abs,
+                        is_dragging: false,
+                    };
+                } else {
+                    self.pointer.emit_hover_move(
+                        &self.monitor_layout,
+                        self.current_monitor_idx,
+                        hit.uv,
+                        out,
+                    );
+                    self.pointer
+                        .step_scroll(ctrl.stick.y, input.dt_secs, &self.config.input, out);
+                    self.mode = InteractionMode::Hovering {
+                        hand,
+                        target: OverlayId::Desktop,
+                        uv: hit.uv,
+                    };
                 }
-                self.mode = InteractionMode::ClickingOrDragging {
-                    hand,
-                    target,
-                    button: MouseBtn::Left,
-                    press_screen_px: (0, 0),
-                    is_dragging: false,
-                };
-            } else {
-                self.mode = InteractionMode::Hovering {
-                    hand,
-                    target,
-                    uv: hit.uv,
-                };
+                let (origin, dir) = math::controller_ray(ctrl.pose);
+                math::compute_laser_visual(
+                    origin,
+                    dir,
+                    Vec3::from(input.hmd_pose.translation),
+                    Some(hit),
+                )
+            }
+            HitChoice::Overlay(target, hit) => {
+                self.pointer.scroll_accum = 0.0;
+                close_picker_on_click(self, trigger_rising[hand_idx(hand)]);
+                self.keyboard.update_hover(kb_layout, Some(hit.uv), out);
+                if trigger_rising[hand_idx(hand)] {
+                    if let Some((_, key_def)) = kb_layout.hit_test(hit.uv) {
+                        self.keyboard
+                            .press_key(key_def, self.config.keyboard.layout, out);
+                    }
+                    self.mode = InteractionMode::ClickingOrDragging {
+                        hand,
+                        target,
+                        button: MouseBtn::Left,
+                        press_screen_px: (0, 0),
+                        raw_press_px: (0, 0),
+                        press_abs: None,
+                        is_dragging: false,
+                    };
+                } else {
+                    self.mode = InteractionMode::Hovering {
+                        hand,
+                        target,
+                        uv: hit.uv,
+                    };
+                }
+                let (origin, dir) = math::controller_ray(ctrl.pose);
+                math::compute_laser_visual(
+                    origin,
+                    dir,
+                    Vec3::from(input.hmd_pose.translation),
+                    Some(hit),
+                )
             }
         }
-
-        let (origin, dir) = math::controller_ray(ctrl.pose);
-        math::compute_laser_visual(
-            origin,
-            dir,
-            Vec3::from(input.hmd_pose.translation),
-            Some(hit),
-        )
     }
 }

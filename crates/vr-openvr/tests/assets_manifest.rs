@@ -51,14 +51,16 @@ fn actions_json_defines_required_action_sets_actions_and_bindings() {
     let expected_actions = [
         ("/actions/global/in/pose_hand", "pose"),
         ("/actions/global/in/toggle_overlay", "boolean"),
-        ("/actions/global/in/toggle_keyboard", "boolean"),
-        ("/actions/global/in/grab", "boolean"),
-        ("/actions/global/in/switch_monitor", "boolean"),
-        ("/actions/global/in/reset_overlay_pose", "boolean"),
         ("/actions/overlay_active/in/trigger", "vector1"),
+        ("/actions/overlay_active/in/grab", "boolean"),
         ("/actions/overlay_active/in/right_click_mod", "boolean"),
         ("/actions/overlay_active/in/scroll_or_depth", "vector2"),
     ];
+    assert_eq!(
+        actions.len(),
+        expected_actions.len(),
+        "actions.json must define only the minimal six actions"
+    );
     for (name, ty) in expected_actions {
         assert_eq!(actions.get(name), Some(&ty), "missing/wrong action {name}");
     }
@@ -180,7 +182,12 @@ fn vrmanifest_is_valid_json_with_required_overlay_metadata() {
     assert_eq!(apps.len(), 1);
     let app = &apps[0];
     let field = |k: &str| app.get(k).and_then(JsonValue::as_str);
-    assert_eq!(field("app_key"), Some("vr_overlay.desktop_overlay"));
+    assert_eq!(vr_openvr::VR_OVERLAY_APP_KEY, "vr_overlay.desktop_overlay");
+    assert_eq!(field("app_key"), Some(vr_openvr::VR_OVERLAY_APP_KEY));
+    assert_eq!(
+        app.get("is_dashboard_overlay"),
+        Some(&JsonValue::Bool(true))
+    );
     assert_eq!(field("launch_type"), Some("binary"));
     assert_eq!(field("binary_path_windows"), Some("../vr-overlay.exe"));
     assert_eq!(field("action_manifest_path"), Some("actions.json"));

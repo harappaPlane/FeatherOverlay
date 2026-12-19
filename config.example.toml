@@ -20,6 +20,7 @@ stick_deadzone = 0.15            # Thumbstick deadzone [0.05 ..= 0.5]
 grab_depth_speed = 1.2           # Grab depth adjustment speed (m/s) [0.2 ..= 5.0]
 grab_min_distance = 0.3          # Minimum grab distance (m) [0.2 ..= 1.0]
 grab_max_distance = 4.0          # Maximum grab distance (m) [1.0 ..= 10.0]
+grab_smoothing = 0.65            # Grab pose smoothing [0.0 ..= 0.95] (0 = raw 1:1)
 
 [keyboard]
 layout = "jis"                   # "jis" | "us"
@@ -32,8 +33,8 @@ hand = "left"                    # "left" | "right"
 width_meters = 0.12              # Wrist overlay width (m) [0.06 ..= 0.25]
 offset_x = 0.0                   # Controller-local X offset (m)
 offset_y = 0.04                  # Controller-local Y offset (m)
-offset_z = -0.08                 # Controller-local Z offset (m)
-rotation_x_deg = 30.0            # Local X tilt (deg)
+offset_z = 0.06                  # Controller-local Z offset (m)
+rotation_x_deg = -80.0           # Local X tilt (deg)
 rotation_y_deg = 0.0             # Local Y rotation (deg)
 rotation_z_deg = 0.0             # Local Z rotation (deg)
 show_angle_deg = 50.0            # Gaze angle threshold to show (deg) [20.0 ..= 80.0]

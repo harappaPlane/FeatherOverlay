@@ -3,6 +3,7 @@ use platform_win::{CapturedTexture, MonitorSnapshot, WgcCapturer};
 use vr_openvr::OverlayManager;
 
 use crate::config_watcher::ConfigWatcher;
+use crate::desktop_bar_ui::DesktopBarSnapshot;
 use crate::wrist_ui::WristUiSnapshot;
 
 use super::{CommandExecutor, textures};
@@ -64,9 +65,7 @@ impl CommandExecutor {
             AppCommand::UpdateLaser(visual) => {
                 let _ = ctx.overlays.update_laser(&visual);
             }
-            AppCommand::SetHighPriorityActionSet { active } => {
-                self.high_priority_active = active;
-            }
+            AppCommand::SetHighPriorityActionSet { .. } => {}
             AppCommand::SwitchMonitor { index } => {
                 if let Ok(hmon) = ctx.monitors.hmonitor_at(index) {
                     let _ = ctx.overlays.clear_texture(OverlayId::Desktop);
@@ -106,9 +105,32 @@ impl CommandExecutor {
             }
             AppCommand::RedrawWristUi => {
                 let snap = WristUiSnapshot::from_state(ctx.state, ctx.clock_hms);
-                let bytes = self.wrist_renderer.render(&snap);
+                let (bytes, dirty_opt) = self.wrist_renderer.render_diff(&snap);
                 if let Some(tex) = self.wrist_texture.as_ref() {
-                    textures::upload_wrist_full(ctx.capturer.d3d(), ctx.overlays, tex, bytes);
+                    match dirty_opt {
+                        Some(rect) => textures::upload_wrist_rect(
+                            ctx.capturer.d3d(),
+                            ctx.overlays,
+                            tex,
+                            bytes,
+                            rect,
+                        ),
+                        None => {
+                            textures::upload_wrist_full(
+                                ctx.capturer.d3d(),
+                                ctx.overlays,
+                                tex,
+                                bytes,
+                            );
+                        }
+                    }
+                }
+            }
+            AppCommand::RedrawDesktopBar => {
+                let snap = DesktopBarSnapshot::from_state(ctx.state);
+                let bytes = self.desktop_bar_renderer.render(&snap);
+                if let Some(tex) = self.desktop_bar_texture.as_ref() {
+                    textures::upload_desktop_bar_full(ctx.capturer.d3d(), ctx.overlays, tex, bytes);
                 }
             }
             AppCommand::SaveConfigAsync => {

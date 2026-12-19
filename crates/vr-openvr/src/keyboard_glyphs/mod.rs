@@ -1,11 +1,13 @@
 mod font;
+mod raster;
 
 use domain::{KeyDef, KeyVisualState};
-use tiny_skia::{Color, FillRule, Paint, PathBuilder, Pixmap, Rect, Stroke, Transform};
+use tiny_skia::{BlendMode, Color, Paint, Pixmap, Rect, Transform};
 
 use crate::keyboard_renderer::DirtyRect;
 
 pub use font::{GLYPH_HEIGHT, GLYPH_WIDTH, glyph_rows};
+pub use raster::draw_text;
 
 const GLYPH_GAP: usize = 1;
 
@@ -32,7 +34,7 @@ fn text_logical_width(text: &str) -> usize {
     }
 }
 
-/// Computes a uniform pixel scale fitting `text` inside `(avail_w, avail_h)`, capped at `max_scale`.
+/// Computes a uniform integer pixel scale fitting `text` inside `(avail_w, avail_h)`.
 #[must_use]
 fn fit_scale(text: &str, avail_w: f32, avail_h: f32, max_scale: f32) -> f32 {
     let lw = text_logical_width(text);
@@ -41,48 +43,7 @@ fn fit_scale(text: &str, avail_w: f32, avail_h: f32, max_scale: f32) -> f32 {
     }
     let sx = avail_w / lw as f32;
     let sy = avail_h / GLYPH_HEIGHT as f32;
-    sx.min(sy).min(max_scale).max(0.75)
-}
-
-/// Renders `text` with the embedded 5x7 bitmap font at `(x0, y0)` with pixel scale `scale`.
-pub fn draw_text(pixmap: &mut Pixmap, text: &str, x0: f32, y0: f32, scale: f32, color: Color) {
-    if text.is_empty() || !scale.is_finite() || scale <= 0.0 {
-        return;
-    }
-    let mut pb = PathBuilder::new();
-    let step = (GLYPH_WIDTH + GLYPH_GAP) as f32;
-    for (ci, ch) in text.chars().enumerate() {
-        let rows = glyph_rows(ch);
-        let gx = x0 + (ci as f32) * step * scale;
-        for (ry, &bits) in rows.iter().enumerate() {
-            if bits == 0 {
-                continue;
-            }
-            let py0 = y0 + (ry as f32) * scale;
-            let py1 = y0 + ((ry + 1) as f32) * scale;
-            let ph = (py1 - py0).max(0.5);
-            for cx in 0..GLYPH_WIDTH {
-                if (bits >> (GLYPH_WIDTH - 1 - cx)) & 1 != 0 {
-                    let px0 = gx + (cx as f32) * scale;
-                    let px1 = gx + ((cx + 1) as f32) * scale;
-                    if let Some(r) = Rect::from_xywh(px0, py0, (px1 - px0).max(0.5), ph) {
-                        pb.push_rect(r);
-                    }
-                }
-            }
-        }
-    }
-    if let Some(path) = pb.finish() {
-        let mut paint = Paint::default();
-        paint.set_color(color);
-        pixmap.fill_path(
-            &path,
-            &paint,
-            FillRule::Winding,
-            Transform::identity(),
-            None,
-        );
-    }
+    sx.min(sy).min(max_scale).floor().max(1.0)
 }
 
 /// Renders a key's primary label and optional top-right secondary shift label inside `cap_rect`.
@@ -148,26 +109,26 @@ pub(crate) fn draw_key_cap(
     ) {
         let mut bg_paint = Paint::default();
         bg_paint.set_color(Color::from_rgba8(24, 26, 32, 245));
+        bg_paint.blend_mode = BlendMode::Source;
         pixmap.fill_rect(bg_rect, &bg_paint, Transform::identity(), None);
     }
 
     if let Some(cap_rect) = Rect::from_xywh(rx, ry, rw, rh) {
-        let mut fill_paint = Paint::default();
-        fill_paint.set_color(fill_color);
-        pixmap.fill_rect(cap_rect, &fill_paint, Transform::identity(), None);
-
-        let mut pb = PathBuilder::new();
-        pb.push_rect(cap_rect);
-        if let Some(path) = pb.finish() {
-            let mut stroke_paint = Paint::default();
-            stroke_paint.set_color(border_color);
-            let stroke = Stroke {
-                width: 1.5,
-                ..Stroke::default()
-            };
-            pixmap.stroke_path(&path, &stroke_paint, &stroke, Transform::identity(), None);
-        }
+        fill_rect(pixmap, rx, ry, rw, rh, fill_color);
+        let thickness = 2.0;
+        fill_rect(pixmap, rx, ry, rw, thickness, border_color);
+        fill_rect(pixmap, rx, ry + rh - thickness, rw, thickness, border_color);
+        fill_rect(pixmap, rx, ry, thickness, rh, border_color);
+        fill_rect(pixmap, rx + rw - thickness, ry, thickness, rh, border_color);
         draw_key_labels(pixmap, cap_rect, key.label, key.shift_label, accent_color);
+    }
+}
+
+fn fill_rect(pixmap: &mut Pixmap, x: f32, y: f32, w: f32, h: f32, color: Color) {
+    if let Some(rect) = Rect::from_xywh(x, y, w, h) {
+        let mut paint = Paint::default();
+        paint.set_color(color);
+        pixmap.fill_rect(rect, &paint, Transform::identity(), None);
     }
 }
 

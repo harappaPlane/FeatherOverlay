@@ -99,20 +99,25 @@ impl InputTracker {
         }
     }
 
-    /// Drains all tracked pressed mouse buttons and keys into `batch` as release
-    /// (`UP`) `INPUT` events.
-    pub fn drain_release_inputs(&mut self, batch: &mut InputBatch) {
+    /// Pushes release (`UP`) `INPUT` events for all currently pressed mouse buttons
+    /// and keys into `batch` without clearing tracker state.
+    pub fn collect_release_inputs(&self, batch: &mut InputBatch) {
         if (self.mouse_mask & LEFT_BTN_MASK) != 0 {
             let _ = batch.push_mouse_button(MouseBtn::Left, false);
         }
         if (self.mouse_mask & RIGHT_BTN_MASK) != 0 {
             let _ = batch.push_mouse_button(MouseBtn::Right, false);
         }
-        self.mouse_mask = 0;
-
         for &(scancode, extended) in &self.pressed_keys {
             let _ = batch.push_key_scancode(scancode, extended, false);
         }
+    }
+
+    /// Drains all tracked pressed mouse buttons and keys into `batch` as release
+    /// (`UP`) `INPUT` events and clears tracker state.
+    pub fn drain_release_inputs(&mut self, batch: &mut InputBatch) {
+        self.collect_release_inputs(batch);
+        self.mouse_mask = 0;
         self.pressed_keys.clear();
     }
 }

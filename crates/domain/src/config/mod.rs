@@ -74,6 +74,7 @@ pub struct InputConfig {
     pub grab_depth_speed: f32,
     pub grab_min_distance: f32,
     pub grab_max_distance: f32,
+    pub grab_smoothing: f32,
 }
 
 impl Default for InputConfig {
@@ -88,6 +89,7 @@ impl Default for InputConfig {
             grab_depth_speed: 1.2,
             grab_min_distance: 0.3,
             grab_max_distance: 4.0,
+            grab_smoothing: 0.65,
         }
     }
 }
@@ -137,8 +139,8 @@ impl Default for WristConfig {
             width_meters: 0.12,
             offset_x: 0.0,
             offset_y: 0.04,
-            offset_z: -0.08,
-            rotation_x_deg: 30.0,
+            offset_z: 0.06,
+            rotation_x_deg: -80.0,
             rotation_y_deg: 0.0,
             rotation_z_deg: 0.0,
             show_angle_deg: 50.0,

@@ -4,6 +4,7 @@ use std::time::Duration;
 use domain::{AppState, OverlayId};
 use platform_win::{MonitorSnapshot, enumerate_monitors};
 
+pub use super::backoff::{UI_REBUILD_BACKOFF_MS, UiRebuildBackoff};
 use super::session::RuntimeResources;
 
 const DEVICE_LOST_BACKOFF: Duration = Duration::from_millis(500);
@@ -39,6 +40,28 @@ pub const fn should_refresh_monitors(
     closed || layout_changed || (has_monitors && !has_active_capture)
 }
 
+/// Returns `true` when WGC capture must be detached and restarted after a topology refresh.
+///
+/// When the previously captured monitor is still the target and its capture session is
+/// still alive (same `HMONITOR`), the existing WGC session can keep running.
+#[must_use]
+pub const fn should_restart_wgc(
+    closed: bool,
+    prev_hmon: Option<isize>,
+    next_hmon: Option<isize>,
+    active_hmon: Option<isize>,
+) -> bool {
+    closed || !same_hmon(next_hmon, prev_hmon) || !same_hmon(active_hmon, next_hmon)
+}
+
+const fn same_hmon(a: Option<isize>, b: Option<isize>) -> bool {
+    match (a, b) {
+        (Some(x), Some(y)) => x == y,
+        (None, None) => true,
+        _ => false,
+    }
+}
+
 /// Polls for monitor topology changes or WGC `Closed` events and switches/stops capture safely.
 pub(super) fn refresh_monitors(
     monitors: &mut MonitorSnapshot,
@@ -51,7 +74,8 @@ pub(super) fn refresh_monitors(
     };
     let layout_changed = latest.layout_hash != monitors.layout_hash;
     let has_monitors = !latest.layout.monitors.is_empty();
-    let has_active_capture = res.capturer.current_hmonitor().is_some();
+    let active_hmon = res.capturer.current_hmonitor();
+    let has_active_capture = active_hmon.is_some();
     if !should_refresh_monitors(closed, layout_changed, has_monitors, has_active_capture) {
         return;
     }
@@ -59,6 +83,9 @@ pub(super) fn refresh_monitors(
     let prev_hmon = monitors.hmonitor_at(state.current_monitor_idx).ok();
     *monitors = latest;
     let next_hmon = sync_monitor_topology(prev_hmon, monitors, state);
+    if !should_restart_wgc(closed, prev_hmon, next_hmon, active_hmon) {
+        return;
+    }
 
     // Detach the OpenVR desktop texture and drop `last_desktop_tex` BEFORE changing WGC state.
     let _ = res.overlays.clear_texture(OverlayId::Desktop);
@@ -74,6 +101,38 @@ pub(super) fn refresh_monitors(
             res.capturer.stop();
         }
     }
+}
+
+/// Returns `true` when `tex_size` differs from the previously displayed frame size
+/// (falling back to the current monitor's recorded dimensions when no frame was stored).
+pub(super) fn frame_size_changed(
+    last_size: Option<(u32, u32)>,
+    monitors: &MonitorSnapshot,
+    state: &AppState,
+    tex_size: (u32, u32),
+) -> bool {
+    let expected = last_size.or_else(|| {
+        monitors
+            .layout
+            .monitors
+            .get(state.current_monitor_idx)
+            .map(|m| (m.width as u32, m.height as u32))
+    });
+    expected.is_some_and(|prev| prev != tex_size)
+}
+
+/// Re-enumerates monitors after a capture-size change and syncs topology without
+/// restarting the live WGC session when the captured monitor is still present.
+pub(super) fn sync_monitors_on_resize(monitors: &mut MonitorSnapshot, state: &mut AppState) {
+    let Ok(latest) = enumerate_monitors() else {
+        return;
+    };
+    let prev_hmon = monitors.hmonitor_at(state.current_monitor_idx).ok();
+    if prev_hmon.and_then(|h| latest.find_by_hmonitor(h)).is_none() {
+        return;
+    }
+    *monitors = latest;
+    let _ = sync_monitor_topology(prev_hmon, monitors, state);
 }
 
 /// Handles a D3D11 device-lost condition by releasing inputs and detaching/dropping all
@@ -92,6 +151,8 @@ pub(super) fn recover_device(
     res.executor.release_ui_textures();
     thread::sleep(DEVICE_LOST_BACKOFF);
 
+    res.capturer
+        .set_preferred_adapter(res.vr_ctx.dxgi_adapter_index());
     if let Err(err) = res.capturer.recreate_d3d_device() {
         eprintln!("[d3d] recreate_d3d_device failed: {err}");
         return;

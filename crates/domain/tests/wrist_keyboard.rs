@@ -4,6 +4,7 @@ use domain::wrist::{
 };
 use domain::{
     AppConfig, Hand, KeyKind, KeyboardLayout, KeyboardLayoutKind, ModKey, WristButtonAction,
+    WristConfig,
 };
 use glam::{Affine3A, Quat, Vec2, Vec3};
 
@@ -82,68 +83,25 @@ fn wrist_gaze_hysteresis_hit_tests_and_quick_settings() {
     cfg.wrist.offset_z = 0.0;
     cfg.wrist.rotation_x_deg = 0.0;
     let wrist_world = wrist_world_transform(Affine3A::IDENTITY, &cfg.wrist);
-
     let hmd_at = |deg: f32| {
         let r = deg.to_radians();
         Vec3::new(r.sin(), 0.0, r.cos())
     };
+    let vis = |shown: bool, wrist_cfg: &WristConfig, deg: f32| {
+        update_wrist_visibility(shown, wrist_world, hmd_at(deg), wrist_cfg)
+    };
 
-    assert!(update_wrist_visibility(
-        false,
-        wrist_world,
-        hmd_at(0.0),
-        &cfg.wrist
-    ));
-    assert!(update_wrist_visibility(
-        false,
-        wrist_world,
-        hmd_at(50.0),
-        &cfg.wrist
-    ));
-    assert!(!update_wrist_visibility(
-        false,
-        wrist_world,
-        hmd_at(51.0),
-        &cfg.wrist
-    ));
-    assert!(update_wrist_visibility(
-        true,
-        wrist_world,
-        hmd_at(58.0),
-        &cfg.wrist
-    ));
-    assert!(update_wrist_visibility(
-        true,
-        wrist_world,
-        hmd_at(65.0),
-        &cfg.wrist
-    ));
-    assert!(!update_wrist_visibility(
-        true,
-        wrist_world,
-        hmd_at(66.0),
-        &cfg.wrist
-    ));
-    assert!(!update_wrist_visibility(
-        true,
-        wrist_world,
-        hmd_at(90.0),
-        &cfg.wrist
-    ));
-    assert!(!update_wrist_visibility(
-        true,
-        wrist_world,
-        hmd_at(180.0),
-        &cfg.wrist
-    ));
+    assert!(vis(false, &cfg.wrist, 0.0));
+    assert!(vis(false, &cfg.wrist, 50.0));
+    assert!(!vis(false, &cfg.wrist, 51.0));
+    assert!(vis(true, &cfg.wrist, 58.0));
+    assert!(vis(true, &cfg.wrist, 65.0));
+    assert!(!vis(true, &cfg.wrist, 66.0));
+    assert!(!vis(true, &cfg.wrist, 90.0));
+    assert!(!vis(true, &cfg.wrist, 180.0));
 
     cfg.wrist.enabled = false;
-    assert!(!update_wrist_visibility(
-        true,
-        wrist_world,
-        hmd_at(0.0),
-        &cfg.wrist
-    ));
+    assert!(!vis(true, &cfg.wrist, 0.0));
     assert!(!update_wrist_visibility(
         false,
         wrist_world,

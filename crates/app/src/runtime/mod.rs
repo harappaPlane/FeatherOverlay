@@ -1,33 +1,40 @@
 pub mod args;
+pub mod backoff;
 pub mod ctrl_c;
+mod loop_helpers;
 pub mod paths;
 pub mod recovery;
 mod session;
 
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
-use domain::{AppState, OverlayId, PerformanceConfig, new_command_buffer};
+use domain::new_command_buffer;
 use platform_win::{HighResTimer, init_com_mta};
 use vr_openvr::{BatteryPoller, DEFAULT_RETRY_INTERVAL, VrContext, VrError, VrEventAction};
 
 use crate::config_watcher::ConfigWatcher;
-use crate::latency::{LATENCY_RING_CAPACITY, LatencyTracker};
+use crate::latency::LatencyTracker;
 
 pub use self::args::{
-    AppError, CliOptions, clamp_hms, current_clock_hms, is_active_loop_mode, parse_cli_args,
-    target_frame_interval, wall_clock_hms,
+    AppError, CliOptions, clamp_hms, cli_usage, cli_version, current_clock_hms,
+    is_active_loop_mode, parse_cli_args, target_frame_interval,
 };
 pub use self::ctrl_c::{
     CtrlHandlerGuard, ShutdownCompleteGuard, install_ctrl_handler, is_shutdown_complete,
     is_stop_requested, mark_shutdown_complete, request_stop, reset_stop_flag,
     wait_for_shutdown_complete,
 };
+use self::loop_helpers::{
+    FramePollInput, poll_input_and_tick, poll_monitors_and_recover, record_and_log_latency,
+    sleep_for_remaining, submit_desktop_texture,
+};
 pub use self::paths::{resolve_path_with_bases, resolve_runtime_path, strip_verbatim_prefix};
-pub use self::recovery::{should_refresh_monitors, sync_monitor_topology};
+pub use self::recovery::{
+    UI_REBUILD_BACKOFF_MS, UiRebuildBackoff, should_refresh_monitors, should_restart_wgc,
+    sync_monitor_topology,
+};
 use self::session::RuntimeResources;
-
-const MONITOR_POLL_INTERVAL: Duration = Duration::from_secs(2);
 
 /// Runs the Phase 1 MVP VR desktop overlay application until SteamVR or a console signal requests quit.
 pub fn run(opts: CliOptions) -> Result<(), AppError> {
@@ -48,6 +55,13 @@ pub fn run(opts: CliOptions) -> Result<(), AppError> {
     let manifest_path = resolve_runtime_path(&opts.manifest_path, true);
     let actions_path = resolve_runtime_path(&opts.actions_path, true);
 
+    if opts.register_manifest && !manifest_path.is_file() {
+        return Err(AppError::Cli(format!(
+            "manifest file not found: {}",
+            manifest_path.display()
+        )));
+    }
+
     let vr_ctx = match VrContext::init_with_retry(DEFAULT_RETRY_INTERVAL, None, is_stop_requested) {
         #[allow(clippy::arc_with_non_send_sync)]
         Ok(ctx) => Arc::new(ctx),
@@ -60,8 +74,9 @@ pub fn run(opts: CliOptions) -> Result<(), AppError> {
 
     if opts.register_manifest {
         vr_ctx.register_manifest(&manifest_path, false)?;
+        vr_ctx.set_application_auto_launch(vr_openvr::VR_OVERLAY_APP_KEY, true)?;
         eprintln!(
-            "[app] registered SteamVR manifest: {}",
+            "[app] registered SteamVR manifest and enabled auto-launch: {}",
             manifest_path.display()
         );
         return Ok(());
@@ -80,6 +95,8 @@ pub fn run(opts: CliOptions) -> Result<(), AppError> {
     let mut last_tick = start_time;
     let mut last_monitor_check = start_time;
     let mut frame_index: u64 = 0;
+    let mut input_err_streak: u64 = 0;
+    let mut ui_rebuild_backoff = recovery::UiRebuildBackoff::new();
 
     loop {
         if is_stop_requested() {
@@ -106,23 +123,21 @@ pub fn run(opts: CliOptions) -> Result<(), AppError> {
         battery_poller.poll(&res.vr_ctx, now_ms);
         let batteries = battery_poller.to_frame_batteries();
 
-        let frame_input = match res.vr_input.poll_frame_input(
-            &res.vr_ctx,
-            now_ms,
-            dt_secs,
-            state.is_high_priority_active(),
-            batteries,
-        ) {
-            Ok(fi) => fi,
-            Err(err) => {
-                eprintln!("[input] poll_frame_input failed: {err}");
-                sleep_for_remaining(&timer, tick_start, &state, &cfg.performance);
-                continue;
-            }
+        let Some(clock_hms) = poll_input_and_tick(
+            &mut res,
+            &mut state,
+            &cfg,
+            FramePollInput {
+                now_ms,
+                dt_secs,
+                batteries,
+            },
+            &mut input_err_streak,
+            &mut cmd_buffer,
+        ) else {
+            sleep_for_remaining(&timer, tick_start, &state, &cfg.performance);
+            continue;
         };
-
-        state.tick(&frame_input, &cfg, &mut cmd_buffer);
-        let clock_hms = current_clock_hms();
         res.executor.execute(
             &cmd_buffer,
             &state,
@@ -134,66 +149,27 @@ pub fn run(opts: CliOptions) -> Result<(), AppError> {
             clock_hms,
         );
 
-        if state.is_desktop_visible()
-            && let Some(tex) = res.capturer.try_acquire_latest_texture()
-        {
-            // SAFETY: `res.last_desktop_tex` keeps the `Arc<TripleBufferSlot>` alive until replaced.
-            let _ = unsafe {
-                res.overlays
-                    .submit_d3d11_texture(OverlayId::Desktop, tex.raw_ptr())
-            };
-            res.last_desktop_tex = Some(tex);
-        }
+        res.capturer.set_paused(!state.is_desktop_visible());
+        submit_desktop_texture(&mut res, &mut monitors, &mut state);
+        poll_monitors_and_recover(
+            &mut res,
+            &mut monitors,
+            &mut state,
+            &mut ui_rebuild_backoff,
+            &mut last_monitor_check,
+            now_ms,
+        );
 
-        if res.capturer.is_monitor_closed() || last_monitor_check.elapsed() >= MONITOR_POLL_INTERVAL
-        {
-            last_monitor_check = Instant::now();
-            recovery::refresh_monitors(&mut monitors, &mut state, &mut res);
-        }
-
-        if res.capturer.is_device_lost() {
-            recovery::recover_device(&monitors, &state, &mut res);
-        } else if res.executor.needs_ui_texture_rebuild()
-            && let Err(err) = res
-                .executor
-                .rebuild_ui_textures(res.capturer.d3d(), &res.overlays)
-        {
-            eprintln!("[d3d] deferred rebuild_ui_textures failed: {err}");
-        }
-
-        record_and_log_latency(&mut latency, frame_index, tick_start.elapsed());
+        record_and_log_latency(
+            &mut latency,
+            frame_index,
+            tick_start.elapsed(),
+            opts.perf_log,
+        );
         sleep_for_remaining(&timer, tick_start, &state, &cfg.performance);
     }
 
     res.shutdown();
     drop(res);
     Ok(())
-}
-
-fn sleep_for_remaining(
-    timer: &HighResTimer,
-    tick_start: Instant,
-    state: &AppState,
-    perf: &PerformanceConfig,
-) {
-    let active = is_active_loop_mode(
-        state.is_desktop_visible(),
-        state.keyboard_visible,
-        state.wrist.visible,
-    );
-    let target_interval = target_frame_interval(active, perf);
-    let remaining = target_interval.saturating_sub(tick_start.elapsed());
-    let _ = timer.sleep(remaining);
-}
-
-fn record_and_log_latency(latency: &mut LatencyTracker, frame_index: u64, elapsed: Duration) {
-    latency.record(elapsed);
-    if frame_index.is_multiple_of(LATENCY_RING_CAPACITY as u64)
-        && let Some(summary) = latency.summary()
-    {
-        eprintln!(
-            "[perf] tick latency (n={}): P50={:.1}us P95={:.1}us P99={:.1}us max={:.1}us",
-            summary.sample_count, summary.p50_us, summary.p95_us, summary.p99_us, summary.max_us
-        );
-    }
 }

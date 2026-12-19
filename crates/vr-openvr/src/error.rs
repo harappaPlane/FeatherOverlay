@@ -1,7 +1,5 @@
 use std::fmt;
 
-use domain::OverlayId;
-
 /// Result alias for OpenVR operations.
 pub type VrResult<T> = Result<T, VrError>;
 
@@ -27,8 +25,6 @@ pub enum VrError {
     InvalidPath(String),
     /// Caller passed an invalid argument (e.g., null texture pointer or NaN).
     InvalidArgument(&'static str),
-    /// Requested logical overlay has not been created.
-    OverlayNotCreated(OverlayId),
     /// Retry loop was cancelled before OpenVR became available.
     InitCancelled,
 }
@@ -73,7 +69,6 @@ impl fmt::Display for VrError {
             }
             Self::InvalidPath(path) => write!(f, "invalid C path string: {path}"),
             Self::InvalidArgument(msg) => write!(f, "invalid argument: {msg}"),
-            Self::OverlayNotCreated(id) => write!(f, "overlay not created: {id:?}"),
             Self::InitCancelled => write!(f, "OpenVR initialization cancelled"),
         }
     }

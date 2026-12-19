@@ -1,16 +1,81 @@
-use crate::commands::{AppCommand, CommandBuffer};
-use crate::config::{AppConfig, InputConfig};
+use glam::{Affine3A, Quat, Vec3};
+
+use crate::config::InputConfig;
+use crate::desktop_bar::desktop_bar_relative_pose;
 use crate::keyboard_layout::KEYBOARD_ASPECT_RATIO;
 use crate::math::{self, RayHit};
 use crate::monitor::MonitorLayout;
-use crate::types::{ControllerSample, DEFAULT_OVERLAY_DISTANCE, FrameInput, Hand, OverlayId};
+use crate::types::{ControllerSample, FrameInput, Hand, OverlayId};
 
 use super::AppState;
+use super::grab::GrabAnchor;
 
 pub(super) const fn hand_idx(hand: Hand) -> usize {
     match hand {
         Hand::Left => 0,
         Hand::Right => 1,
+    }
+}
+
+pub(super) fn normalized_quat(q: Quat) -> Quat {
+    if q.is_finite() && q.length_squared() > 1e-8 {
+        q.normalize()
+    } else {
+        Quat::IDENTITY
+    }
+}
+
+pub(super) fn safe_grab_bounds(cfg: &InputConfig) -> (f32, f32) {
+    let a = if cfg.grab_min_distance.is_finite() && cfg.grab_min_distance > 0.0 {
+        cfg.grab_min_distance
+    } else {
+        0.3
+    };
+    let b = if cfg.grab_max_distance.is_finite() && cfg.grab_max_distance > 0.0 {
+        cfg.grab_max_distance
+    } else {
+        5.0
+    };
+    (a.min(b), a.max(b))
+}
+
+pub(super) fn smooth_grab_pose(
+    anchor: &mut GrabAnchor,
+    target_pose: Affine3A,
+    dt_secs: f32,
+    cfg: &InputConfig,
+) -> Affine3A {
+    let s = if cfg.grab_smoothing.is_finite() {
+        cfg.grab_smoothing.clamp(0.0, 0.95)
+    } else {
+        0.0
+    };
+    if s <= 1e-5 || !dt_secs.is_finite() || !anchor.smoothed_pose.is_finite() {
+        anchor.smoothed_pose = target_pose;
+        return target_pose;
+    }
+    if dt_secs <= 0.0 {
+        return anchor.smoothed_pose;
+    }
+    let alpha = (1.0 - s.powf(dt_secs * 90.0)).clamp(0.0, 1.0);
+    let prev_pos = Vec3::from(anchor.smoothed_pose.translation);
+    let target_pos = Vec3::from(target_pose.translation);
+    let prev_rot = normalized_quat(Quat::from_affine3(&anchor.smoothed_pose));
+    let target_rot = normalized_quat(Quat::from_affine3(&target_pose));
+    let target_rot = if prev_rot.dot(target_rot) < 0.0 {
+        -target_rot
+    } else {
+        target_rot
+    };
+    let next_pos = prev_pos.lerp(target_pos, alpha);
+    let next_rot = prev_rot.slerp(target_rot, alpha).normalize();
+    let smoothed = Affine3A::from_rotation_translation(next_rot, next_pos);
+    if smoothed.is_finite() {
+        anchor.smoothed_pose = smoothed;
+        smoothed
+    } else {
+        anchor.smoothed_pose = target_pose;
+        target_pose
     }
 }
 
@@ -67,42 +132,9 @@ impl AppState {
         {
             self.desktop_width_dirty = true;
         }
-    }
-
-    pub(super) fn ensure_desktop_placed_and_sized(
-        &mut self,
-        input: &FrameInput,
-        out: &mut CommandBuffer,
-    ) {
-        if !self.has_placed_desktop {
-            self.has_placed_desktop = true;
-            self.desktop_width_dirty = false;
-            self.desktop_pose = math::hmd_front_pose(input.hmd_pose, DEFAULT_OVERLAY_DISTANCE);
-            self.keyboard_pose = self.compute_keyboard_pose();
-            out.push(AppCommand::SetOverlayTransform {
-                target: OverlayId::Desktop,
-                transform: self.desktop_pose,
-            });
-            out.push(AppCommand::SetOverlayWidth {
-                target: OverlayId::Desktop,
-                width_meters: self.desktop_size.0,
-            });
-            out.push(AppCommand::SetOverlayAlpha {
-                target: OverlayId::Desktop,
-                alpha: self.config.display.opacity,
-            });
-            out.push(AppCommand::SetOverlayVisible {
-                target: OverlayId::Desktop,
-                visible: self.desktop_visible,
-            });
-        } else if self.desktop_width_dirty {
-            self.desktop_width_dirty = false;
-            out.push(AppCommand::SetOverlayWidth {
-                target: OverlayId::Desktop,
-                width_meters: self.desktop_size.0,
-            });
-            self.sync_keyboard_pose(out);
-        }
+        self.desktop_bar_pose = desktop_bar_relative_pose(self.desktop_pose, self.desktop_size.1);
+        self.desktop_bar.dirty = true;
+        self.wrist.dirty = true;
     }
 
     pub(super) fn raycast_overlay(
@@ -110,7 +142,7 @@ impl AppState {
         ctrl: &ControllerSample,
         target: OverlayId,
     ) -> Option<RayHit> {
-        if !ctrl.valid {
+        if !ctrl.valid || self.desktop_bar.locked {
             return None;
         }
         let (origin, dir) = math::controller_ray(ctrl.pose);
@@ -149,52 +181,5 @@ impl AppState {
             (None, Some(d)) => Some(d),
             (None, None) => None,
         }
-    }
-
-    pub(super) fn sync_external_config(&mut self, cfg: &AppConfig, out: &mut CommandBuffer) {
-        if *cfg == self.last_external_config {
-            return;
-        }
-        self.last_external_config = *cfg;
-        if *cfg == self.config {
-            return;
-        }
-        let prev = self.config;
-        self.config = *cfg;
-        if prev.keyboard.layout != cfg.keyboard.layout {
-            self.keyboard.release_all(prev.keyboard.layout, out);
-            out.push(AppCommand::SetKeyboardLayout(cfg.keyboard.layout));
-        }
-        let mut keyboard_pose_dirty = false;
-        if (prev.display.diagonal_meters - cfg.display.diagonal_meters).abs() > 1e-5 {
-            self.recompute_desktop_size();
-            self.desktop_width_dirty = false;
-            out.push(AppCommand::SetOverlayWidth {
-                target: OverlayId::Desktop,
-                width_meters: self.desktop_size.0,
-            });
-            keyboard_pose_dirty = true;
-        }
-        if (prev.keyboard.width_meters - cfg.keyboard.width_meters).abs() > 1e-5
-            && self.keyboard_visible
-        {
-            out.push(AppCommand::SetOverlayWidth {
-                target: OverlayId::Keyboard,
-                width_meters: cfg.keyboard.width_meters,
-            });
-        }
-        if (prev.keyboard.tilt_degrees - cfg.keyboard.tilt_degrees).abs() > 1e-5 {
-            keyboard_pose_dirty = true;
-        }
-        if keyboard_pose_dirty {
-            self.sync_keyboard_pose(out);
-        }
-        if (prev.display.opacity - cfg.display.opacity).abs() > 1e-5 {
-            out.push(AppCommand::SetOverlayAlpha {
-                target: OverlayId::Desktop,
-                alpha: cfg.display.opacity,
-            });
-        }
-        self.wrist.dirty = true;
     }
 }

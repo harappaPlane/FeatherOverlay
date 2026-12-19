@@ -6,8 +6,15 @@ use crate::monitor::MonitorLayout;
 use crate::types::MouseBtn;
 
 const DRAG_THRESHOLD_PX: f64 = 4.0;
-const WHEEL_DELTA: i32 = 120;
-const SCROLL_RATE_SCALE: f32 = 10.0;
+
+/// Result of starting a mouse button press, used while the button is held.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ClickStart {
+    pub button: MouseBtn,
+    pub press_px: (i32, i32),
+    pub raw_press_px: (i32, i32),
+    pub press_abs: Option<(i32, i32)>,
+}
 
 /// Desktop mouse pointer, double-click snap, and scroll accumulator state.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
@@ -15,14 +22,18 @@ pub struct PointerState {
     pub last_sent_abs: Option<(i32, i32)>,
     pub last_left_click_ms: Option<u64>,
     pub last_left_click_px: Option<(i32, i32)>,
+    pub last_left_click_abs: Option<(i32, i32)>,
     pub scroll_accum: f32,
 }
 
 impl PointerState {
-    /// Clears cached cursor position and scroll accumulator (e.g. on hide).
+    /// Clears cached cursor position, scroll accumulator, and double-click history.
     pub fn reset_hover(&mut self) {
         self.last_sent_abs = None;
         self.scroll_accum = 0.0;
+        self.last_left_click_ms = None;
+        self.last_left_click_px = None;
+        self.last_left_click_abs = None;
     }
 
     /// Emits a deduplicated `MoveMouseAbs` command for hover tracking.
@@ -50,33 +61,39 @@ impl PointerState {
         uv: Vec2,
         cfg: &InputConfig,
         out: &mut CommandBuffer,
-    ) -> (MouseBtn, (i32, i32)) {
+    ) -> ClickStart {
         let (layout, monitor_idx) = monitor;
         let button = if right_click_mod {
             MouseBtn::Right
         } else {
             MouseBtn::Left
         };
+        if button != MouseBtn::Left {
+            self.last_left_click_ms = None;
+            self.last_left_click_px = None;
+            self.last_left_click_abs = None;
+        }
         let raw_px = layout.uv_to_virtual_px(monitor_idx, uv).unwrap_or((0, 0));
         let mut target_px = raw_px;
+        let mut target_abs = layout.uv_to_sendinput_abs(monitor_idx, uv);
 
         if button == MouseBtn::Left
-            && let (Some(prev_ms), Some(prev_px)) =
-                (self.last_left_click_ms, self.last_left_click_px)
-            && now_ms.saturating_sub(prev_ms) <= cfg.double_click_window_ms
+            && let (Some(prev_ms), Some(prev_px), Some(prev_abs)) = (
+                self.last_left_click_ms,
+                self.last_left_click_px,
+                self.last_left_click_abs,
+            )
+            && now_ms >= prev_ms
+            && now_ms - prev_ms <= cfg.double_click_window_ms
         {
             let dx = (raw_px.0 - prev_px.0) as f64;
             let dy = (raw_px.1 - prev_px.1) as f64;
             if (dx * dx + dy * dy).sqrt() <= cfg.double_click_snap_radius_px as f64 {
                 target_px = prev_px;
+                target_abs = Some(prev_abs);
             }
         }
 
-        let target_abs = if target_px == raw_px {
-            layout.uv_to_sendinput_abs(monitor_idx, uv)
-        } else {
-            layout.virtual_px_to_sendinput_abs(target_px.0, target_px.1)
-        };
         if let Some(abs) = target_abs
             && self.last_sent_abs != Some(abs)
         {
@@ -88,26 +105,33 @@ impl PointerState {
             button,
             pressed: true,
         });
-        (button, target_px)
+        ClickStart {
+            button,
+            press_px: target_px,
+            raw_press_px: raw_px,
+            press_abs: target_abs,
+        }
     }
 
     /// Updates cursor position and drag threshold detection while a mouse button is held.
     pub fn step_drag(
         &mut self,
-        press_px: (i32, i32),
+        raw_press_px: (i32, i32),
         is_dragging: &mut bool,
         layout: &MonitorLayout,
         monitor_idx: usize,
         uv: Vec2,
         out: &mut CommandBuffer,
     ) {
-        self.emit_hover_move(layout, monitor_idx, uv, out);
         if !*is_dragging && let Some(cur_px) = layout.uv_to_virtual_px(monitor_idx, uv) {
-            let dx = (cur_px.0 - press_px.0) as f64;
-            let dy = (cur_px.1 - press_px.1) as f64;
+            let dx = (cur_px.0 - raw_press_px.0) as f64;
+            let dy = (cur_px.1 - raw_press_px.1) as f64;
             if (dx * dx + dy * dy).sqrt() > DRAG_THRESHOLD_PX {
                 *is_dragging = true;
             }
+        }
+        if *is_dragging {
+            self.emit_hover_move(layout, monitor_idx, uv, out);
         }
     }
 
@@ -118,6 +142,7 @@ impl PointerState {
         button: MouseBtn,
         is_dragging: bool,
         press_px: (i32, i32),
+        press_abs: Option<(i32, i32)>,
         out: &mut CommandBuffer,
     ) {
         out.push(AppCommand::MouseButton {
@@ -128,35 +153,25 @@ impl PointerState {
             if is_dragging {
                 self.last_left_click_ms = None;
                 self.last_left_click_px = None;
+                self.last_left_click_abs = None;
             } else {
                 self.last_left_click_ms = Some(now_ms);
                 self.last_left_click_px = Some(press_px);
+                self.last_left_click_abs = press_abs;
             }
         }
     }
 
-    /// Accumulates vertical thumbstick input and emits `MouseWheel` in `WHEEL_DELTA` steps.
-    pub fn step_scroll(
-        &mut self,
-        stick_y: f32,
-        dt_secs: f32,
-        cfg: &InputConfig,
-        out: &mut CommandBuffer,
-    ) {
-        if !stick_y.is_finite() || !dt_secs.is_finite() || dt_secs <= 0.0 {
-            return;
-        }
-        if stick_y.abs() <= cfg.stick_deadzone {
-            self.scroll_accum = 0.0;
-            return;
-        }
-        self.scroll_accum += stick_y * cfg.scroll_sensitivity * dt_secs * SCROLL_RATE_SCALE;
-        let steps = self.scroll_accum.trunc() as i32;
-        if steps != 0 {
-            self.scroll_accum -= steps as f32;
-            out.push(AppCommand::MouseWheel {
-                delta: steps * WHEEL_DELTA,
-            });
+    /// Cancels an active button press without recording double-click snap history.
+    pub fn cancel_click(&mut self, button: MouseBtn, out: &mut CommandBuffer) {
+        out.push(AppCommand::MouseButton {
+            button,
+            pressed: false,
+        });
+        if button == MouseBtn::Left {
+            self.last_left_click_ms = None;
+            self.last_left_click_px = None;
+            self.last_left_click_abs = None;
         }
     }
 }

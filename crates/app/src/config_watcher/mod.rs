@@ -10,7 +10,9 @@ use std::time::Duration;
 use arc_swap::{ArcSwap, Guard};
 use domain::AppConfig;
 
-pub use self::io::{ConfigLoadError, atomic_write_config, file_mtime, load_config_file};
+pub use self::io::{
+    ConfigLoadError, atomic_write_config, file_mtime, load_config_file, retry_io_op,
+};
 
 /// Default background polling interval for `config.toml` hot-reload (`1s` per design doc 7.4).
 pub const DEFAULT_POLL_INTERVAL: Duration = Duration::from_secs(1);
@@ -67,7 +69,7 @@ impl ConfigWatcher {
         let worker_ctrl = Arc::clone(&control);
         let effective_interval = poll_interval.max(Duration::from_millis(10));
 
-        let handle = thread::Builder::new()
+        let handle = match thread::Builder::new()
             .name("config-poller".to_owned())
             .spawn(move || {
                 poller::poller_loop(
@@ -77,8 +79,15 @@ impl ConfigWatcher {
                     effective_interval,
                     initial_mtime,
                 );
-            })
-            .ok();
+            }) {
+            Ok(handle) => Some(handle),
+            Err(err) => {
+                eprintln!(
+                    "[config] failed to spawn config-poller thread ({err}); hot-reload disabled"
+                );
+                None
+            }
+        };
 
         Self {
             path,

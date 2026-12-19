@@ -1,12 +1,11 @@
 use glam::Affine3A;
 
 use crate::commands::{AppCommand, CommandBuffer};
+use crate::desktop_bar::desktop_bar_relative_pose;
 use crate::math;
-use crate::types::{
-    ControllerSample, DEFAULT_OVERLAY_DISTANCE, FrameInput, Hand, LaserVisual, OverlayId,
-};
+use crate::types::{ControllerSample, FrameInput, Hand, LaserVisual, OverlayId};
 
-use super::{AppState, InteractionMode};
+use super::AppState;
 
 pub(super) fn edges_of(c: &ControllerSample) -> [bool; 5] {
     if !c.valid {
@@ -21,15 +20,15 @@ pub(super) fn edges_of(c: &ControllerSample) -> [bool; 5] {
     ]
 }
 
-fn emit_vis(target: OverlayId, visible: bool, out: &mut CommandBuffer) {
+pub(super) fn emit_vis(target: OverlayId, visible: bool, out: &mut CommandBuffer) {
     out.push(AppCommand::SetOverlayVisible { target, visible });
 }
 
-fn emit_pose(target: OverlayId, transform: Affine3A, out: &mut CommandBuffer) {
+pub(super) fn emit_pose(target: OverlayId, transform: Affine3A, out: &mut CommandBuffer) {
     out.push(AppCommand::SetOverlayTransform { target, transform });
 }
 
-fn emit_width(target: OverlayId, width_meters: f32, out: &mut CommandBuffer) {
+pub(super) fn emit_width(target: OverlayId, width_meters: f32, out: &mut CommandBuffer) {
     out.push(AppCommand::SetOverlayWidth {
         target,
         width_meters,
@@ -64,9 +63,10 @@ impl AppState {
     }
 
     pub(super) fn compute_keyboard_pose(&self) -> Affine3A {
-        math::keyboard_relative_pose(
+        math::keyboard_relative_pose_for_width(
             self.desktop_pose,
             self.desktop_size.1,
+            self.config.keyboard.width_meters,
             self.config.keyboard.tilt_degrees,
         )
     }
@@ -76,6 +76,11 @@ impl AppState {
         if self.keyboard_visible {
             emit_pose(OverlayId::Keyboard, self.keyboard_pose, out);
         }
+    }
+
+    pub(super) fn sync_desktop_bar_pose(&mut self, out: &mut CommandBuffer) {
+        self.desktop_bar_pose = desktop_bar_relative_pose(self.desktop_pose, self.desktop_size.1);
+        emit_pose(OverlayId::DesktopBar, self.desktop_bar_pose, out);
     }
 
     pub(super) fn handle_global_edges(&mut self, input: &FrameInput, out: &mut CommandBuffer) {
@@ -94,92 +99,6 @@ impl AppState {
         if (le[4] && !self.prev_left[4]) || (re[4] && !self.prev_right[4]) {
             self.reset_pose(input.hmd_pose, out);
         }
-    }
-
-    pub(super) fn set_desktop_visible(&mut self, visible: bool, out: &mut CommandBuffer) {
-        if visible == self.desktop_visible {
-            return;
-        }
-        self.desktop_visible = visible;
-        if !visible {
-            if let InteractionMode::ClickingOrDragging {
-                target: OverlayId::Desktop,
-                button,
-                is_dragging,
-                press_screen_px,
-                ..
-            } = self.mode
-            {
-                self.pointer
-                    .end_click(0, button, is_dragging, press_screen_px, out);
-            }
-            self.keyboard.release_all(self.config.keyboard.layout, out);
-            self.pointer.reset_hover();
-            out.push(AppCommand::ReleaseAllInputs);
-            if self.keyboard_visible {
-                self.keyboard_visible = false;
-                emit_vis(OverlayId::Keyboard, false, out);
-            }
-            emit_vis(OverlayId::Desktop, false, out);
-            self.mode = InteractionMode::Hidden;
-        } else {
-            emit_pose(OverlayId::Desktop, self.desktop_pose, out);
-            emit_width(OverlayId::Desktop, self.desktop_size.0, out);
-            emit_vis(OverlayId::Desktop, true, out);
-            self.mode = InteractionMode::Idle;
-        }
-    }
-
-    pub(super) fn set_keyboard_visible(&mut self, visible: bool, out: &mut CommandBuffer) {
-        if visible == self.keyboard_visible {
-            return;
-        }
-        self.keyboard_visible = visible;
-        if visible {
-            self.keyboard_pose = self.compute_keyboard_pose();
-            emit_pose(OverlayId::Keyboard, self.keyboard_pose, out);
-            emit_width(OverlayId::Keyboard, self.config.keyboard.width_meters, out);
-            emit_vis(OverlayId::Keyboard, true, out);
-        } else {
-            if matches!(
-                self.mode,
-                InteractionMode::ClickingOrDragging {
-                    target: OverlayId::Keyboard,
-                    ..
-                }
-            ) {
-                self.mode = InteractionMode::Idle;
-            }
-            self.keyboard.release_all(self.config.keyboard.layout, out);
-            emit_vis(OverlayId::Keyboard, false, out);
-        }
-    }
-
-    pub(super) fn cycle_monitor(&mut self, out: &mut CommandBuffer) {
-        let count = self.monitor_layout.monitors.len();
-        if count == 0 {
-            self.current_monitor_idx = 0;
-            return;
-        }
-        self.current_monitor_idx = (self.current_monitor_idx + 1) % count;
-        self.recompute_desktop_size();
-        self.pointer.reset_hover();
-        out.push(AppCommand::SwitchMonitor {
-            index: self.current_monitor_idx,
-        });
-        emit_width(OverlayId::Desktop, self.desktop_size.0, out);
-        self.sync_keyboard_pose(out);
-    }
-
-    pub(super) fn reset_pose(&mut self, hmd_pose: Affine3A, out: &mut CommandBuffer) {
-        self.desktop_pose = math::hmd_front_pose(hmd_pose, DEFAULT_OVERLAY_DISTANCE);
-        emit_pose(OverlayId::Desktop, self.desktop_pose, out);
-        if !self.desktop_visible {
-            self.desktop_visible = true;
-            emit_vis(OverlayId::Desktop, true, out);
-            self.mode = InteractionMode::Idle;
-        }
-        self.sync_keyboard_pose(out);
     }
 
     pub(super) fn sync_high_priority_and_laser(

@@ -1,12 +1,14 @@
 mod captured_texture;
+mod capturer_lifecycle;
 pub mod delayed_release;
+pub mod frame_compat;
 pub mod frame_handler;
 pub mod frame_pool;
 pub mod triple_buffer;
 pub mod triple_core;
 
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
 use arc_swap::ArcSwap;
 
@@ -26,8 +28,10 @@ pub struct WgcCapturer {
     active_display_slot: Option<Arc<TripleBufferSlot>>,
     delayed_release: DelayedReleaseQueue<Arc<TripleBufferSlot>>,
     capture_fps: Arc<AtomicU32>,
+    paused: Arc<AtomicBool>,
     current_hmonitor: Option<isize>,
     last_frame_index: u64,
+    preferred_adapter: Option<u32>,
     d3d: D3dContext,
 }
 
@@ -41,8 +45,10 @@ impl WgcCapturer {
             active_display_slot: None,
             delayed_release: DelayedReleaseQueue::new(DEFAULT_DELAY_FRAMES),
             capture_fps: Arc::new(AtomicU32::new(capture_fps.max(1))),
+            paused: Arc::new(AtomicBool::new(false)),
             current_hmonitor: None,
             last_frame_index: 0,
+            preferred_adapter: None,
             d3d,
         }
     }
@@ -53,12 +59,24 @@ impl WgcCapturer {
         &self.d3d
     }
 
+    /// Sets the optional DXGI adapter index preferred when recreating the D3D11 device.
+    pub fn set_preferred_adapter(&mut self, adapter_index: Option<u32>) {
+        self.preferred_adapter = adapter_index;
+    }
+
+    /// Returns the preferred DXGI adapter index used for device recreation.
+    #[must_use]
+    pub const fn preferred_adapter(&self) -> Option<u32> {
+        self.preferred_adapter
+    }
+
     /// Starts capturing the specified monitor `hmonitor`.
     pub fn start_monitor(&mut self, hmonitor: isize) -> PlatformResult<()> {
         self.stop();
 
-        let (session, slot_store) =
-            WgcSession::start(&self.d3d, hmonitor, Arc::clone(&self.capture_fps))?;
+        let capture_fps = Arc::clone(&self.capture_fps);
+        let paused = Arc::clone(&self.paused);
+        let (session, slot_store) = WgcSession::start(&self.d3d, hmonitor, capture_fps, paused)?;
 
         self.slot_store = Some(slot_store);
         self.session = Some(session);
@@ -72,27 +90,6 @@ impl WgcCapturer {
         self.start_monitor(hmonitor)
     }
 
-    /// Stops the active WGC session and retires its active display triple buffer
-    /// into the deferred release queue.
-    pub fn stop(&mut self) {
-        self.session = None;
-        self.current_hmonitor = None;
-        let retired_active = self.active_display_slot.take();
-        if let Some(prev) = retired_active.as_ref() {
-            self.delayed_release
-                .push(self.last_frame_index, Arc::clone(prev));
-        }
-        if let Some(store) = self.slot_store.take() {
-            let old = store.load_full();
-            let already_pushed = retired_active
-                .as_ref()
-                .is_some_and(|prev| Arc::ptr_eq(prev, &old));
-            if !already_pushed {
-                self.delayed_release.push(self.last_frame_index, old);
-            }
-        }
-    }
-
     /// Acquires the latest completed frame from the triple buffer if a new frame
     /// has arrived since the last call (single consumer; zero heap allocations on steady state).
     ///
@@ -102,8 +99,9 @@ impl WgcCapturer {
     #[must_use]
     pub fn try_acquire_latest_texture(&mut self) -> Option<CapturedTexture> {
         let store = self.slot_store.as_ref()?;
-        let slot = store.load_full();
-        let next_idx = slot.acquire_display()?;
+        let slot_guard = store.load();
+        let next_idx = slot_guard.acquire_display()?;
+        let slot = Arc::clone(&*slot_guard);
         match &self.active_display_slot {
             Some(prev) if Arc::ptr_eq(prev, &slot) => {}
             Some(_) => {
@@ -143,6 +141,17 @@ impl WgcCapturer {
         self.capture_fps.store(fps.max(1), Ordering::Relaxed);
     }
 
+    /// Pauses or resumes WGC GPU copies while keeping the capture session alive.
+    pub fn set_paused(&self, paused: bool) {
+        self.paused.store(paused, Ordering::Release);
+    }
+
+    /// Returns `true` while WGC frame copies are paused.
+    #[must_use]
+    pub fn is_paused(&self) -> bool {
+        self.paused.load(Ordering::Acquire)
+    }
+
     /// Returns the current `capture_fps` throttle setting.
     #[must_use]
     pub fn capture_fps(&self) -> u32 {
@@ -161,28 +170,5 @@ impl WgcCapturer {
     #[must_use]
     pub const fn current_hmonitor(&self) -> Option<isize> {
         self.current_hmonitor
-    }
-
-    /// Tears down all GPU/WGC resources and recreates [`D3dContext`] without
-    /// starting monitor capture yet.
-    pub fn recreate_d3d_device(&mut self) -> PlatformResult<()> {
-        self.session = None;
-        self.current_hmonitor = None;
-        self.slot_store = None;
-        self.active_display_slot = None;
-        let _ = self.delayed_release.drain_all();
-        self.d3d = D3dContext::new()?;
-        Ok(())
-    }
-
-    /// Tears down all GPU/WGC resources, recreates [`D3dContext`], and restarts
-    /// capture on `hmonitor` (or the previously captured monitor if `None`).
-    pub fn recover_device(&mut self, hmonitor: Option<isize>) -> PlatformResult<()> {
-        let target = hmonitor.or(self.current_hmonitor);
-        self.recreate_d3d_device()?;
-        if let Some(mon) = target {
-            self.start_monitor(mon)?;
-        }
-        Ok(())
     }
 }

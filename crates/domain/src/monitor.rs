@@ -29,7 +29,11 @@ impl MonitorLayout {
     #[must_use]
     pub fn from_monitors(rects: &[MonitorRect]) -> Self {
         let mut monitors = ArrayVec::new();
-        for rect in rects.iter().take(MAX_MONITORS) {
+        for rect in rects
+            .iter()
+            .filter(|r| r.width > 0 && r.height > 0)
+            .take(MAX_MONITORS)
+        {
             monitors.push(*rect);
         }
         if monitors.is_empty() {

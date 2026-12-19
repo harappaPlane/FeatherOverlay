@@ -1,13 +1,13 @@
-use glam::{Affine3A, Vec3};
+use glam::Vec3;
 
 use crate::commands::{AppCommand, CommandBuffer};
 use crate::keyboard_layout::KeyboardLayout;
 use crate::math::{self, RayHit};
-use crate::types::{ControllerSample, DeviceRole, FrameInput, Hand, LaserVisual, OverlayId};
+use crate::types::{DeviceRole, FrameInput, Hand, LaserVisual, OverlayId};
 use crate::wrist::{self, WRIST_ASPECT_RATIO};
 
-use super::wrist_actions::execute_wrist_action;
-use super::{AppState, InteractionMode};
+use super::AppState;
+use super::wrist_interact;
 
 fn hand_role(hand: Hand) -> DeviceRole {
     match hand {
@@ -20,6 +20,7 @@ fn hand_role(hand: Hand) -> DeviceRole {
 pub(super) fn update_wrist_and_raycast(
     state: &mut AppState,
     input: &FrameInput,
+    wall_clock_sec: Option<u64>,
     out: &mut CommandBuffer,
 ) -> Option<(Hand, RayHit)> {
     let wrist_hand = state.config.wrist.hand;
@@ -27,7 +28,8 @@ pub(super) fn update_wrist_and_raycast(
     let hmd_pos = glam::Vec3::from(input.hmd_pose.translation);
 
     let (next_visible, wrist_world) = if attached.valid && state.config.wrist.enabled {
-        let world = wrist::wrist_world_transform(attached.pose, &state.config.wrist);
+        let anchor = attached.wrist_anchor_pose();
+        let world = wrist::wrist_world_transform(anchor, &state.config.wrist);
         let vis = wrist::update_wrist_visibility(
             state.wrist.visible,
             world,
@@ -41,17 +43,19 @@ pub(super) fn update_wrist_and_raycast(
 
     if next_visible != state.wrist.visible {
         state.wrist.visible = next_visible;
-        out.push(AppCommand::SetOverlayVisible {
-            target: OverlayId::Wrist,
-            visible: next_visible,
-        });
         if next_visible {
+            state.wrist.pending_show = true;
             state.wrist.dirty = true;
             state.wrist.last_rel_transform = None;
             state.wrist.last_width_meters = None;
         } else {
+            state.wrist.pending_show = false;
             state.wrist.hovered_btn = None;
             state.wrist.pressed_btn = None;
+            out.push(AppCommand::SetOverlayVisible {
+                target: OverlayId::Wrist,
+                visible: false,
+            });
         }
     }
 
@@ -84,9 +88,10 @@ pub(super) fn update_wrist_and_raycast(
         });
     }
 
-    let now_sec = input.now_ms / 1000;
-    if state.wrist.last_clock_sec != Some(now_sec) {
-        state.wrist.last_clock_sec = Some(now_sec);
+    if let Some(sec) = wall_clock_sec
+        && state.wrist.last_clock_sec != Some(sec)
+    {
+        state.wrist.last_clock_sec = Some(sec);
         state.wrist.dirty = true;
     }
     if wrist::batteries_changed(&state.wrist.last_batteries, &input.batteries) {
@@ -116,9 +121,10 @@ pub(super) fn step_wrist_hit(
     out: &mut CommandBuffer,
 ) -> LaserVisual {
     let opp = *state.controller(input, opp_hand);
+    state.pointer.scroll_accum = 0.0;
     let kb_layout = KeyboardLayout::for_kind(state.config.keyboard.layout);
     state.keyboard.update_hover(kb_layout, None, out);
-    step_wrist_interaction(
+    let hand_switched = wrist_interact::step_wrist_interaction(
         state,
         opp_hand,
         hit,
@@ -127,6 +133,9 @@ pub(super) fn step_wrist_hit(
         input.hmd_pose,
         out,
     );
+    if hand_switched {
+        return LaserVisual::default();
+    }
     let (origin, dir) = math::controller_ray(opp.pose);
     math::compute_laser_visual(
         origin,
@@ -134,46 +143,6 @@ pub(super) fn step_wrist_hit(
         Vec3::from(input.hmd_pose.translation),
         Some(hit),
     )
-}
-
-/// Processes pointer hover/click on the wrist watch overlay while isolating OS input.
-fn step_wrist_interaction(
-    state: &mut AppState,
-    opp_hand: Hand,
-    hit: RayHit,
-    ctrl: &ControllerSample,
-    trigger_rising: bool,
-    hmd_pose: Affine3A,
-    out: &mut CommandBuffer,
-) {
-    let hovered = wrist::hit_test_wrist_button(hit.uv, state.wrist.quick_settings_open);
-    let mut pressed = match state.mode {
-        InteractionMode::WristInteracting { pressed_btn, .. } => pressed_btn,
-        _ => None,
-    };
-
-    if pressed.is_none() && trigger_rising {
-        pressed = hovered;
-    } else if pressed.is_some() && !ctrl.trigger_value.is_finite() {
-        pressed = None;
-    } else if pressed.is_some()
-        && ctrl.trigger_value <= state.config.input.trigger_release_threshold
-        && let Some(action) = pressed.take()
-        && hovered == Some(action)
-    {
-        execute_wrist_action(state, action, hmd_pose, out);
-    }
-
-    if state.wrist.hovered_btn != hovered || state.wrist.pressed_btn != pressed {
-        state.wrist.hovered_btn = hovered;
-        state.wrist.pressed_btn = pressed;
-        state.wrist.dirty = true;
-    }
-    state.mode = InteractionMode::WristInteracting {
-        hand: opp_hand,
-        hovered_btn: hovered,
-        pressed_btn: pressed,
-    };
 }
 
 /// Clears residual hover/press state when wrist interaction is not active this tick.
@@ -190,5 +159,12 @@ pub(super) fn flush_wrist_redraw(state: &mut AppState, out: &mut CommandBuffer) 
     if state.wrist.visible && state.wrist.dirty {
         state.wrist.dirty = false;
         out.push(AppCommand::RedrawWristUi);
+    }
+    if state.wrist.visible && state.wrist.pending_show {
+        state.wrist.pending_show = false;
+        out.push(AppCommand::SetOverlayVisible {
+            target: OverlayId::Wrist,
+            visible: true,
+        });
     }
 }

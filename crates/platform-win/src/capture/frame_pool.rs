@@ -35,10 +35,11 @@ pub struct WgcSession {
 impl WgcSession {
     /// Creates and starts a WGC capture session for `hmonitor`, returning the
     /// active session and its shared lock-free [`ArcSwap<TripleBufferSlot>`].
-    pub fn start(
+    pub(crate) fn start(
         d3d: &D3dContext,
         hmonitor: isize,
         capture_fps: Arc<AtomicU32>,
+        paused: Arc<AtomicBool>,
     ) -> PlatformResult<(Self, Arc<ArcSwap<TripleBufferSlot>>)> {
         let item = create_capture_item_for_monitor(hmonitor)?;
         let initial_size = item
@@ -112,6 +113,7 @@ impl WgcSession {
                 capture_fps,
                 slot_store: Arc::clone(&slot_store),
                 stopped: Arc::clone(&wgc.stopped),
+                paused,
             },
         )?;
         wgc.frame_arrived_token = Some(frame_arrived_token);

@@ -1,38 +1,54 @@
 mod actions;
 pub mod pose;
 
+use std::cell::Cell;
 use std::ffi::CStr;
 use std::path::Path;
 
-use domain::{ControllerSample, DeviceBattery, FrameInput, MAX_TRACKED_DEVICES};
-use glam::{Affine3A, Vec2};
-
-pub use crate::input::actions::build_active_action_sets;
-
 use crate::context::{VrContext, path_to_cstring};
 use crate::error::{VrError, VrResult};
+pub use crate::input::actions::build_active_action_sets;
 use crate::input::actions::{
-    ACT_GRAB, ACT_POSE_HAND, ACT_RESET_OVERLAY_POSE, ACT_RIGHT_CLICK_MOD, ACT_SCROLL_OR_DEPTH,
-    ACT_SWITCH_MONITOR, ACT_TOGGLE_KEYBOARD, ACT_TOGGLE_OVERLAY, ACT_TRIGGER, SOURCE_LEFT_HAND,
-    SOURCE_RIGHT_HAND, get_action, get_action_set, get_input_source, read_analog, read_digital,
-    read_pose,
+    ACT_GRAB, ACT_POSE_HAND, ACT_RIGHT_CLICK_MOD, ACT_SCROLL_OR_DEPTH, ACT_TOGGLE_OVERLAY,
+    ACT_TRIGGER, SOURCE_LEFT_HAND, SOURCE_RIGHT_HAND, get_action, get_action_set, get_input_source,
+    read_analog, read_digital, read_pose,
 };
-use crate::input::pose::poll_hmd_pose;
+use crate::input::pose::poll_device_poses;
 use crate::openvr_capi::{
     VR_INPUT_ERROR_NONE, VR_IVRInput_FnTable, VRActionHandle_t, VRActionSetHandle_t,
     VRActiveActionSet_t, VRInputValueHandle_t,
 };
-
+use domain::{ControllerSample, DeviceBattery, FrameInput, MAX_TRACKED_DEVICES};
+use glam::{Affine3A, Vec2};
 /// Always-active low-priority action set path.
 pub const ACTION_SET_GLOBAL: &CStr = c"/actions/global";
 /// High-priority action set active during hover/click/grab/wrist interactions.
 pub const ACTION_SET_OVERLAY_ACTIVE: &CStr = c"/actions/overlay_active";
-
 /// Priority for `/actions/global`.
 pub const PRIORITY_GLOBAL: i32 = 0;
 /// Priority for `/actions/overlay_active` (suppresses input leakage into VR games).
 pub const PRIORITY_OVERLAY_ACTIVE: i32 = 0x0100_0000;
-
+/// Validates that an OpenVR action manifest path is absolute before registration.
+pub fn validate_manifest_path(manifest_path: &Path) -> VrResult<()> {
+    if !manifest_path.is_absolute() {
+        return Err(VrError::InvalidPath(format!(
+            "action manifest path must be absolute: {}",
+            manifest_path.display()
+        )));
+    }
+    Ok(())
+}
+/// Resolves a raw HMD pose, holding the last valid pose through transient tracking loss.
+#[must_use]
+pub fn resolve_hmd_pose(raw: Option<Affine3A>, last_valid: &mut Affine3A) -> Affine3A {
+    match raw {
+        Some(p) if p.is_finite() => {
+            *last_valid = p;
+            p
+        }
+        _ => *last_valid,
+    }
+}
 /// Adapter around OpenVR `IVRInput` managing the 2-tier ActionSet and building `FrameInput`.
 pub struct VrInputAdapter {
     set_global: VRActionSetHandle_t,
@@ -41,18 +57,16 @@ pub struct VrInputAdapter {
     right_source: VRInputValueHandle_t,
     pose_hand: VRActionHandle_t,
     toggle_overlay: VRActionHandle_t,
-    toggle_keyboard: VRActionHandle_t,
-    grab: VRActionHandle_t,
-    switch_monitor: VRActionHandle_t,
-    reset_overlay_pose: VRActionHandle_t,
     trigger: VRActionHandle_t,
+    grab: VRActionHandle_t,
     right_click_mod: VRActionHandle_t,
     scroll_or_depth: VRActionHandle_t,
+    last_hmd_pose: Cell<Affine3A>,
 }
-
 impl VrInputAdapter {
     /// Registers `actions.json` and resolves all action set, source, and action handles.
     pub fn new(ctx: &VrContext, manifest_path: &Path) -> VrResult<Self> {
+        validate_manifest_path(manifest_path)?;
         let c_path = path_to_cstring(manifest_path)?;
         // SAFETY: `input_fn` is valid for the lifetime of `ctx`.
         let input = unsafe { &*ctx.input_fn() };
@@ -78,16 +92,13 @@ impl VrInputAdapter {
             right_source: get_input_source(input, SOURCE_RIGHT_HAND)?,
             pose_hand: get_action(input, ACT_POSE_HAND)?,
             toggle_overlay: get_action(input, ACT_TOGGLE_OVERLAY)?,
-            toggle_keyboard: get_action(input, ACT_TOGGLE_KEYBOARD)?,
-            grab: get_action(input, ACT_GRAB)?,
-            switch_monitor: get_action(input, ACT_SWITCH_MONITOR)?,
-            reset_overlay_pose: get_action(input, ACT_RESET_OVERLAY_POSE)?,
             trigger: get_action(input, ACT_TRIGGER)?,
+            grab: get_action(input, ACT_GRAB)?,
             right_click_mod: get_action(input, ACT_RIGHT_CLICK_MOD)?,
             scroll_or_depth: get_action(input, ACT_SCROLL_OR_DEPTH)?,
+            last_hmd_pose: Cell::new(Affine3A::IDENTITY),
         })
     }
-
     /// Updates OpenVR action sets and builds a per-tick [`FrameInput`] snapshot.
     pub fn poll_frame_input(
         &self,
@@ -126,9 +137,12 @@ impl VrInputAdapter {
             });
         }
 
-        let hmd_pose = poll_hmd_pose(ctx).unwrap_or(Affine3A::IDENTITY);
-        let left = self.sample_hand(input, self.left_source, high_priority_active);
-        let right = self.sample_hand(input, self.right_source, high_priority_active);
+        let (hmd_raw, left_raw, right_raw) = poll_device_poses(ctx);
+        let mut last_hmd_pose = self.last_hmd_pose.get();
+        let hmd_pose = resolve_hmd_pose(hmd_raw, &mut last_hmd_pose);
+        self.last_hmd_pose.set(last_hmd_pose);
+        let left = self.sample_hand(input, self.left_source, high_priority_active, left_raw);
+        let right = self.sample_hand(input, self.right_source, high_priority_active, right_raw);
 
         Ok(FrameInput {
             now_ms,
@@ -139,12 +153,12 @@ impl VrInputAdapter {
             batteries,
         })
     }
-
     fn sample_hand(
         &self,
         input: &VR_IVRInput_FnTable,
         source: VRInputValueHandle_t,
         high_priority_active: bool,
+        raw_pose: Option<Affine3A>,
     ) -> ControllerSample {
         let (valid, pose) = match read_pose(input, self.pose_hand, source) {
             Some(p) => (true, p),
@@ -158,18 +172,23 @@ impl VrInputAdapter {
         } else {
             (0.0, false, Vec2::ZERO)
         };
-
+        let grab_pressed = if high_priority_active {
+            read_digital(input, self.grab, source)
+        } else {
+            false
+        };
         ControllerSample {
             valid,
             pose,
+            raw_pose,
             trigger_value,
             right_click_mod,
-            grab_pressed: read_digital(input, self.grab, source),
+            grab_pressed,
             stick,
             toggle_overlay: read_digital(input, self.toggle_overlay, source),
-            toggle_keyboard: read_digital(input, self.toggle_keyboard, source),
-            switch_monitor: read_digital(input, self.switch_monitor, source),
-            reset_overlay_pose: read_digital(input, self.reset_overlay_pose, source),
+            toggle_keyboard: false,
+            switch_monitor: false,
+            reset_overlay_pose: false,
         }
     }
 }

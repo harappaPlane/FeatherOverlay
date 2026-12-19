@@ -36,7 +36,10 @@ pub(crate) unsafe fn create_flat_overlay(
         create_fn(key.as_ptr(), name.as_ptr(), &mut handle)
     })?;
     let bounds = full_d3d11_bounds();
-    unsafe { set_overlay_texture_bounds(overlay_fn, handle, &bounds)? };
+    if let Err(err) = unsafe { set_overlay_texture_bounds(overlay_fn, handle, &bounds) } {
+        unsafe { destroy_if_valid(overlay_fn, handle) };
+        return Err(err);
+    }
     Ok(handle)
 }
 

@@ -44,6 +44,7 @@ pub(super) fn execute_wrist_action(
                             width_meters: state.desktop_size.0,
                         });
                         state.sync_keyboard_pose(out);
+                        state.sync_desktop_bar_pose(out);
                     }
                     WristButtonAction::AdjustOpacity(_) => {
                         out.push(AppCommand::SetOverlayAlpha {
@@ -52,7 +53,7 @@ pub(super) fn execute_wrist_action(
                         });
                     }
                     WristButtonAction::ToggleKeyboardLayout => {
-                        state.keyboard.release_all(prev_layout, out);
+                        state.keyboard.release_all_silent(prev_layout, out);
                         out.push(AppCommand::SetKeyboardLayout(state.config.keyboard.layout));
                     }
                     _ => {}

@@ -144,7 +144,7 @@ fn external_hot_reload_syncs_keyboard_and_wrist_dimensions() {
     cfg.keyboard.width_meters = 1.15;
     state.tick(&wrist_frame(140, left, ray_missing_all()), &cfg, &mut cmds);
     assert!(has_width(&cmds, OverlayId::Keyboard, 1.15));
-    assert!(!has_kb_transform(&cmds));
+    assert!(has_kb_transform(&cmds));
 
     // keyboard.tilt_degrees hot-reload
     let pose_before_tilt = state.keyboard_pose;

@@ -48,11 +48,8 @@ pub(crate) const SOURCE_RIGHT_HAND: &CStr = c"/user/hand/right";
 
 pub(crate) const ACT_POSE_HAND: &CStr = c"/actions/global/in/pose_hand";
 pub(crate) const ACT_TOGGLE_OVERLAY: &CStr = c"/actions/global/in/toggle_overlay";
-pub(crate) const ACT_TOGGLE_KEYBOARD: &CStr = c"/actions/global/in/toggle_keyboard";
-pub(crate) const ACT_GRAB: &CStr = c"/actions/global/in/grab";
-pub(crate) const ACT_SWITCH_MONITOR: &CStr = c"/actions/global/in/switch_monitor";
-pub(crate) const ACT_RESET_OVERLAY_POSE: &CStr = c"/actions/global/in/reset_overlay_pose";
 pub(crate) const ACT_TRIGGER: &CStr = c"/actions/overlay_active/in/trigger";
+pub(crate) const ACT_GRAB: &CStr = c"/actions/overlay_active/in/grab";
 pub(crate) const ACT_RIGHT_CLICK_MOD: &CStr = c"/actions/overlay_active/in/right_click_mod";
 pub(crate) const ACT_SCROLL_OR_DEPTH: &CStr = c"/actions/overlay_active/in/scroll_or_depth";
 
@@ -129,7 +126,7 @@ pub(crate) fn read_digital(
     let sz = std::mem::size_of::<InputDigitalActionData_t>() as u32;
     // SAFETY: `data` and `sz` match `InputDigitalActionData_t`.
     let err = unsafe { f(action, &mut data, sz, source) };
-    err == VR_INPUT_ERROR_NONE && data.bActive && data.bState
+    err == VR_INPUT_ERROR_NONE && data.bActive != 0 && data.bState != 0
 }
 
 pub(crate) fn read_analog(
@@ -144,7 +141,7 @@ pub(crate) fn read_analog(
     let sz = std::mem::size_of::<InputAnalogActionData_t>() as u32;
     // SAFETY: `data` and `sz` match `InputAnalogActionData_t`.
     let err = unsafe { f(action, &mut data, sz, source) };
-    if err == VR_INPUT_ERROR_NONE && data.bActive {
+    if err == VR_INPUT_ERROR_NONE && data.bActive != 0 {
         data
     } else {
         InputAnalogActionData_t::default()
@@ -171,7 +168,7 @@ pub(crate) fn read_pose(
             source,
         )
     };
-    if err != VR_INPUT_ERROR_NONE || !data.bActive {
+    if err != VR_INPUT_ERROR_NONE || data.bActive == 0 {
         return None;
     }
     tracked_pose_to_affine(&data.pose)

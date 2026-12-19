@@ -111,3 +111,89 @@ fn config_rejects_invalid_invariants_and_out_of_range() {
         assert!(matches!(c.validate(), Err(ConfigError::OutOfRange { .. })));
     }
 }
+
+/// `hide == show + 5.0` must pass despite `f32` decimal rounding (P1-10).
+#[test]
+fn hide_angle_plus_five_decimal_boundaries_pass() {
+    let valid_pairs = [
+        (27.01_f32, 32.01_f32),
+        (20.01, 25.01),
+        (60.03, 65.03),
+        (50.0, 55.0),
+        (20.0, 25.0),
+        (80.0, 85.0),
+    ];
+    for (show, hide) in valid_pairs {
+        let mut cfg = AppConfig::default();
+        cfg.wrist.show_angle_deg = show;
+        cfg.wrist.hide_angle_deg = hide;
+        assert_eq!(cfg.validate(), Ok(()), "show={show}, hide={hide}");
+    }
+}
+
+/// Every 0.01-degree `show` in `20.00..=80.00`, `hide` from `f64` then `f32`.
+#[test]
+fn hide_angle_plus_five_sweep_all_pass() {
+    let mut checked = 0u32;
+    for k in 0..=6000u32 {
+        let show_f64 = 20.0_f64 + f64::from(k) * 0.01;
+        let show = show_f64 as f32;
+        let hide = (show_f64 + 5.0) as f32;
+        let mut cfg = AppConfig::default();
+        cfg.wrist.show_angle_deg = show;
+        cfg.wrist.hide_angle_deg = hide;
+        assert_eq!(cfg.validate(), Ok(()), "show={show}, hide={hide}, k={k}");
+        checked += 1;
+    }
+    assert!(checked > 0, "sweep did not execute any iteration");
+    assert_eq!(checked, 6001, "sweep must cover k = 0..=6000");
+}
+
+/// Clearly-below-tolerance pairs stay `InvalidInvariant`; below-min stays `OutOfRange`.
+#[test]
+fn hide_angle_below_tolerance_is_rejected() {
+    let invariant_pairs = [
+        (27.01_f32, 32.00_f32),
+        (50.0, 54.999),
+        (20.1, 25.099),
+        (80.0, 84.999),
+    ];
+    for (show, hide) in invariant_pairs {
+        let mut cfg = AppConfig::default();
+        cfg.wrist.show_angle_deg = show;
+        cfg.wrist.hide_angle_deg = hide;
+        assert!(
+            matches!(cfg.validate(), Err(ConfigError::InvalidInvariant { .. })),
+            "expected show={show}, hide={hide} to be InvalidInvariant"
+        );
+    }
+
+    // 24.999 is below the inclusive 25.0 minimum, so range wins over invariant.
+    let mut below_min = AppConfig::default();
+    below_min.wrist.show_angle_deg = 20.0;
+    below_min.wrist.hide_angle_deg = 24.999;
+    assert!(matches!(
+        below_min.validate(),
+        Err(ConfigError::OutOfRange { .. })
+    ));
+}
+
+/// Non-finite wrist angles must never slip past range validation.
+#[test]
+fn hide_angle_non_finite_values_are_out_of_range() {
+    for bad in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+        let mut bad_show = AppConfig::default();
+        bad_show.wrist.show_angle_deg = bad;
+        assert!(matches!(
+            bad_show.validate(),
+            Err(ConfigError::OutOfRange { .. })
+        ));
+
+        let mut bad_hide = AppConfig::default();
+        bad_hide.wrist.hide_angle_deg = bad;
+        assert!(matches!(
+            bad_hide.validate(),
+            Err(ConfigError::OutOfRange { .. })
+        ));
+    }
+}

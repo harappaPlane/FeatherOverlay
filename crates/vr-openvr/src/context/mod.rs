@@ -4,8 +4,9 @@ use std::path::Path;
 use std::time::Duration;
 
 pub use helpers::{
-    DEFAULT_RETRY_INTERVAL, RETRY_SLEEP_STEP, VrEventAction, is_retryable_init_error,
-    path_to_cstring, poll_events_from_table, sleep_interruptible,
+    DEFAULT_RETRY_INTERVAL, RETRY_SLEEP_STEP, VrEventAction, dxgi_adapter_index_from_table,
+    is_retryable_init_error, path_to_cstring, poll_events_from_table,
+    set_application_auto_launch_from_table, sleep_interruptible,
 };
 
 use crate::context::helpers::{ResolvedFnTables, resolve_fn_tables};
@@ -127,8 +128,17 @@ impl VrContext {
         poll_events_from_table(sys)
     }
 
+    /// Returns the DXGI adapter index reported by OpenVR (`IVRSystem::GetDXGIOutputInfo`).
+    #[must_use]
+    pub fn dxgi_adapter_index(&self) -> Option<u32> {
+        // SAFETY: `self.system` is valid for the lifetime of `self`.
+        let sys = unsafe { &*self.system };
+        dxgi_adapter_index_from_table(sys)
+    }
+
     /// Registers a `.vrmanifest` file with SteamVR via `IVRApplications::AddApplicationManifest`.
     pub fn register_manifest(&self, manifest_path: &Path, temporary: bool) -> VrResult<()> {
+        crate::input::validate_manifest_path(manifest_path)?;
         let c_path = path_to_cstring(manifest_path)?;
         // SAFETY: `self.applications` is valid for the lifetime of `self`.
         let apps = unsafe { &*self.applications };
@@ -147,6 +157,13 @@ impl VrContext {
             });
         }
         Ok(())
+    }
+
+    /// Enables or disables SteamVR auto-launch for `app_key` via `IVRApplications`.
+    pub fn set_application_auto_launch(&self, app_key: &str, auto_launch: bool) -> VrResult<()> {
+        // SAFETY: `self.applications` is valid for the lifetime of `self`.
+        let apps = unsafe { &*self.applications };
+        set_application_auto_launch_from_table(apps, app_key, auto_launch)
     }
 
     pub(crate) fn system_fn(&self) -> *const VR_IVRSystem_FnTable {

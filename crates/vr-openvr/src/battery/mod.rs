@@ -1,9 +1,12 @@
+mod collect;
 mod query;
 
 use arrayvec::ArrayVec;
 use domain::{DeviceBattery, DeviceRole, MAX_TRACKED_DEVICES};
 
+pub use crate::battery::collect::collect_battery_entries;
 use crate::battery::query::query_openvr_batteries;
+pub use crate::battery::query::sanitize_battery_sample;
 use crate::context::VrContext;
 use crate::openvr_capi::{
     TRACKED_CONTROLLER_ROLE_LEFT_HAND, TRACKED_CONTROLLER_ROLE_RIGHT_HAND,
@@ -16,6 +19,9 @@ pub const MIN_BATTERY_POLL_SECS: u32 = 5;
 
 /// Maximum allowed battery polling interval (seconds).
 pub const MAX_BATTERY_POLL_SECS: u32 = 60;
+
+/// Maximum number of generic trackers that may reserve battery display slots.
+pub const MAX_TRACKER_BATTERIES: u8 = (MAX_TRACKED_DEVICES - 3) as u8;
 
 /// Battery status paired with its OpenVR tracked device index and logical role.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -144,45 +150,5 @@ pub const fn classify_device_role(
         },
         TRACKED_DEVICE_CLASS_GENERIC_TRACKER => Some(DeviceRole::Tracker(tracker_ordinal)),
         _ => None,
-    }
-}
-
-/// Filters raw tracked-device samples and assigns compact tracker ordinals without gaps.
-///
-/// Trackers that do not provide battery status are skipped before advancing `tracker_ordinal`.
-pub fn collect_battery_entries(
-    devices: impl IntoIterator<Item = RawDeviceBattery>,
-    out: &mut ArrayVec<TrackedDeviceBattery, MAX_TRACKED_DEVICES>,
-) {
-    let mut tracker_ordinal: u8 = 0;
-    for dev in devices {
-        if out.is_full() {
-            break;
-        }
-        if !dev.provides_battery {
-            continue;
-        }
-        let Some(role) =
-            classify_device_role(dev.device_class, dev.controller_role, tracker_ordinal)
-        else {
-            continue;
-        };
-        let level = if dev.level.is_finite() {
-            dev.level.clamp(0.0, 1.0)
-        } else {
-            0.0
-        };
-        if matches!(role, DeviceRole::Tracker(_)) {
-            tracker_ordinal = tracker_ordinal.saturating_add(1);
-        }
-        out.push(TrackedDeviceBattery {
-            device_index: dev.device_index,
-            role,
-            battery: DeviceBattery {
-                present: true,
-                level,
-                is_charging: dev.is_charging,
-            },
-        });
     }
 }
