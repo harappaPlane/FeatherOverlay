@@ -10,4 +10,9 @@ glam = { workspace = true }
 serde = { workspace = true }
 
 [dev-dependencies]
+criterion = { workspace = true }
 dhat = { workspace = true }
+
+[[bench]]
+name = "tick_bench"
+harness = false
