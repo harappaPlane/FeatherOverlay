@@ -1,5 +1,6 @@
 pub mod command_executor;
 pub mod config_watcher;
+pub mod desktop_bar_ui;
 pub mod latency;
 pub mod runtime;
 pub mod wrist_ui;
@@ -8,6 +9,9 @@ pub use command_executor::{CommandExecutor, subregion_byte_offset, subregion_row
 pub use config_watcher::{
     ConfigLoadError, ConfigWatcher, DEFAULT_POLL_INTERVAL, atomic_write_config, file_mtime,
     load_config_file,
+};
+pub use desktop_bar_ui::{
+    DESKTOP_BAR_TEX_HEIGHT, DESKTOP_BAR_TEX_WIDTH, DesktopBarRenderer, DesktopBarSnapshot,
 };
 pub use latency::{LATENCY_RING_CAPACITY, LatencySummary, LatencyTracker};
 pub use runtime::{

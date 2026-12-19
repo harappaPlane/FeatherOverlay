@@ -48,11 +48,8 @@ pub(crate) const SOURCE_RIGHT_HAND: &CStr = c"/user/hand/right";
 
 pub(crate) const ACT_POSE_HAND: &CStr = c"/actions/global/in/pose_hand";
 pub(crate) const ACT_TOGGLE_OVERLAY: &CStr = c"/actions/global/in/toggle_overlay";
-pub(crate) const ACT_TOGGLE_KEYBOARD: &CStr = c"/actions/global/in/toggle_keyboard";
-pub(crate) const ACT_GRAB: &CStr = c"/actions/global/in/grab";
-pub(crate) const ACT_SWITCH_MONITOR: &CStr = c"/actions/global/in/switch_monitor";
-pub(crate) const ACT_RESET_OVERLAY_POSE: &CStr = c"/actions/global/in/reset_overlay_pose";
 pub(crate) const ACT_TRIGGER: &CStr = c"/actions/overlay_active/in/trigger";
+pub(crate) const ACT_GRAB: &CStr = c"/actions/overlay_active/in/grab";
 pub(crate) const ACT_RIGHT_CLICK_MOD: &CStr = c"/actions/overlay_active/in/right_click_mod";
 pub(crate) const ACT_SCROLL_OR_DEPTH: &CStr = c"/actions/overlay_active/in/scroll_or_depth";
 

@@ -171,14 +171,11 @@ fn hmd_front_pose_and_grab_resist_nan_singular_and_inverted_clamp_bounds() {
         assert!(pose_is_finite(state.desktop_pose) && pose_is_finite(state.keyboard_pose));
     }
 
-    // Valid grab start followed by singular pose + NaN stick/dt mid-grab must not panic or NaN.
-    let mut c = ControllerSample {
-        valid: true,
-        pose: Affine3A::from_translation(Vec3::new(0.0, 0.0, 0.3)),
-        grab_pressed: true,
-        stick: Vec2::new(0.0, 1.0),
-        ..Default::default()
-    };
+    // Clean non-grab tick resets edge history, then aim at desktop center for a fresh rising edge.
+    let mut c = ray_aimed_at_desktop(&state, Vec2::new(0.5, 0.5));
+    state.tick(&frame(50, c), &cfg, &mut cmds);
+    c.grab_pressed = true;
+    c.stick = Vec2::new(0.0, 1.0);
     state.tick(&frame(100, c), &cfg, &mut cmds);
     assert!(matches!(
         state.mode,

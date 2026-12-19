@@ -12,10 +12,9 @@ pub use crate::input::actions::build_active_action_sets;
 use crate::context::{VrContext, path_to_cstring};
 use crate::error::{VrError, VrResult};
 use crate::input::actions::{
-    ACT_GRAB, ACT_POSE_HAND, ACT_RESET_OVERLAY_POSE, ACT_RIGHT_CLICK_MOD, ACT_SCROLL_OR_DEPTH,
-    ACT_SWITCH_MONITOR, ACT_TOGGLE_KEYBOARD, ACT_TOGGLE_OVERLAY, ACT_TRIGGER, SOURCE_LEFT_HAND,
-    SOURCE_RIGHT_HAND, get_action, get_action_set, get_input_source, read_analog, read_digital,
-    read_pose,
+    ACT_GRAB, ACT_POSE_HAND, ACT_RIGHT_CLICK_MOD, ACT_SCROLL_OR_DEPTH, ACT_TOGGLE_OVERLAY,
+    ACT_TRIGGER, SOURCE_LEFT_HAND, SOURCE_RIGHT_HAND, get_action, get_action_set, get_input_source,
+    read_analog, read_digital, read_pose,
 };
 use crate::input::pose::poll_device_poses;
 use crate::openvr_capi::{
@@ -41,11 +40,8 @@ pub struct VrInputAdapter {
     right_source: VRInputValueHandle_t,
     pose_hand: VRActionHandle_t,
     toggle_overlay: VRActionHandle_t,
-    toggle_keyboard: VRActionHandle_t,
-    grab: VRActionHandle_t,
-    switch_monitor: VRActionHandle_t,
-    reset_overlay_pose: VRActionHandle_t,
     trigger: VRActionHandle_t,
+    grab: VRActionHandle_t,
     right_click_mod: VRActionHandle_t,
     scroll_or_depth: VRActionHandle_t,
 }
@@ -78,11 +74,8 @@ impl VrInputAdapter {
             right_source: get_input_source(input, SOURCE_RIGHT_HAND)?,
             pose_hand: get_action(input, ACT_POSE_HAND)?,
             toggle_overlay: get_action(input, ACT_TOGGLE_OVERLAY)?,
-            toggle_keyboard: get_action(input, ACT_TOGGLE_KEYBOARD)?,
-            grab: get_action(input, ACT_GRAB)?,
-            switch_monitor: get_action(input, ACT_SWITCH_MONITOR)?,
-            reset_overlay_pose: get_action(input, ACT_RESET_OVERLAY_POSE)?,
             trigger: get_action(input, ACT_TRIGGER)?,
+            grab: get_action(input, ACT_GRAB)?,
             right_click_mod: get_action(input, ACT_RIGHT_CLICK_MOD)?,
             scroll_or_depth: get_action(input, ACT_SCROLL_OR_DEPTH)?,
         })
@@ -161,18 +154,23 @@ impl VrInputAdapter {
             (0.0, false, Vec2::ZERO)
         };
 
+        let grab_pressed = if high_priority_active {
+            read_digital(input, self.grab, source)
+        } else {
+            false
+        };
         ControllerSample {
             valid,
             pose,
             raw_pose,
             trigger_value,
             right_click_mod,
-            grab_pressed: read_digital(input, self.grab, source),
+            grab_pressed,
             stick,
             toggle_overlay: read_digital(input, self.toggle_overlay, source),
-            toggle_keyboard: read_digital(input, self.toggle_keyboard, source),
-            switch_monitor: read_digital(input, self.switch_monitor, source),
-            reset_overlay_pose: read_digital(input, self.reset_overlay_pose, source),
+            toggle_keyboard: false,
+            switch_monitor: false,
+            reset_overlay_pose: false,
         }
     }
 }

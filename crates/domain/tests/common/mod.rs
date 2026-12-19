@@ -1,5 +1,8 @@
 #![allow(dead_code)]
 
+pub mod bar_sim;
+pub mod sim;
+
 use domain::wrist::{LAUNCHER_BUTTONS, QUICK_SETTINGS_BUTTONS};
 use domain::{
     AppCommand, AppConfig, AppState, ControllerSample, FrameInput, KeyboardLayout,

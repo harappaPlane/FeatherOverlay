@@ -51,14 +51,16 @@ fn actions_json_defines_required_action_sets_actions_and_bindings() {
     let expected_actions = [
         ("/actions/global/in/pose_hand", "pose"),
         ("/actions/global/in/toggle_overlay", "boolean"),
-        ("/actions/global/in/toggle_keyboard", "boolean"),
-        ("/actions/global/in/grab", "boolean"),
-        ("/actions/global/in/switch_monitor", "boolean"),
-        ("/actions/global/in/reset_overlay_pose", "boolean"),
         ("/actions/overlay_active/in/trigger", "vector1"),
+        ("/actions/overlay_active/in/grab", "boolean"),
         ("/actions/overlay_active/in/right_click_mod", "boolean"),
         ("/actions/overlay_active/in/scroll_or_depth", "vector2"),
     ];
+    assert_eq!(
+        actions.len(),
+        expected_actions.len(),
+        "actions.json must define only the minimal six actions"
+    );
     for (name, ty) in expected_actions {
         assert_eq!(actions.get(name), Some(&ty), "missing/wrong action {name}");
     }

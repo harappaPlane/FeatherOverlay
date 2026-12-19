@@ -33,24 +33,12 @@
       "type": "boolean"
     },
     {
-      "name": "/actions/global/in/toggle_keyboard",
-      "type": "boolean"
-    },
-    {
-      "name": "/actions/global/in/grab",
-      "type": "boolean"
-    },
-    {
-      "name": "/actions/global/in/switch_monitor",
-      "type": "boolean"
-    },
-    {
-      "name": "/actions/global/in/reset_overlay_pose",
-      "type": "boolean"
-    },
-    {
       "name": "/actions/overlay_active/in/trigger",
       "type": "vector1"
+    },
+    {
+      "name": "/actions/overlay_active/in/grab",
+      "type": "boolean"
     },
     {
       "name": "/actions/overlay_active/in/right_click_mod",
@@ -68,11 +56,8 @@
       "/actions/overlay_active": "Active Overlay Interaction",
       "/actions/global/in/pose_hand": "Controller Pointer Pose",
       "/actions/global/in/toggle_overlay": "Toggle Desktop Overlay",
-      "/actions/global/in/toggle_keyboard": "Toggle VR Keyboard",
-      "/actions/global/in/grab": "Grab Overlay",
-      "/actions/global/in/switch_monitor": "Switch Monitor",
-      "/actions/global/in/reset_overlay_pose": "Reset Overlay Pose to HMD Front",
       "/actions/overlay_active/in/trigger": "Click / Drag Trigger",
+      "/actions/overlay_active/in/grab": "Grab Overlay",
       "/actions/overlay_active/in/right_click_mod": "Right-Click Modifier",
       "/actions/overlay_active/in/scroll_or_depth": "Scroll / Grab Depth"
     }
