@@ -17,6 +17,7 @@ fn emitted_move(cmds: &[AppCommand]) -> Option<(i32, i32)> {
 #[test]
 fn right_click_between_left_clicks_prevents_double_click_snap() {
     let mut cfg = AppConfig::default();
+    cfg.input.pointer_smoothing = 0.0;
     cfg.wrist.enabled = false;
     let layout = single_monitor();
     let mut state = AppState::new(cfg, layout.clone());

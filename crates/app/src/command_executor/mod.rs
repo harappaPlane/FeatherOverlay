@@ -5,7 +5,7 @@ use domain::{AppCommand, AppState, KeyboardLayoutKind};
 use platform_win::{
     CapturedTexture, D3dContext, MonitorSnapshot, PlatformResult, WgcCapturer, WinInputSender,
 };
-use vr_openvr::{KeyboardRenderer, OverlayManager};
+use vr_openvr::{KeyboardRenderer, OverlayManager, VrContext, VrInputAdapter};
 use windows::Win32::Graphics::Direct3D11::ID3D11Texture2D;
 
 use crate::config_watcher::ConfigWatcher;
@@ -108,6 +108,8 @@ impl CommandExecutor {
         config_watcher: &ConfigWatcher,
         last_desktop_tex: &mut Option<CapturedTexture>,
         clock_hms: (u8, u8, u8),
+        vr_input: &VrInputAdapter,
+        vr_ctx: &VrContext,
     ) {
         let mut ctx = DispatchCtx {
             state,
@@ -117,6 +119,8 @@ impl CommandExecutor {
             config_watcher,
             last_desktop_tex,
             clock_hms,
+            vr_input,
+            vr_ctx,
         };
         for &cmd in commands {
             self.dispatch_one(cmd, &mut ctx);

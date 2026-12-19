@@ -26,6 +26,7 @@ fn actions_json_includes_en_us_and_ja_jp_localization_for_all_actions() {
         "/actions/overlay_active/in/grab",
         "/actions/overlay_active/in/right_click_mod",
         "/actions/overlay_active/in/scroll_or_depth",
+        "/actions/global/out/haptic",
     ];
 
     for tag in ["en_US", "ja_JP"] {

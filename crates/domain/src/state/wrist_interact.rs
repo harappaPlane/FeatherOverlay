@@ -1,8 +1,8 @@
 use glam::Affine3A;
 
-use crate::commands::CommandBuffer;
+use crate::commands::{CommandBuffer, emit_haptic};
 use crate::math::RayHit;
-use crate::types::{ControllerSample, Hand, WristButtonAction};
+use crate::types::{ControllerSample, Hand, HapticKind, WristButtonAction};
 use crate::wrist;
 
 use super::wrist_actions::execute_wrist_action;
@@ -19,12 +19,14 @@ pub(super) fn step_wrist_interaction(
     hmd_pose: Affine3A,
     out: &mut CommandBuffer,
 ) -> bool {
+    let prev_hovered = state.wrist.hovered_btn;
     let mut hovered = wrist::hit_test_wrist_button(hit.uv, state.wrist.quick_settings_open);
     let mut pressed = match state.mode {
         InteractionMode::WristInteracting { pressed_btn, .. } => pressed_btn,
         _ => None,
     };
     let mut hand_switched = false;
+    let mut confirmed = false;
 
     if pressed.is_none() && trigger_rising {
         pressed = hovered;
@@ -35,7 +37,8 @@ pub(super) fn step_wrist_interaction(
         && let Some(action) = pressed.take()
         && hovered == Some(action)
     {
-        execute_wrist_action(state, action, hmd_pose, out);
+        execute_wrist_action(state, opp_hand, action, hmd_pose, out);
+        confirmed = true;
         hand_switched = action == WristButtonAction::ToggleWristHand;
         if state.config.wrist.hand == opp_hand {
             state.wrist.hovered_btn = None;
@@ -51,6 +54,9 @@ pub(super) fn step_wrist_interaction(
         hovered = wrist::hit_test_wrist_button(hit.uv, state.wrist.quick_settings_open);
     }
 
+    if !confirmed && prev_hovered != hovered && hovered.is_some() {
+        emit_haptic(state, opp_hand, HapticKind::HoverTick, out);
+    }
     if state.wrist.hovered_btn != hovered || state.wrist.pressed_btn != pressed {
         state.wrist.hovered_btn = hovered;
         state.wrist.pressed_btn = pressed;

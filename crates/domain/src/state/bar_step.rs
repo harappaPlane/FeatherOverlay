@@ -1,13 +1,29 @@
 use glam::{Affine3A, Vec3};
 
-use crate::commands::{AppCommand, CommandBuffer};
+use crate::commands::{AppCommand, CommandBuffer, emit_haptic};
 use crate::desktop_bar::{
     DESKTOP_BAR_ASPECT_RATIO, DESKTOP_BAR_WIDTH_METERS, hit_test_desktop_bar,
 };
 use crate::math::{self, RayHit};
-use crate::types::{ControllerSample, DesktopBarAction, Hand, LaserVisual};
+use crate::types::{ControllerSample, DesktopBarAction, Hand, HapticKind, LaserVisual};
 
 use super::{AppState, InteractionMode};
+
+fn infer_hand(state: &AppState, ctrl: &ControllerSample) -> Hand {
+    let raw_origin = Vec3::from(ctrl.pose.translation);
+    match (state.filtered_rays[0], state.filtered_rays[1]) {
+        (Some((left, _)), Some((right, _))) => {
+            if (raw_origin - left).length_squared() <= (raw_origin - right).length_squared() {
+                Hand::Left
+            } else {
+                Hand::Right
+            }
+        }
+        (Some(_), None) => Hand::Left,
+        (None, Some(_)) => Hand::Right,
+        (None, None) => Hand::Left,
+    }
+}
 
 /// Raycasts a controller against the desktop control bar and returns an actionable hit.
 #[must_use]
@@ -15,10 +31,18 @@ pub fn raycast_desktop_bar(
     state: &AppState,
     ctrl: &ControllerSample,
 ) -> Option<(RayHit, DesktopBarAction)> {
+    raycast_desktop_bar_for_hand(state, infer_hand(state, ctrl), ctrl)
+}
+
+pub(super) fn raycast_desktop_bar_for_hand(
+    state: &AppState,
+    hand: Hand,
+    ctrl: &ControllerSample,
+) -> Option<(RayHit, DesktopBarAction)> {
     if !state.desktop_visible || !ctrl.valid {
         return None;
     }
-    let (origin, dir) = math::controller_ray(ctrl.pose);
+    let (origin, dir) = state.controller_ray_for(hand, ctrl);
     let width = DESKTOP_BAR_WIDTH_METERS;
     let height = width / DESKTOP_BAR_ASPECT_RATIO;
     let hit = math::ray_intersect_overlay(origin, dir, state.desktop_bar_pose, width, height)?;
@@ -76,6 +100,7 @@ pub(super) fn step_bar_hit(
     out: &mut CommandBuffer,
 ) -> LaserVisual {
     let monitor_count = state.monitor_layout.monitors.len();
+    let prev_hovered = state.desktop_bar.hovered;
     let mut hovered = hit_test_desktop_bar(
         hit.uv,
         state.desktop_bar.locked,
@@ -90,6 +115,7 @@ pub(super) fn step_bar_hit(
         } if prev_hand == hand => pressed,
         _ => None,
     };
+    let mut confirmed = false;
 
     if pressed.is_none() && trigger_rising {
         pressed = hovered;
@@ -100,6 +126,8 @@ pub(super) fn step_bar_hit(
         && let Some(action) = pressed.take()
         && hovered == Some(action)
     {
+        emit_haptic(state, hand, HapticKind::ButtonConfirm, out);
+        confirmed = true;
         execute_bar_action(state, action, out);
         let count = state.monitor_layout.monitors.len();
         hovered = hit_test_desktop_bar(
@@ -110,6 +138,9 @@ pub(super) fn step_bar_hit(
         );
     }
 
+    if !confirmed && prev_hovered != hovered && hovered.is_some() {
+        emit_haptic(state, hand, HapticKind::HoverTick, out);
+    }
     if state.desktop_bar.hovered != hovered || state.desktop_bar.pressed != pressed {
         state.desktop_bar.hovered = hovered;
         state.desktop_bar.pressed = pressed;
@@ -120,7 +151,7 @@ pub(super) fn step_bar_hit(
         hovered,
         pressed,
     };
-    let (origin, dir) = math::controller_ray(ctrl.pose);
+    let (origin, dir) = state.controller_ray_for(hand, ctrl);
     math::compute_laser_visual(origin, dir, Vec3::from(hmd_pose.translation), Some(hit))
 }
 

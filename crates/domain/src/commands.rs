@@ -1,8 +1,10 @@
 use glam::Affine3A;
 
+use crate::state::AppState;
 pub use crate::types::INITIAL_COMMAND_CAPACITY;
 use crate::types::{
-    DeviceRole, KeyVisualState, KeyboardLayoutKind, LaserVisual, MouseBtn, OverlayId,
+    DeviceRole, Hand, HapticKind, KeyVisualState, KeyboardLayoutKind, LaserVisual, MouseBtn,
+    OverlayId,
 };
 
 /// Pre-allocated reusable command buffer cleared each tick to guarantee 0 allocations.
@@ -67,4 +69,15 @@ pub enum AppCommand {
     RedrawDesktopBar,
     /// Requests asynchronous atomic write-back of `config.toml`.
     SaveConfigAsync,
+    /// Triggers an OpenVR haptic vibration pulse on the given hand.
+    TriggerHaptic { hand: Hand, kind: HapticKind },
+}
+
+/// Pushes a haptic command when haptics are enabled with positive intensity.
+pub fn emit_haptic(state: &AppState, hand: Hand, kind: HapticKind, out: &mut CommandBuffer) {
+    let input = &state.config.input;
+    if input.haptics_enabled && input.haptics_intensity.is_finite() && input.haptics_intensity > 0.0
+    {
+        out.push(AppCommand::TriggerHaptic { hand, kind });
+    }
 }

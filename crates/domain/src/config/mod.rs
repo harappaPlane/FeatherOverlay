@@ -75,6 +75,9 @@ pub struct InputConfig {
     pub grab_min_distance: f32,
     pub grab_max_distance: f32,
     pub grab_smoothing: f32,
+    pub pointer_smoothing: f32,
+    pub haptics_enabled: bool,
+    pub haptics_intensity: f32,
 }
 
 impl Default for InputConfig {
@@ -90,6 +93,9 @@ impl Default for InputConfig {
             grab_min_distance: 0.3,
             grab_max_distance: 4.0,
             grab_smoothing: 0.65,
+            pointer_smoothing: 0.70,
+            haptics_enabled: true,
+            haptics_intensity: 0.60,
         }
     }
 }

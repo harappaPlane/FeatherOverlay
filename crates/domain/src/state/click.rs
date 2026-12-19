@@ -72,9 +72,9 @@ impl AppState {
             return LaserVisual::default();
         }
 
-        let (origin, dir) = math::controller_ray(ctrl.pose);
+        let (origin, dir) = self.controller_ray_for(hand, &ctrl);
         let hmd_pos = Vec3::from(input.hmd_pose.translation);
-        let hit = self.raycast_overlay(&ctrl, target);
+        let hit = self.raycast_overlay(hand, &ctrl, target);
         if target == OverlayId::Desktop {
             if let Some(h) = hit {
                 self.pointer.step_drag(

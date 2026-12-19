@@ -1,18 +1,21 @@
 mod actions;
+mod active_sets;
+mod haptic;
 pub mod pose;
 
 use std::cell::Cell;
 use std::ffi::CStr;
 use std::path::Path;
 
+pub use self::active_sets::build_active_action_sets;
 use crate::context::{VrContext, path_to_cstring};
 use crate::error::{VrError, VrResult};
-pub use crate::input::actions::build_active_action_sets;
 use crate::input::actions::{
     ACT_GRAB, ACT_POSE_HAND, ACT_RIGHT_CLICK_MOD, ACT_SCROLL_OR_DEPTH, ACT_TOGGLE_OVERLAY,
     ACT_TRIGGER, SOURCE_LEFT_HAND, SOURCE_RIGHT_HAND, get_action, get_action_set, get_input_source,
     read_analog, read_digital, read_pose,
 };
+pub use crate::input::actions::{ACT_HAPTIC, trigger_haptic_from_table};
 use crate::input::pose::poll_device_poses;
 use crate::openvr_capi::{
     VR_INPUT_ERROR_NONE, VR_IVRInput_FnTable, VRActionHandle_t, VRActionSetHandle_t,
@@ -61,6 +64,7 @@ pub struct VrInputAdapter {
     grab: VRActionHandle_t,
     right_click_mod: VRActionHandle_t,
     scroll_or_depth: VRActionHandle_t,
+    haptic: VRActionHandle_t,
     last_hmd_pose: Cell<Affine3A>,
 }
 impl VrInputAdapter {
@@ -96,6 +100,7 @@ impl VrInputAdapter {
             grab: get_action(input, ACT_GRAB)?,
             right_click_mod: get_action(input, ACT_RIGHT_CLICK_MOD)?,
             scroll_or_depth: get_action(input, ACT_SCROLL_OR_DEPTH)?,
+            haptic: get_action(input, ACT_HAPTIC)?,
             last_hmd_pose: Cell::new(Affine3A::IDENTITY),
         })
     }

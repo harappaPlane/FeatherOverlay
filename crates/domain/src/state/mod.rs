@@ -20,6 +20,7 @@ use glam::{Affine3A, Vec2, Vec3};
 use crate::config::AppConfig;
 use crate::desktop_bar::{DesktopBarState, desktop_bar_relative_pose};
 use crate::monitor::MonitorLayout;
+use crate::pointer_filter::PointerFilter;
 use crate::types::{DesktopBarAction, FrameInput, Hand, MouseBtn, OverlayId, WristButtonAction};
 use crate::wrist::WristState;
 
@@ -89,6 +90,8 @@ pub struct AppState {
     pub pointer: PointerState,
     pub keyboard: KeyboardState,
     pub wrist: WristState,
+    pub pointer_filters: [PointerFilter; 2],
+    pub filtered_rays: [Option<(Vec3, Vec3)>; 2],
     last_high_priority: bool,
     last_laser_visible: bool,
 }
@@ -124,6 +127,8 @@ impl AppState {
             pointer: PointerState::default(),
             keyboard: KeyboardState::default(),
             wrist: WristState::default(),
+            pointer_filters: [PointerFilter::default(); 2],
+            filtered_rays: [None; 2],
             last_high_priority: false,
             last_laser_visible: false,
         };

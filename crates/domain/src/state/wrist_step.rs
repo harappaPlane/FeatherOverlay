@@ -105,7 +105,7 @@ pub(super) fn update_wrist_and_raycast(
         return None;
     }
     let world = wrist_world?;
-    let (origin, dir) = math::controller_ray(opp.pose);
+    let (origin, dir) = state.controller_ray_for(opp_hand, opp);
     let w = state.config.wrist.width_meters;
     let h = w / WRIST_ASPECT_RATIO;
     math::ray_intersect_overlay(origin, dir, world, w, h).map(|hit| (opp_hand, hit))
@@ -136,7 +136,7 @@ pub(super) fn step_wrist_hit(
     if hand_switched {
         return LaserVisual::default();
     }
-    let (origin, dir) = math::controller_ray(opp.pose);
+    let (origin, dir) = state.controller_ray_for(opp_hand, &opp);
     math::compute_laser_visual(
         origin,
         dir,

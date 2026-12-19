@@ -1,47 +1,15 @@
 use std::ffi::CStr;
 
-use arrayvec::ArrayVec;
 use glam::Affine3A;
 
 use crate::error::{VrError, VrResult};
 use crate::input::pose::tracked_pose_to_affine;
-use crate::input::{PRIORITY_GLOBAL, PRIORITY_OVERLAY_ACTIVE};
 use crate::openvr_capi::{
     INVALID_ACTION_HANDLE, INVALID_ACTION_SET_HANDLE, INVALID_INPUT_VALUE_HANDLE,
     InputAnalogActionData_t, InputDigitalActionData_t, InputPoseActionData_t,
     TRACKING_UNIVERSE_STANDING, VR_INPUT_ERROR_NONE, VR_IVRInput_FnTable, VRActionHandle_t,
-    VRActionSetHandle_t, VRActiveActionSet_t, VRInputValueHandle_t,
+    VRActionSetHandle_t, VRInputValueHandle_t,
 };
-
-/// Builds the active `VRActiveActionSet_t` list for `IVRInput::UpdateActionState`.
-///
-/// Always includes `global_set` at priority `0`; adds `overlay_active_set` at
-/// priority `0x0100_0000` only while `high_priority_active` is `true`.
-#[must_use]
-pub fn build_active_action_sets(
-    global_set: VRActionSetHandle_t,
-    overlay_active_set: VRActionSetHandle_t,
-    high_priority_active: bool,
-) -> ArrayVec<VRActiveActionSet_t, 2> {
-    let mut sets = ArrayVec::new();
-    sets.push(VRActiveActionSet_t {
-        ulActionSet: global_set,
-        ulRestrictedToDevice: INVALID_INPUT_VALUE_HANDLE,
-        ulSecondaryActionSet: INVALID_ACTION_SET_HANDLE,
-        unPadding: 0,
-        nPriority: PRIORITY_GLOBAL,
-    });
-    if high_priority_active {
-        sets.push(VRActiveActionSet_t {
-            ulActionSet: overlay_active_set,
-            ulRestrictedToDevice: INVALID_INPUT_VALUE_HANDLE,
-            ulSecondaryActionSet: INVALID_ACTION_SET_HANDLE,
-            unPadding: 0,
-            nPriority: PRIORITY_OVERLAY_ACTIVE,
-        });
-    }
-    sets
-}
 
 pub(crate) const SOURCE_LEFT_HAND: &CStr = c"/user/hand/left";
 pub(crate) const SOURCE_RIGHT_HAND: &CStr = c"/user/hand/right";
@@ -52,6 +20,7 @@ pub(crate) const ACT_TRIGGER: &CStr = c"/actions/overlay_active/in/trigger";
 pub(crate) const ACT_GRAB: &CStr = c"/actions/overlay_active/in/grab";
 pub(crate) const ACT_RIGHT_CLICK_MOD: &CStr = c"/actions/overlay_active/in/right_click_mod";
 pub(crate) const ACT_SCROLL_OR_DEPTH: &CStr = c"/actions/overlay_active/in/scroll_or_depth";
+pub const ACT_HAPTIC: &CStr = c"/actions/global/out/haptic";
 
 pub(crate) fn get_action_set(
     input: &VR_IVRInput_FnTable,
@@ -172,4 +141,40 @@ pub(crate) fn read_pose(
         return None;
     }
     tracked_pose_to_affine(&data.pose)
+}
+
+/// Triggers a haptic vibration pulse for a resolved action and restricted input source.
+pub fn trigger_haptic_from_table(
+    input: &VR_IVRInput_FnTable,
+    action: VRActionHandle_t,
+    restrict_to_device: VRInputValueHandle_t,
+    duration_secs: f32,
+    frequency_hz: f32,
+    amplitude: f32,
+) -> VrResult<()> {
+    let f = input
+        .TriggerHapticVibrationAction
+        .ok_or(VrError::InterfaceUnavailable {
+            name: "IVRInput::TriggerHapticVibrationAction",
+            code: -1,
+        })?;
+    // SAFETY: `action` and `restrict_to_device` are resolved OpenVR handles.
+    let err = unsafe {
+        f(
+            action,
+            0.0,
+            duration_secs,
+            frequency_hz,
+            amplitude,
+            restrict_to_device,
+        )
+    };
+    if err == VR_INPUT_ERROR_NONE {
+        Ok(())
+    } else {
+        Err(VrError::InputError {
+            op: "TriggerHapticVibrationAction",
+            code: err,
+        })
+    }
 }

@@ -137,15 +137,20 @@ impl AppState {
         self.wrist.dirty = true;
     }
 
+    pub(super) fn controller_ray_for(&self, hand: Hand, ctrl: &ControllerSample) -> (Vec3, Vec3) {
+        self.filtered_rays[hand_idx(hand)].unwrap_or_else(|| math::controller_ray(ctrl.pose))
+    }
+
     pub(super) fn raycast_overlay(
         &self,
+        hand: Hand,
         ctrl: &ControllerSample,
         target: OverlayId,
     ) -> Option<RayHit> {
         if !ctrl.valid || self.desktop_bar.locked {
             return None;
         }
-        let (origin, dir) = math::controller_ray(ctrl.pose);
+        let (origin, dir) = self.controller_ray_for(hand, ctrl);
         match target {
             OverlayId::Desktop if self.desktop_visible => math::ray_intersect_overlay(
                 origin,
@@ -168,12 +173,16 @@ impl AppState {
         }
     }
 
-    pub(super) fn raycast_best(&self, ctrl: &ControllerSample) -> Option<(OverlayId, RayHit)> {
+    pub(super) fn raycast_best(
+        &self,
+        hand: Hand,
+        ctrl: &ControllerSample,
+    ) -> Option<(OverlayId, RayHit)> {
         let kb = self
-            .raycast_overlay(ctrl, OverlayId::Keyboard)
+            .raycast_overlay(hand, ctrl, OverlayId::Keyboard)
             .map(|h| (OverlayId::Keyboard, h));
         let dt = self
-            .raycast_overlay(ctrl, OverlayId::Desktop)
+            .raycast_overlay(hand, ctrl, OverlayId::Desktop)
             .map(|h| (OverlayId::Desktop, h));
         match (kb, dt) {
             (Some(k), Some(d)) => Some(if k.1.distance <= d.1.distance { k } else { d }),
