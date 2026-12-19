@@ -105,13 +105,10 @@ impl AppState {
             if let InteractionMode::ClickingOrDragging {
                 target: OverlayId::Desktop,
                 button,
-                is_dragging,
-                press_screen_px,
                 ..
             } = self.mode
             {
-                self.pointer
-                    .end_click(0, button, is_dragging, press_screen_px, out);
+                self.pointer.cancel_click(button, out);
             }
             self.keyboard.release_all(self.config.keyboard.layout, out);
             self.pointer.reset_hover();
@@ -155,7 +152,33 @@ impl AppState {
         }
     }
 
+    fn cancel_active_interaction(&mut self, out: &mut CommandBuffer) {
+        match self.mode {
+            InteractionMode::ClickingOrDragging {
+                target: OverlayId::Desktop,
+                button,
+                ..
+            } => {
+                self.pointer.cancel_click(button, out);
+                self.mode = InteractionMode::Idle;
+            }
+            InteractionMode::ClickingOrDragging {
+                target: OverlayId::Keyboard,
+                ..
+            } => {
+                self.keyboard
+                    .release_active_key(self.config.keyboard.layout, out);
+                self.mode = InteractionMode::Idle;
+            }
+            InteractionMode::Grabbing { .. } => {
+                self.mode = InteractionMode::Idle;
+            }
+            _ => {}
+        }
+    }
+
     pub(super) fn cycle_monitor(&mut self, out: &mut CommandBuffer) {
+        self.cancel_active_interaction(out);
         let count = self.monitor_layout.monitors.len();
         if count == 0 {
             self.current_monitor_idx = 0;
@@ -172,6 +195,7 @@ impl AppState {
     }
 
     pub(super) fn reset_pose(&mut self, hmd_pose: Affine3A, out: &mut CommandBuffer) {
+        self.cancel_active_interaction(out);
         self.desktop_pose = math::hmd_front_pose(hmd_pose, DEFAULT_OVERLAY_DISTANCE);
         emit_pose(OverlayId::Desktop, self.desktop_pose, out);
         if !self.desktop_visible {

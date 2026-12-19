@@ -35,6 +35,8 @@ pub enum InteractionMode {
         target: OverlayId,
         button: MouseBtn,
         press_screen_px: (i32, i32),
+        raw_press_px: (i32, i32),
+        press_abs: Option<(i32, i32)>,
         is_dragging: bool,
     },
     Grabbing {

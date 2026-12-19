@@ -89,7 +89,7 @@
   - **修正方針**:
     着弾ドットは HMD 方向（または `-ray_dir` = ビームの `y_axis`）を法線 `dot_z` とする球面ビルボード姿勢を構築し、位置オフセットも `hit_point + dot_z * LASER_DOT_Z_OFFSET_METERS`（または `hit_point - ray_dir * LASER_DOT_Z_OFFSET_METERS`）とする。関連テストも `dot_z · (-ray_dir) > 0` を検証するよう更新する。
 
-- [ ] **P0-08: ダブルクリックスナップが次ティックで即座に解除・ドラッグ化される（＋サブピクセル座標ズレ）** (`domain`)
+- [x] **P0-08: ダブルクリックスナップが次ティックで即座に解除・ドラッグ化される（＋サブピクセル座標ズレ）** (`domain`)
   - **該当箇所**:
     - `crates/domain/src/state/pointer.rs:60-112`
     - `crates/domain/src/state/interaction.rs:58-75`
@@ -167,7 +167,7 @@
   - **修正方針**:
     `manifest.vrmanifest` を `"is_dashboard_overlay": true` に修正し、`VR_IVRApplications_FnTable` へ `SetApplicationAutoLaunch`（`IVRApplications_007` スロット検証済み）を追加して `--register-manifest` 時に有効化（またはオプション指定）できるようにする。
 
-- [ ] **P1-03: `tests/zero_alloc.rs` のフェーズ設計バグにより必須パスの大半が未検証** (`domain`)
+- [x] **P1-03: `tests/zero_alloc.rs` のフェーズ設計バグにより必須パスの大半が未検証** (`domain`)
   - **該当箇所**: `crates/domain/tests/zero_alloc.rs:31-160`（`docs/design.md` §8.1）
   - **問題**:
     フェーズ構成ミスにより、10,000 ティックの実行中に以下が **一度も実行されていない**：
@@ -232,7 +232,7 @@
   - **修正方針**:
     `FrameInput` に壁時計秒（例: `clock_sec: u32`）を持たせて `domain` の秒変化トリガーに使う（`now_ms` はモノトニック維持）、あるいは `RedrawWristUi` 発行側/手首表示時のみ壁時計変化で差分発火させる。
 
-- [ ] **P1-09: `domain` ステートマシンのモード間エッジケース競合（グラブ/クリック中グローバル操作・手首遷移・`grab_override`・非表示時クリック履歴）** (`domain`)
+- [x] **P1-09: `domain` ステートマシンのモード間エッジケース競合（グラブ/クリック中グローバル操作・手首遷移・`grab_override`・非表示時クリック履歴）** (`domain`)
   - **該当箇所**:
     - `crates/domain/src/state/mod.rs:156-165`
     - `crates/domain/src/state/lifecycle.rs:81-118, 158-183`
@@ -493,18 +493,24 @@
   - **修正方針**:
     `rebuild_ui_textures` 再試行に短いバックオフ（例: 200ms〜500ms）およびログレート制限を追加する。
 
+- [ ] **P2-21: 左→右→左クリック連続時に右クリックで左クリック履歴をクリアする** (`domain`)
+  - **該当箇所**: `crates/domain/src/state/pointer.rs` (`begin_click`)
+  - **内容**: `double_click_window_ms` 以内に左クリック→右クリック→左クリックを行った場合、`button != MouseBtn::Left` の開始時に `last_left_click_*` をクリアして 2 回目の左クリックが誤スナップしないようにする（Pack A 監査所見）。
+
 ---
 
 ## P3: 低優先度（クリーンアップ・行数上限・ドキュメント・配布整備）
 
-- [ ] **P3-01: 200 行ソフト上限超過 6 ファイルの分割・整理（`check_quality.ps1` 警告ゼロ化）** (`domain`, `vr-openvr`)
+- [ ] **P3-01: 200 行ソフト上限超過ファイルの分割・整理（`check_quality.ps1` 警告ゼロ化）** (`domain`, `vr-openvr`)
   - **対象ファイル**:
-    - `crates/domain/src/math.rs` (217 行)
+    - `crates/domain/src/math.rs` (226 行)
+    - `crates/domain/src/state/interaction.rs` (224 行), `lifecycle.rs` (224 行), `wrist_step.rs` (206 行)
     - `crates/vr-openvr/tests/common/json.rs` (215 行 — `dev-dependencies` に `serde_json` を導入して手書きパーサー置換も推奨)
     - `crates/domain/tests/state_keyboard.rs` (211 行)
     - `crates/domain/tests/wrist_keyboard.rs` (208 行)
     - `crates/domain/src/state/keyboard.rs` (207 行)
     - `crates/domain/tests/state_wrist.rs` (201 行)
+  - **補足**: `wrist_step.rs` の `ToggleWristHand` 実行ティックで旧手首位置のレーザーを 1 フレームだけ返す軽微挙動（Pack A 監査 P3）も整理時に合わせて非表示化を検討。
 
 - [ ] **P3-02: デッドコード・未使用依存・小規模リソースリークの削除** (`platform-win`, `app`, `vr-openvr`)
   - **該当箇所**:
