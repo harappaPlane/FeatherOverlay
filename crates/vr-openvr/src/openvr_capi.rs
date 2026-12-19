@@ -77,8 +77,14 @@ pub const VR_INIT_ERROR_INIT_HMD_NOT_FOUND: i32 = 108;
 pub const VR_INIT_ERROR_INIT_NOT_INITIALIZED: i32 = 109;
 pub const VR_INIT_ERROR_INIT_NO_SERVER_FOR_BACKGROUND_APP: i32 = 121;
 pub const VR_INIT_ERROR_INIT_HMD_NOT_FOUND_PRESENCE_FAILED: i32 = 126;
+pub const VR_INIT_ERROR_INIT_REBOOTING_BUSY: i32 = 137;
 pub const VR_INIT_ERROR_IPC_CONNECT_FAILED: i32 = 301;
+pub const VR_INIT_ERROR_IPC_SHARED_STATE_INIT_FAILED: i32 = 302;
+pub const VR_INIT_ERROR_IPC_COMPOSITOR_INIT_FAILED: i32 = 303;
+pub const VR_INIT_ERROR_IPC_FAILED: i32 = 305;
+pub const VR_INIT_ERROR_IPC_COMPOSITOR_CONNECT_FAILED: i32 = 306;
 pub const VR_INIT_ERROR_IPC_CONNECT_FAILED_AFTER_MULTIPLE_ATTEMPTS: i32 = 308;
+pub const VR_INIT_ERROR_IPC_CONNECT_FAILED_AFTER_TARGET_EXITED: i32 = 309;
 
 /// Row-major 3x4 affine transformation matrix used by OpenVR.
 #[repr(C)]
@@ -460,7 +466,7 @@ type FnVrInitInternal2 = unsafe extern "C" fn(
     peError: *mut i32,
     eApplicationType: i32,
     pStartupInfo: *const c_char,
-) -> isize;
+) -> u32;
 type FnVrShutdownInternal = unsafe extern "C" fn();
 type FnVrGetGenericInterface =
     unsafe extern "C" fn(pchInterfaceVersion: *const c_char, peError: *mut i32) -> *mut c_void;
@@ -515,7 +521,7 @@ impl OpenVrLibrary {
     ///
     /// # Safety
     /// Must be paired with [`Self::shutdown_internal`] on success.
-    pub unsafe fn init_internal2(&self, app_type: i32) -> Result<isize, i32> {
+    pub unsafe fn init_internal2(&self, app_type: i32) -> Result<u32, i32> {
         let mut err: i32 = VR_INIT_ERROR_NONE;
         // SAFETY: Valid pointer to `err`; `pStartupInfo` may be null per OpenVR spec.
         let token = unsafe { (self.vr_init_internal2)(&mut err, app_type, std::ptr::null()) };
