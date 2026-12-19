@@ -178,7 +178,7 @@
   - **修正方針**:
     フェーズを再設計し、全必須コマンド種別が実際に 1 回以上発行されたことをアサートしつつ `total_blocks == 0 && total_bytes == 0` を検証する。
 
-- [ ] **P1-04: 動的解像度変更時の幅更新が最大 2 秒遅延し、無関係なモニター変更でも WGC が不要再起動する** (`app`)
+- [x] **P1-04: 動的解像度変更時の幅更新が最大 2 秒遅延し、無関係なモニター変更でも WGC が不要再起動する** (`app`)
   - **該当箇所**:
     - `crates/app/src/runtime/mod.rs:134-149`
     - `crates/app/src/runtime/recovery.rs:30-61`
@@ -254,7 +254,7 @@
   - **修正方針**:
     `if w.hide_angle_deg + 1e-5 < w.show_angle_deg + 5.0` に修正し、該当境界ペアの単体テストを追加する。
 
-- [ ] **P1-11: `TripleBufferCore`/`TripleBufferSlot` の公開 `&self` SPSC 競合と `SetOverlayTexture` 前スロット返却窓** (`platform-win`)
+- [x] **P1-11: `TripleBufferCore`/`TripleBufferSlot` の公開 `&self` SPSC 競合と `SetOverlayTexture` 前スロット返却窓** (`platform-win`)
   - **該当箇所**:
     - `crates/platform-win/src/capture/triple_core.rs:19-74`
     - `crates/platform-win/src/capture/triple_buffer.rs:134-180`
@@ -345,14 +345,14 @@
   - **修正方針**:
     スタック上の `ArrayVec<MonitorInfo, 16>`（または `32`）を使用する。
 
-- [ ] **P2-04: デスクトップ非表示中も WGC が GPU `CopyResource` + `Flush()` を継続している** (`platform-win`, `app`)
+- [x] **P2-04: デスクトップ非表示中も WGC が GPU `CopyResource` + `Flush()` を継続している** (`platform-win`, `app`)
   - **該当箇所**: `crates/app/src/runtime/mod.rs:134-143`, `crates/platform-win/src/capture/frame_handler.rs:95-99`
   - **問題**:
     デスクトップオーバーレイ非表示中も WGC ワーカースレッドは `capture_fps` で GPU コピー＋フラッシュを継続しており、VR ゲームの GPU 帯域を無駄に消費する。
   - **修正方針**:
     `WgcCapturer` に `paused: Arc<AtomicBool>` を追加し、非表示時は `FrameArrived` 内でフレームを破棄して `CopyResource` + `Flush()` をスキップする（セッション自体は維持し再表示を即座に行う）。
 
-- [ ] **P2-05: レーザー毎ティック冗長 IPC 呼び出しと直アルファテクスチャの黒縁ハロー解消** (`vr-openvr`)
+- [x] **P2-05: レーザー毎ティック冗長 IPC 呼び出しと直アルファテクスチャの黒縁ハロー解消** (`vr-openvr`)
   - **該当箇所**: `crates/vr-openvr/src/overlay/laser.rs:83-169`
   - **問題**:
     1. `apply_laser_visual()` が可視状態無変化でも毎 90Hz ティックで `ShowOverlay`/`HideOverlay` IPC を発行している。

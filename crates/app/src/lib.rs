@@ -18,7 +18,7 @@ pub use runtime::{
     AppError, CliOptions, CtrlHandlerGuard, clamp_hms, current_clock_hms, install_ctrl_handler,
     is_active_loop_mode, is_shutdown_complete, is_stop_requested, mark_shutdown_complete,
     parse_cli_args, request_stop, reset_stop_flag, resolve_path_with_bases, resolve_runtime_path,
-    run, should_refresh_monitors, strip_verbatim_prefix, sync_monitor_topology,
+    run, should_refresh_monitors, should_restart_wgc, strip_verbatim_prefix, sync_monitor_topology,
     target_frame_interval, wait_for_shutdown_complete, wall_clock_hms,
 };
 pub use wrist_ui::{WRIST_TEX_HEIGHT, WRIST_TEX_WIDTH, WristUiRenderer, WristUiSnapshot};

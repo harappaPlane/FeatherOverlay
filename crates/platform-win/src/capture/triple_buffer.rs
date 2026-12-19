@@ -131,11 +131,11 @@ impl TripleBufferState {
 
 /// GPU-backed triple buffer storing 3 `BGRA8` `ID3D11Texture2D` slots for
 /// lock-free WGC producer / OpenVR consumer handoff via [`TripleBufferCore`].
-pub struct TripleBufferSlot {
-    pub core: TripleBufferCore,
-    pub textures: [ID3D11Texture2D; 3],
-    pub width: u32,
-    pub height: u32,
+pub(crate) struct TripleBufferSlot {
+    pub(crate) core: TripleBufferCore,
+    pub(crate) textures: [ID3D11Texture2D; 3],
+    pub(crate) width: u32,
+    pub(crate) height: u32,
 }
 
 // SAFETY: `ID3D11Texture2D` is free-threaded on a multithread-protected D3D11 device,
@@ -145,7 +145,7 @@ unsafe impl Sync for TripleBufferSlot {}
 
 impl TripleBufferSlot {
     /// Allocates 3 `BGRA8` shader-resource textures of `(width, height)`.
-    pub fn new(d3d: &D3dContext, width: u32, height: u32) -> PlatformResult<Self> {
+    pub(crate) fn new(d3d: &D3dContext, width: u32, height: u32) -> PlatformResult<Self> {
         if width == 0 || height == 0 {
             return Err(PlatformError::InvalidArgument(
                 "triple buffer dimensions must be non-zero",
@@ -164,17 +164,17 @@ impl TripleBufferSlot {
 
     /// Producer: slot index exclusively owned for writing (see [`TripleBufferCore::write_index`]).
     #[must_use]
-    pub fn write_index(&self) -> usize {
+    pub(crate) fn write_index(&self) -> usize {
         self.core.write_index()
     }
 
     /// Producer: publishes the written slot (see [`TripleBufferCore::commit_write`]).
-    pub fn commit_write(&self) -> usize {
+    pub(crate) fn commit_write(&self) -> usize {
         self.core.commit_write()
     }
 
     /// Consumer: acquires the latest published slot (see [`TripleBufferCore::acquire_display`]).
-    pub fn acquire_display(&self) -> Option<usize> {
+    pub(crate) fn acquire_display(&self) -> Option<usize> {
         self.core.acquire_display()
     }
 }

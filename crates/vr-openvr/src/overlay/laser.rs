@@ -3,6 +3,7 @@ use glam::{Affine3A, Mat3, Vec3};
 
 use crate::error::{VrError, VrResult};
 use crate::openvr_capi::{VR_IVROverlay_FnTable, VROverlayHandle_t, VRTextureBounds_t};
+pub use crate::overlay::laser_visibility::{LaserVisibilityCache, apply_laser_visual_cached};
 use crate::overlay::raw::{set_transform_absolute, set_visible, set_width};
 use crate::overlay::texture::{set_overlay_raw_rgba, set_overlay_texture_bounds};
 
@@ -78,13 +79,14 @@ pub fn laser_dot_transform(beam_transform: Affine3A, hit_point: Vec3) -> Affine3
 }
 
 /// Generates a 2-split RGBA8 laser beam texture (`width x height`):
-/// upper half (`y < h / 2`) is opaque cyan, lower half (`y >= h / 2`) is transparent `[0, 0, 0, 0]`.
+/// upper half (`y < h / 2`) is opaque cyan, lower half (`y >= h / 2`) is transparent cyan
+/// `[100, 210, 255, 0]` to avoid dark bilinear-filter halos.
 #[must_use]
 pub fn generate_laser_beam_rgba(width: u32, height: u32) -> Vec<u8> {
     let w = width.max(1);
     let h = height.max(1);
     let half = h / 2;
-    let mut buf = vec![0u8; (w as usize) * (h as usize) * 4];
+    let mut buf = [100u8, 210, 255, 0].repeat((w as usize) * (h as usize));
     for y in 0..half {
         for x in 0..w {
             let idx = ((y * w + x) as usize) * 4;
@@ -102,7 +104,7 @@ pub fn generate_laser_dot_rgba(size: u32) -> Vec<u8> {
     if s == 1 {
         return vec![235, 250, 255, 255];
     }
-    let mut buf = vec![0u8; (s as usize) * (s as usize) * 4];
+    let mut buf = [100u8, 210, 255, 0].repeat((s as usize) * (s as usize));
     let center = (s as f32 - 1.0) * 0.5;
     for y in 0..s {
         let dy = y as f32 - center;

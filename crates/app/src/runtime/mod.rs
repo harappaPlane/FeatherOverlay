@@ -24,7 +24,7 @@ pub use self::ctrl_c::{
     wait_for_shutdown_complete,
 };
 pub use self::paths::{resolve_path_with_bases, resolve_runtime_path, strip_verbatim_prefix};
-pub use self::recovery::{should_refresh_monitors, sync_monitor_topology};
+pub use self::recovery::{should_refresh_monitors, should_restart_wgc, sync_monitor_topology};
 use self::session::RuntimeResources;
 
 const MONITOR_POLL_INTERVAL: Duration = Duration::from_secs(2);
@@ -151,15 +151,30 @@ pub fn run(opts: CliOptions) -> Result<(), AppError> {
             clock_hms,
         );
 
+        res.capturer.set_paused(!state.is_desktop_visible());
+
         if state.is_desktop_visible()
             && let Some(tex) = res.capturer.try_acquire_latest_texture()
         {
-            // SAFETY: `res.last_desktop_tex` keeps the `Arc<TripleBufferSlot>` alive until replaced.
-            let _ = unsafe {
+            let last_size = res.last_desktop_tex.as_ref().map(|p| p.size());
+            let resized = recovery::frame_size_changed(last_size, &monitors, &state, tex.size());
+            // SAFETY: `tex` holds an `Arc<TripleBufferSlot>` kept alive in `res.last_desktop_tex` on success.
+            match unsafe {
                 res.overlays
                     .submit_d3d11_texture(OverlayId::Desktop, tex.raw_ptr())
-            };
-            res.last_desktop_tex = Some(tex);
+            } {
+                Ok(()) => {
+                    res.last_desktop_tex = Some(tex);
+                    if resized {
+                        recovery::sync_monitors_on_resize(&mut monitors, &mut state);
+                    }
+                }
+                Err(err) => {
+                    eprintln!("[overlay] submit_d3d11_texture(Desktop) failed: {err}");
+                    let _ = res.overlays.clear_texture(OverlayId::Desktop);
+                    res.last_desktop_tex = None;
+                }
+            }
         }
 
         if res.capturer.is_monitor_closed() || last_monitor_check.elapsed() >= MONITOR_POLL_INTERVAL

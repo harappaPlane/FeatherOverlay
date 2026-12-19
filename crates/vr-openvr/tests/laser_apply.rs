@@ -169,7 +169,8 @@ fn d3d11_texture_bounds_and_laser_beam_and_dot_rgba_generation() {
         (dummy, TEXTURE_TYPE_DIRECTX, COLOR_SPACE_AUTO)
     );
 
-    // 2-split laser beam: upper half opaque, lower half fully transparent (alpha == 0).
+    // 2-split laser beam: upper half opaque, lower half fully transparent (alpha == 0)
+    // with emissive RGB to avoid a black bilinear halo.
     let (bw, bh) = (4_u32, 16_u32);
     let beam = generate_laser_beam_rgba(bw, bh);
     assert_eq!(beam.len(), (bw * bh * 4) as usize);
@@ -179,7 +180,7 @@ fn d3d11_texture_bounds_and_laser_beam_and_dot_rgba_generation() {
             if y < bh / 2 {
                 assert_eq!(beam[idx + 3], 255, "upper ({x},{y}) must be opaque");
             } else {
-                assert_eq!(&beam[idx..idx + 4], &[0, 0, 0, 0]);
+                assert_eq!(&beam[idx..idx + 4], &[100, 210, 255, 0]);
             }
         }
     }
