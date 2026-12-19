@@ -137,10 +137,59 @@ fn collect_battery_entries_clamps_levels_filters_invalid_roles_and_respects_capa
     assert_eq!(out[2].role, DeviceRole::Tracker(2));
     assert_eq!(out[2].battery.level, 0.0);
 
-    // Overflow beyond MAX_TRACKED_DEVICES stops cleanly without panicking.
+    // Overflow beyond tracker cap (MAX_TRACKED_DEVICES - 3) stops cleanly without panicking.
     let many =
         (0..16_u32).map(|i| raw_dev(i, TRACKED_DEVICE_CLASS_GENERIC_TRACKER, 0, true, 0.5, false));
     out.clear();
     collect_battery_entries(many, &mut out);
-    assert_eq!(out.len(), MAX_TRACKED_DEVICES);
+    assert_eq!(out.len(), MAX_TRACKED_DEVICES - 3);
+}
+
+#[test]
+fn six_plus_trackers_do_not_evict_hmd_or_controllers() {
+    let mut devices: Vec<RawDeviceBattery> = (1..=7)
+        .map(|i| raw_dev(i, TRACKED_DEVICE_CLASS_GENERIC_TRACKER, 0, true, 0.5, false))
+        .collect();
+    devices.push(raw_dev(8, TRACKED_DEVICE_CLASS_HMD, 0, true, 0.95, false));
+    devices.push(raw_dev(
+        9,
+        TRACKED_DEVICE_CLASS_CONTROLLER,
+        TRACKED_CONTROLLER_ROLE_LEFT_HAND,
+        true,
+        0.80,
+        false,
+    ));
+    devices.push(raw_dev(
+        10,
+        TRACKED_DEVICE_CLASS_CONTROLLER,
+        TRACKED_CONTROLLER_ROLE_RIGHT_HAND,
+        true,
+        0.70,
+        true,
+    ));
+
+    let mut out: ArrayVec<TrackedDeviceBattery, MAX_TRACKED_DEVICES> = ArrayVec::new();
+    collect_battery_entries(devices, &mut out);
+
+    assert_eq!(out.len(), 8);
+    let find = |role: DeviceRole| out.iter().find(|e| e.role == role);
+    let hmd = find(DeviceRole::Hmd).expect("HMD must be present");
+    assert_eq!(hmd.device_index, 8);
+    assert!((hmd.battery.level - 0.95).abs() < 1e-6);
+    let left = find(DeviceRole::LeftController).expect("left controller must be present");
+    assert_eq!(left.device_index, 9);
+    let right = find(DeviceRole::RightController).expect("right controller must be present");
+    assert_eq!(right.device_index, 10);
+    assert!(right.battery.is_charging);
+
+    let trackers: Vec<&TrackedDeviceBattery> = out
+        .iter()
+        .filter(|e| matches!(e.role, DeviceRole::Tracker(_)))
+        .collect();
+    assert_eq!(trackers.len(), 5);
+    let roles: Vec<DeviceRole> = trackers.iter().map(|e| e.role).collect();
+    let expected: Vec<DeviceRole> = (0..5_u8).map(DeviceRole::Tracker).collect();
+    assert_eq!(roles, expected);
+    let indices: Vec<u32> = trackers.iter().map(|e| e.device_index).collect();
+    assert_eq!(indices, vec![1, 2, 3, 4, 5]);
 }

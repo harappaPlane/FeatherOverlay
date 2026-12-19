@@ -17,6 +17,9 @@ pub const MIN_BATTERY_POLL_SECS: u32 = 5;
 /// Maximum allowed battery polling interval (seconds).
 pub const MAX_BATTERY_POLL_SECS: u32 = 60;
 
+/// Maximum number of generic trackers that may reserve battery display slots.
+pub const MAX_TRACKER_BATTERIES: u8 = (MAX_TRACKED_DEVICES - 3) as u8;
+
 /// Battery status paired with its OpenVR tracked device index and logical role.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct TrackedDeviceBattery {
@@ -155,6 +158,7 @@ pub fn collect_battery_entries(
     out: &mut ArrayVec<TrackedDeviceBattery, MAX_TRACKED_DEVICES>,
 ) {
     let mut tracker_ordinal: u8 = 0;
+    let mut seen_fixed = [false; 3];
     for dev in devices {
         if out.is_full() {
             break;
@@ -162,19 +166,41 @@ pub fn collect_battery_entries(
         if !dev.provides_battery {
             continue;
         }
+        if dev.device_class == TRACKED_DEVICE_CLASS_GENERIC_TRACKER
+            && tracker_ordinal >= MAX_TRACKER_BATTERIES
+        {
+            continue;
+        }
         let Some(role) =
             classify_device_role(dev.device_class, dev.controller_role, tracker_ordinal)
         else {
             continue;
         };
+        match role {
+            DeviceRole::Hmd => {
+                if std::mem::replace(&mut seen_fixed[0], true) {
+                    continue;
+                }
+            }
+            DeviceRole::LeftController => {
+                if std::mem::replace(&mut seen_fixed[1], true) {
+                    continue;
+                }
+            }
+            DeviceRole::RightController => {
+                if std::mem::replace(&mut seen_fixed[2], true) {
+                    continue;
+                }
+            }
+            DeviceRole::Tracker(_) => {
+                tracker_ordinal = tracker_ordinal.saturating_add(1);
+            }
+        }
         let level = if dev.level.is_finite() {
             dev.level.clamp(0.0, 1.0)
         } else {
             0.0
         };
-        if matches!(role, DeviceRole::Tracker(_)) {
-            tracker_ordinal = tracker_ordinal.saturating_add(1);
-        }
         out.push(TrackedDeviceBattery {
             device_index: dev.device_index,
             role,

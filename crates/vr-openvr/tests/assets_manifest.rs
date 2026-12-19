@@ -182,7 +182,12 @@ fn vrmanifest_is_valid_json_with_required_overlay_metadata() {
     assert_eq!(apps.len(), 1);
     let app = &apps[0];
     let field = |k: &str| app.get(k).and_then(JsonValue::as_str);
-    assert_eq!(field("app_key"), Some("vr_overlay.desktop_overlay"));
+    assert_eq!(vr_openvr::VR_OVERLAY_APP_KEY, "vr_overlay.desktop_overlay");
+    assert_eq!(field("app_key"), Some(vr_openvr::VR_OVERLAY_APP_KEY));
+    assert_eq!(
+        app.get("is_dashboard_overlay"),
+        Some(&JsonValue::Bool(true))
+    );
     assert_eq!(field("launch_type"), Some("binary"));
     assert_eq!(field("binary_path_windows"), Some("../vr-overlay.exe"));
     assert_eq!(field("action_manifest_path"), Some("actions.json"));

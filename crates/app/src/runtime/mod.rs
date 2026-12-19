@@ -60,8 +60,9 @@ pub fn run(opts: CliOptions) -> Result<(), AppError> {
 
     if opts.register_manifest {
         vr_ctx.register_manifest(&manifest_path, false)?;
+        vr_ctx.set_application_auto_launch(vr_openvr::VR_OVERLAY_APP_KEY, true)?;
         eprintln!(
-            "[app] registered SteamVR manifest: {}",
+            "[app] registered SteamVR manifest and enabled auto-launch: {}",
             manifest_path.display()
         );
         return Ok(());

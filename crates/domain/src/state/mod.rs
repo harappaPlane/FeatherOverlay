@@ -48,6 +48,7 @@ pub enum InteractionMode {
         local_dir: Vec3,
         local_rot: glam::Quat,
         current_dist: f32,
+        smoothed_pose: Affine3A,
     },
     WristInteracting {
         hand: Hand,

@@ -5,7 +5,8 @@ use std::time::Duration;
 
 pub use helpers::{
     DEFAULT_RETRY_INTERVAL, RETRY_SLEEP_STEP, VrEventAction, is_retryable_init_error,
-    path_to_cstring, poll_events_from_table, sleep_interruptible,
+    path_to_cstring, poll_events_from_table, set_application_auto_launch_from_table,
+    sleep_interruptible,
 };
 
 use crate::context::helpers::{ResolvedFnTables, resolve_fn_tables};
@@ -147,6 +148,13 @@ impl VrContext {
             });
         }
         Ok(())
+    }
+
+    /// Enables or disables SteamVR auto-launch for `app_key` via `IVRApplications`.
+    pub fn set_application_auto_launch(&self, app_key: &str, auto_launch: bool) -> VrResult<()> {
+        // SAFETY: `self.applications` is valid for the lifetime of `self`.
+        let apps = unsafe { &*self.applications };
+        set_application_auto_launch_from_table(apps, app_key, auto_launch)
     }
 
     pub(crate) fn system_fn(&self) -> *const VR_IVRSystem_FnTable {

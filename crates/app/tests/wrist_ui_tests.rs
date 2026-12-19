@@ -123,3 +123,62 @@ fn quick_settings_config_changes_update_rendered_pixels() {
         "diagonal/opacity change must redraw"
     );
 }
+
+fn battery_snapshot(present_count: usize) -> WristUiSnapshot {
+    let mut snap = base_snapshot(false);
+    snap.batteries = [DeviceBattery::default(); MAX_TRACKED_DEVICES];
+    for (idx, bat) in snap.batteries.iter_mut().enumerate().take(present_count) {
+        *bat = DeviceBattery {
+            present: true,
+            level: 0.9 - idx as f32 * 0.1,
+            is_charging: idx % 2 == 1,
+        };
+    }
+    snap
+}
+
+fn second_row_diff_count(a: &[u8], b: &[u8]) -> usize {
+    let width = WRIST_TEX_WIDTH as usize;
+    let mut changed = 0usize;
+    for y in 102..140 {
+        for x in 0..width {
+            let idx = (y * width + x) * 4;
+            if a[idx..idx + 4] != b[idx..idx + 4] {
+                changed += 1;
+            }
+        }
+    }
+    changed
+}
+
+#[test]
+fn eight_devices_render_in_two_rows_on_launcher() {
+    let mut renderer = WristUiRenderer::new();
+    let four = battery_snapshot(4);
+    let eight = battery_snapshot(8);
+    assert!(eight.batteries[0..8].iter().all(|b| b.present));
+    assert!(four.batteries[4..8].iter().all(|b| !b.present));
+
+    let four_bytes = renderer.render(&four).to_vec();
+    let eight_bytes = renderer.render(&eight).to_vec();
+    assert_ne!(
+        four_bytes, eight_bytes,
+        "8-device launcher must differ from 4-device launcher"
+    );
+    let changed = second_row_diff_count(&four_bytes, &eight_bytes);
+    assert!(
+        changed > 0,
+        "devices T2..T5 must render in second battery row (y in 102..140)"
+    );
+
+    // Each of slots 4..=7 (T2..T5) must individually contribute pixels to row 2.
+    for idx in 4..8 {
+        let mut without_one = eight.clone();
+        without_one.batteries[idx].present = false;
+        let without_bytes = renderer.render(&without_one).to_vec();
+        assert!(
+            second_row_diff_count(&eight_bytes, &without_bytes) > 0,
+            "device slot {idx} must render in the second battery row"
+        );
+    }
+}

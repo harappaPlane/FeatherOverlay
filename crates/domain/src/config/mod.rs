@@ -74,6 +74,7 @@ pub struct InputConfig {
     pub grab_depth_speed: f32,
     pub grab_min_distance: f32,
     pub grab_max_distance: f32,
+    pub grab_smoothing: f32,
 }
 
 impl Default for InputConfig {
@@ -88,6 +89,7 @@ impl Default for InputConfig {
             grab_depth_speed: 1.2,
             grab_min_distance: 0.3,
             grab_max_distance: 4.0,
+            grab_smoothing: 0.65,
         }
     }
 }
