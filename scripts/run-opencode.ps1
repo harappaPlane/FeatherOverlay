@@ -109,19 +109,19 @@ function Ensure-Worktree {
     $wtPath = Get-WorktreePath -WorkerRole $WorkerRole
     if (-not (Test-Path $wtPath)) {
         Write-Host "==> Creating worktree for $WorkerRole at $wtPath" -ForegroundColor Cyan
-        & git -C $RepoRoot worktree add --detach $wtPath $TargetCommit
+        & git -C $RepoRoot worktree add --detach $wtPath $TargetCommit | Out-Host
         if ($LASTEXITCODE -ne 0) {
             Write-Error "Failed to create git worktree at $wtPath"
             exit 1
         }
     } elseif (-not $NoReset) {
         Write-Host "==> Resetting worktree for $WorkerRole ($wtPath) to $TargetCommit" -ForegroundColor Cyan
-        & git -C $wtPath reset --hard $TargetCommit
+        & git -C $wtPath reset --hard $TargetCommit | Out-Host
         if ($LASTEXITCODE -ne 0) {
             Write-Error "Failed to reset worktree $wtPath"
             exit 1
         }
-        & git -C $wtPath clean -fd -e target
+        & git -C $wtPath clean -fd -e target | Out-Host
         if ($LASTEXITCODE -ne 0) {
             Write-Error "Failed to clean worktree $wtPath"
             exit 1
