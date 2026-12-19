@@ -85,6 +85,7 @@ pub struct DeviceBattery {
 pub struct ControllerSample {
     pub valid: bool,
     pub pose: Affine3A,
+    pub raw_pose: Option<Affine3A>,
     pub trigger_value: f32,
     pub right_click_mod: bool,
     pub grab_pressed: bool,
@@ -93,6 +94,18 @@ pub struct ControllerSample {
     pub toggle_keyboard: bool,
     pub switch_monitor: bool,
     pub reset_overlay_pose: bool,
+}
+
+impl ControllerSample {
+    /// Returns the raw tracked-device pose (`/pose/raw`) used by OpenVR
+    /// `SetOverlayTransformTrackedDeviceRelative`, falling back to `pose` (`/pose/tip`).
+    #[must_use]
+    pub const fn wrist_anchor_pose(&self) -> Affine3A {
+        match self.raw_pose {
+            Some(raw) => raw,
+            None => self.pose,
+        }
+    }
 }
 
 /// Immutable per-tick input snapshot passed from the shell to `AppState::tick`.

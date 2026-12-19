@@ -32,8 +32,8 @@ hand = "left"                    # "left" | "right"
 width_meters = 0.12              # Wrist overlay width (m) [0.06 ..= 0.25]
 offset_x = 0.0                   # Controller-local X offset (m)
 offset_y = 0.04                  # Controller-local Y offset (m)
-offset_z = -0.08                 # Controller-local Z offset (m)
-rotation_x_deg = 30.0            # Local X tilt (deg)
+offset_z = 0.06                  # Controller-local Z offset (m)
+rotation_x_deg = -80.0           # Local X tilt (deg)
 rotation_y_deg = 0.0             # Local Y rotation (deg)
 rotation_z_deg = 0.0             # Local Z rotation (deg)
 show_angle_deg = 50.0            # Gaze angle threshold to show (deg) [20.0 ..= 80.0]

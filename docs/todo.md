@@ -68,7 +68,7 @@
     - `keyboard_texture` / `wrist_texture` を `Option<ID3D11Texture2D>` 化し、`recover_device()` 開始時に `release_all_inputs()`・`clear_all_textures()`・`release_ui_textures()` を実行してからバックオフ待機する。
     - `D3dContext` 再生成と `start_monitor` の結果を分離するか、`ui_textures_dirty` フラグを設けて新デバイス生成後は必ず UI テクスチャを再構築（失敗時は次ティックで再試行）する。
 
-- [ ] **P0-06: 手首ウォッチの描画座標系（`/pose/raw`）と視線判定・レイキャスト座標系（`/pose/tip`）の不一致** (`vr-openvr`, `domain`, `assets`)
+- [x] **P0-06: 手首ウォッチの描画座標系（`/pose/raw`）と視線判定・レイキャスト座標系（`/pose/tip`）の不一致** (`vr-openvr`, `domain`, `assets`)
   - **該当箇所**:
     - `assets/bindings_*.json:9,13` (`/user/hand/*/pose/tip`)
     - `crates/vr-openvr/src/input/mod.rs:149-152`
@@ -223,7 +223,7 @@
     1. 手首 UI のバッテリーピルを 4 列×2 段のコンパクト表示（最大 8 デバイス）対応にする。
     2. `collect_battery_entries()` で `tracker_ordinal >= (MAX_TRACKED_DEVICES - 3) as u8` の余剰トラッカーをスキップし、HMD・左右コントローラー枠を常に保護する。
 
-- [ ] **P1-08: 手首ウォッチの時計更新タイミングがモノトニック時間駆動で壁時計とズレる** (`app`, `domain`)
+- [x] **P1-08: 手首ウォッチの時計更新タイミングがモノトニック時間駆動で壁時計とズレる** (`app`, `domain`)
   - **該当箇所**:
     - `crates/app/src/runtime/mod.rs:87, 122`
     - `crates/domain/src/state/wrist_step.rs:87-91`
@@ -310,7 +310,7 @@
   - **修正方針**:
     グラブ中の位置・回転に 0 アロケーションのスムージング（指数平滑 `lerp`/`slerp` または One-Euro Filter）を導入し、`config.toml` から補正強度を調整可能にする。
 
-- [ ] **P1-18: 手首ウォッチの位置・角度が不自然で手首を強く曲げないと確認できない（腕時計の自然な姿勢へ改善）** (`domain`, `config`)
+- [x] **P1-18: 手首ウォッチの位置・角度が不自然で手首を強く曲げないと確認できない（腕時計の自然な姿勢へ改善）** (`domain`, `config`)
   - **該当箇所**: `crates/domain/src/config/`, `crates/domain/src/wrist/mod.rs`, `config.example.toml`（関連: **P0-06**）
   - **問題**（実機フィードバック）:
     既定値（`offset_z = -0.08`, `rotation_x_deg = 30.0`）がコントローラー前方・手首側向きになっており、さらに P0-06 の `/pose/raw`・`/pose/tip` 座標系ズレも重なって、手のひら側へ手首を痛くなるほど強く曲げないと時計を確認できない。

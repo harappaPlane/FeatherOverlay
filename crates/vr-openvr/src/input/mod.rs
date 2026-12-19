@@ -17,7 +17,7 @@ use crate::input::actions::{
     SOURCE_RIGHT_HAND, get_action, get_action_set, get_input_source, read_analog, read_digital,
     read_pose,
 };
-use crate::input::pose::poll_hmd_pose;
+use crate::input::pose::poll_device_poses;
 use crate::openvr_capi::{
     VR_INPUT_ERROR_NONE, VR_IVRInput_FnTable, VRActionHandle_t, VRActionSetHandle_t,
     VRActiveActionSet_t, VRInputValueHandle_t,
@@ -126,9 +126,10 @@ impl VrInputAdapter {
             });
         }
 
-        let hmd_pose = poll_hmd_pose(ctx).unwrap_or(Affine3A::IDENTITY);
-        let left = self.sample_hand(input, self.left_source, high_priority_active);
-        let right = self.sample_hand(input, self.right_source, high_priority_active);
+        let (hmd_raw, left_raw, right_raw) = poll_device_poses(ctx);
+        let hmd_pose = hmd_raw.unwrap_or(Affine3A::IDENTITY);
+        let left = self.sample_hand(input, self.left_source, high_priority_active, left_raw);
+        let right = self.sample_hand(input, self.right_source, high_priority_active, right_raw);
 
         Ok(FrameInput {
             now_ms,
@@ -145,6 +146,7 @@ impl VrInputAdapter {
         input: &VR_IVRInput_FnTable,
         source: VRInputValueHandle_t,
         high_priority_active: bool,
+        raw_pose: Option<Affine3A>,
     ) -> ControllerSample {
         let (valid, pose) = match read_pose(input, self.pose_hand, source) {
             Some(p) => (true, p),
@@ -162,6 +164,7 @@ impl VrInputAdapter {
         ControllerSample {
             valid,
             pose,
+            raw_pose,
             trigger_value,
             right_click_mod,
             grab_pressed: read_digital(input, self.grab, source),

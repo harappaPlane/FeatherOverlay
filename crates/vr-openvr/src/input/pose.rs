@@ -2,7 +2,9 @@ use glam::{Affine3A, Mat3, Vec3};
 
 use crate::context::VrContext;
 use crate::openvr_capi::{
-    HmdMatrix34_t, K_UN_TRACKED_DEVICE_INDEX_HMD, TRACKING_UNIVERSE_STANDING, TrackedDevicePose_t,
+    HmdMatrix34_t, K_UN_MAX_TRACKED_DEVICE_COUNT, K_UN_TRACKED_DEVICE_INDEX_HMD,
+    K_UN_TRACKED_DEVICE_INDEX_INVALID, TRACKED_CONTROLLER_ROLE_LEFT_HAND,
+    TRACKED_CONTROLLER_ROLE_RIGHT_HAND, TRACKING_UNIVERSE_STANDING, TrackedDevicePose_t,
 };
 
 /// Converts an OpenVR row-major 3x4 `HmdMatrix34_t` into a `glam::Affine3A`.
@@ -64,4 +66,61 @@ pub fn poll_hmd_pose(ctx: &VrContext) -> Option<Affine3A> {
         );
     }
     tracked_pose_to_affine(&poses[K_UN_TRACKED_DEVICE_INDEX_HMD as usize])
+}
+
+fn pose_at(poses: &[TrackedDevicePose_t], idx: u32) -> Option<Affine3A> {
+    if idx as usize >= K_UN_MAX_TRACKED_DEVICE_COUNT {
+        return None;
+    }
+    poses.get(idx as usize).and_then(tracked_pose_to_affine)
+}
+
+/// Extracts `(hmd, left_raw, right_raw)` raw poses from a tracked-device pose slice.
+#[must_use]
+pub fn extract_raw_poses(
+    poses: &[TrackedDevicePose_t],
+    left_idx: u32,
+    right_idx: u32,
+) -> (Option<Affine3A>, Option<Affine3A>, Option<Affine3A>) {
+    (
+        pose_at(poses, K_UN_TRACKED_DEVICE_INDEX_HMD),
+        pose_at(poses, left_idx),
+        pose_at(poses, right_idx),
+    )
+}
+
+/// Polls HMD and both controller raw (`/pose/raw`) poses in a single OpenVR call.
+#[must_use]
+pub fn poll_device_poses(
+    ctx: &VrContext,
+) -> (Option<Affine3A>, Option<Affine3A>, Option<Affine3A>) {
+    // SAFETY: `system_fn` is valid for the lifetime of `ctx`.
+    let sys = unsafe { &*ctx.system_fn() };
+    let Some(get_poses) = sys.GetDeviceToAbsoluteTrackingPose else {
+        return (None, None, None);
+    };
+    let (left_idx, right_idx) = match sys.GetTrackedDeviceIndexForControllerRole {
+        Some(get_idx) => {
+            // SAFETY: function pointers from `VR_IVRSystem_FnTable` are valid for `ctx`.
+            let left = unsafe { get_idx(TRACKED_CONTROLLER_ROLE_LEFT_HAND) };
+            let right = unsafe { get_idx(TRACKED_CONTROLLER_ROLE_RIGHT_HAND) };
+            (left, right)
+        }
+        None => (
+            K_UN_TRACKED_DEVICE_INDEX_INVALID,
+            K_UN_TRACKED_DEVICE_INDEX_INVALID,
+        ),
+    };
+
+    let mut poses = [TrackedDevicePose_t::default(); K_UN_MAX_TRACKED_DEVICE_COUNT];
+    // SAFETY: `poses` is a valid contiguous buffer of `K_UN_MAX_TRACKED_DEVICE_COUNT` entries.
+    unsafe {
+        get_poses(
+            TRACKING_UNIVERSE_STANDING,
+            0.0,
+            poses.as_mut_ptr(),
+            poses.len() as u32,
+        );
+    }
+    extract_raw_poses(&poses, left_idx, right_idx)
 }

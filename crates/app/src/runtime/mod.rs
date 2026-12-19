@@ -121,8 +121,24 @@ pub fn run(opts: CliOptions) -> Result<(), AppError> {
             }
         };
 
-        state.tick(&frame_input, &cfg, &mut cmd_buffer);
-        let clock_hms = current_clock_hms();
+        let pre_hms = if state.wrist.visible {
+            Some(current_clock_hms())
+        } else {
+            None
+        };
+        let pre_sec =
+            pre_hms.map(|(h, m, s)| u64::from(h) * 3600 + u64::from(m) * 60 + u64::from(s));
+        state.tick_with_clock(&frame_input, &cfg, pre_sec, &mut cmd_buffer);
+        let clock_hms = match pre_hms {
+            Some(hms) => hms,
+            None if state.wrist.visible => {
+                let hms = current_clock_hms();
+                state.wrist.last_clock_sec =
+                    Some(u64::from(hms.0) * 3600 + u64::from(hms.1) * 60 + u64::from(hms.2));
+                hms
+            }
+            None => (0, 0, 0),
+        };
         res.executor.execute(
             &cmd_buffer,
             &state,
