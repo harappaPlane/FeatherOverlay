@@ -4,9 +4,11 @@ use domain::{
 };
 use glam::{Affine3A, Mat3, Quat, Vec3};
 use vr_openvr::input::pose::{
-    affine_to_hmd_matrix34, hmd_matrix34_to_affine, tracked_pose_to_affine,
+    affine_to_hmd_matrix34, extract_raw_poses, hmd_matrix34_to_affine, tracked_pose_to_affine,
 };
-use vr_openvr::openvr_capi::{HmdMatrix34_t, TrackedDevicePose_t};
+use vr_openvr::openvr_capi::{
+    HmdMatrix34_t, K_UN_TRACKED_DEVICE_INDEX_INVALID, TrackedDevicePose_t,
+};
 use vr_openvr::overlay::laser::{
     LASER_DOT_Z_OFFSET_METERS, LASER_QUAD_MAX_LENGTH_METERS, LASER_QUAD_WIDTH_METERS,
     LASER_TEX_HEIGHT, LASER_TEX_WIDTH, is_rigid_transform, laser_bounds_from_distance,
@@ -189,4 +191,32 @@ fn laser_transform_rejects_non_uniform_scale_and_matches_domain_visual() {
     let expected_dot =
         hit_pt + Vec3::from(visual.transform.matrix3.z_axis) * LASER_DOT_Z_OFFSET_METERS;
     assert!((Vec3::from(dot_xf.translation) - expected_dot).length() < 1e-5);
+}
+
+#[test]
+fn extract_raw_poses_maps_valid_devices_and_rejects_invalid() {
+    let mk = |p| TrackedDevicePose_t {
+        mDeviceToAbsoluteTracking: affine_to_hmd_matrix34(Affine3A::from_translation(p)),
+        bPoseIsValid: true,
+        bDeviceIsConnected: true,
+        ..TrackedDevicePose_t::default()
+    };
+    let hp = Vec3::new(0.0, 1.6, 0.0);
+    let lp = Vec3::new(-0.2, 1.2, -0.4);
+    let rp = Vec3::new(0.25, 1.15, -0.35);
+    let poses = [mk(hp), mk(lp), mk(rp)];
+    let (h, l, r) = extract_raw_poses(&poses, 1, 2);
+    assert_eq!(Vec3::from(h.unwrap().translation), hp);
+    assert_eq!(Vec3::from(l.unwrap().translation), lp);
+    assert_eq!(Vec3::from(r.unwrap().translation), rp);
+
+    let (h, l, r) = extract_raw_poses(&poses, K_UN_TRACKED_DEVICE_INDEX_INVALID, 99);
+    assert!(h.is_some() && l.is_none() && r.is_none());
+    let mut disc = poses;
+    disc[1].bPoseIsValid = false;
+    disc[2].bDeviceIsConnected = false;
+    let (_, l, r) = extract_raw_poses(&disc, 1, 2);
+    assert!(l.is_none() && r.is_none());
+    let empty: [TrackedDevicePose_t; 0] = [];
+    assert!(extract_raw_poses(&empty, 0, 0).0.is_none());
 }

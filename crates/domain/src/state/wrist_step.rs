@@ -20,6 +20,7 @@ fn hand_role(hand: Hand) -> DeviceRole {
 pub(super) fn update_wrist_and_raycast(
     state: &mut AppState,
     input: &FrameInput,
+    wall_clock_sec: Option<u64>,
     out: &mut CommandBuffer,
 ) -> Option<(Hand, RayHit)> {
     let wrist_hand = state.config.wrist.hand;
@@ -27,7 +28,8 @@ pub(super) fn update_wrist_and_raycast(
     let hmd_pos = glam::Vec3::from(input.hmd_pose.translation);
 
     let (next_visible, wrist_world) = if attached.valid && state.config.wrist.enabled {
-        let world = wrist::wrist_world_transform(attached.pose, &state.config.wrist);
+        let anchor = attached.wrist_anchor_pose();
+        let world = wrist::wrist_world_transform(anchor, &state.config.wrist);
         let vis = wrist::update_wrist_visibility(
             state.wrist.visible,
             world,
@@ -84,9 +86,10 @@ pub(super) fn update_wrist_and_raycast(
         });
     }
 
-    let now_sec = input.now_ms / 1000;
-    if state.wrist.last_clock_sec != Some(now_sec) {
-        state.wrist.last_clock_sec = Some(now_sec);
+    if let Some(sec) = wall_clock_sec
+        && state.wrist.last_clock_sec != Some(sec)
+    {
+        state.wrist.last_clock_sec = Some(sec);
         state.wrist.dirty = true;
     }
     if wrist::batteries_changed(&state.wrist.last_batteries, &input.batteries) {

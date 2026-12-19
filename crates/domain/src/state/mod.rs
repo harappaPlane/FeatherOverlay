@@ -147,6 +147,18 @@ impl AppState {
 
     /// Advances the state machine by one frame with zero heap allocations.
     pub fn tick(&mut self, input: &FrameInput, cfg: &AppConfig, out: &mut CommandBuffer) {
+        self.tick_with_clock(input, cfg, Some(input.now_ms / 1000), out);
+    }
+
+    /// Advances the state machine by one frame using an explicit wall-clock second
+    /// for wrist watch clock redraws.
+    pub fn tick_with_clock(
+        &mut self,
+        input: &FrameInput,
+        cfg: &AppConfig,
+        wall_clock_sec: Option<u64>,
+        out: &mut CommandBuffer,
+    ) {
         out.clear();
         self.sync_external_config(cfg, out);
         self.ensure_desktop_placed_and_sized(input, out);
@@ -154,7 +166,7 @@ impl AppState {
         let (cur_trigger_down, trigger_rising) = self.compute_trigger_edges(input);
 
         self.handle_global_edges(input, out);
-        let wrist_hit = wrist_step::update_wrist_and_raycast(self, input, out);
+        let wrist_hit = wrist_step::update_wrist_and_raycast(self, input, wall_clock_sec, out);
         let mut laser = LaserVisual::default();
         let mut wrist_active = false;
 
