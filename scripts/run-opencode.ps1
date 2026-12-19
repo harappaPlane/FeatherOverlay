@@ -23,7 +23,7 @@ param(
     [string]$ImplTaskFile = "",
     [string]$TestTaskFile = "",
 
-    [string]$Model = $(if ($env:OPENCODE_MODEL) { $env:OPENCODE_MODEL } else { "opencode/deepseek-v4.1-flash-free" }),
+    [string]$Model = $(if ($env:OPENCODE_MODEL) { $env:OPENCODE_MODEL } else { "opencode-go/deepseek-v4.1-flash-fast" }),
     [int]$TimeoutSec = 600,
     [string]$LogDir = ".tasks/logs",
 
