@@ -65,7 +65,7 @@ impl D3dContext {
             "D3D11CreateDevice returned null context",
         ))?;
 
-        let multithread: ID3D11Multithread = device
+        let multithread: ID3D11Multithread = context
             .cast()
             .map_err(|err| PlatformError::d3d("QueryInterface<ID3D11Multithread>", err))?;
         // SAFETY: Enabling multithread protection on a freshly created D3D11 device

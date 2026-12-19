@@ -24,6 +24,15 @@ pub fn duration_to_due_time_100ns(duration: Duration) -> i64 {
     -clamped
 }
 
+/// Creates a waitable timer handle, preferring `CREATE_WAITABLE_TIMER_HIGH_RESOLUTION`
+/// and falling back to a standard waitable timer on pre-Win10 1803 systems.
+pub fn create_timer_with_fallback<H, E, F>(mut create_fn: F) -> Result<H, E>
+where
+    F: FnMut(u32) -> Result<H, E>,
+{
+    create_fn(CREATE_WAITABLE_TIMER_HIGH_RESOLUTION).or_else(|_| create_fn(0))
+}
+
 /// High-resolution waitable timer backed by `CreateWaitableTimerExW` with
 /// `CREATE_WAITABLE_TIMER_HIGH_RESOLUTION`.
 pub struct HighResTimer {
@@ -34,18 +43,14 @@ pub struct HighResTimer {
 unsafe impl Send for HighResTimer {}
 
 impl HighResTimer {
-    /// Creates a new high-resolution waitable timer.
+    /// Creates a new high-resolution waitable timer, falling back to a standard
+    /// waitable timer when high-resolution timers are unavailable.
     pub fn new() -> PlatformResult<Self> {
-        // SAFETY: Passing `None` for security attributes and timer name creates an
-        // anonymous, process-private waitable timer handle.
-        let handle = unsafe {
-            CreateWaitableTimerExW(
-                None,
-                None,
-                CREATE_WAITABLE_TIMER_HIGH_RESOLUTION,
-                TIMER_ALL_ACCESS.0,
-            )
-        }
+        let handle = create_timer_with_fallback(|flags| {
+            // SAFETY: Passing `None` for security attributes and timer name creates an
+            // anonymous, process-private waitable timer handle.
+            unsafe { CreateWaitableTimerExW(None, None, flags, TIMER_ALL_ACCESS.0) }
+        })
         .map_err(|err| PlatformError::win32("CreateWaitableTimerExW", err))?;
 
         Ok(Self { handle })
