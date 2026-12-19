@@ -23,8 +23,17 @@ pub const DEFAULT_OVERLAY_DISTANCE: f32 = 1.5;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum OverlayId {
     Desktop,
+    DesktopBar,
     Keyboard,
     Wrist,
+}
+
+/// Interactive element on the bottom-center desktop control bar.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum DesktopBarAction {
+    ToggleLock,
+    ToggleMonitorPicker,
+    SelectMonitor(usize),
 }
 
 /// Controller or wrist-mount handedness.

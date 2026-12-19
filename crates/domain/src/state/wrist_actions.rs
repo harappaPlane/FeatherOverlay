@@ -44,6 +44,7 @@ pub(super) fn execute_wrist_action(
                             width_meters: state.desktop_size.0,
                         });
                         state.sync_keyboard_pose(out);
+                        state.sync_desktop_bar_pose(out);
                     }
                     WristButtonAction::AdjustOpacity(_) => {
                         out.push(AppCommand::SetOverlayAlpha {

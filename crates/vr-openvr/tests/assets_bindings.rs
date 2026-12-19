@@ -56,8 +56,8 @@ fn bindings_never_mix_click_with_held_or_double_and_vive_grip_is_clean() {
                     if out == "/actions/global/in/toggle_overlay" {
                         saw_toggle_overlay = true;
                         assert_eq!(
-                            input_kind, "single",
-                            "{file} ({path}) toggle_overlay must use \"single\", got \"{input_kind}\""
+                            input_kind, "double",
+                            "{file} ({path}) toggle_overlay must use \"double\", got \"{input_kind}\""
                         );
                     }
                 }
@@ -78,7 +78,7 @@ fn bindings_never_mix_click_with_held_or_double_and_vive_grip_is_clean() {
                             .get("click")
                             .and_then(|v| v.get("output"))
                             .and_then(JsonValue::as_str),
-                        Some("/actions/global/in/grab")
+                        Some("/actions/overlay_active/in/grab")
                     );
                 }
             }

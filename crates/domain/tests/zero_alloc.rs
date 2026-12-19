@@ -1,81 +1,30 @@
 mod common;
 
+use common::bar_sim::{
+    bar_sample, desktop_sample, lock_button_uv, monitor_button_uv, picker_row_uv,
+};
+use common::sim::{btn, clicking, d, flag, grab_sample, has_move, key, key_aim};
 use common::{
-    aim_at_keyboard_key, aim_at_wrist_button, dual_monitors, ray_aimed_at_desktop, ray_missing_all,
-    wrist_cfg_zero_offset, wrist_left_facing_hmd,
+    aim_at_wrist_button, dual_monitors, ray_missing_all, wrist_cfg_zero_offset,
+    wrist_left_facing_hmd,
 };
 use domain::AppCommand::{
-    self, KeyScanCode, MouseButton, MouseWheel, MoveMouseAbs, ReleaseAllInputs, SaveConfigAsync,
+    MouseButton, MouseWheel, RedrawDesktopBar, ReleaseAllInputs, SaveConfigAsync,
     SetOverlayTransform, SwitchMonitor,
 };
-use domain::InteractionMode::{ClickingOrDragging, Grabbing, Hovering};
+use domain::InteractionMode::{Grabbing, Hovering, Idle};
 use domain::KeyboardLayoutKind::Us;
 use domain::WristButtonAction::{self, AdjustOpacity, ToggleQuickSettings};
 use domain::state::keyboard::StickyState;
 use domain::wrist::wrist_world_transform;
-use domain::{AppState, ControllerSample, FrameInput, MouseBtn, OverlayId, new_command_buffer};
-use glam::{Affine3A, Vec2, Vec3};
+use domain::{AppState, FrameInput, MouseBtn, OverlayId, new_command_buffer};
+use glam::Vec2;
 
 #[global_allocator]
 static ALLOC: dhat::Alloc = dhat::Alloc;
 
 const CLICK2_UV: Vec2 = Vec2::new(0.5 + 8.0 / 1919.0, 0.5);
 const DRAG_UV: Vec2 = Vec2::new(0.3 + 60.0 / 1919.0, 0.3);
-
-fn d(state: &AppState, uv: Vec2, v: f32) -> ControllerSample {
-    let mut c = ray_aimed_at_desktop(state, uv);
-    c.trigger_value = v;
-    c
-}
-
-fn key_aim(state: &AppState, label: &str, v: f32) -> ControllerSample {
-    let mut c = aim_at_keyboard_key(state, Us, label);
-    c.trigger_value = v;
-    c
-}
-
-fn flag(mut c: ControllerSample, bits: u8) -> ControllerSample {
-    c.right_click_mod = (bits & 1) != 0;
-    c.stick = if (bits & 2) != 0 {
-        Vec2::new(0.0, 1.0)
-    } else {
-        c.stick
-    };
-    c.toggle_keyboard = (bits & 4) != 0;
-    c.toggle_overlay = (bits & 8) != 0;
-    c.switch_monitor = (bits & 16) != 0;
-    c
-}
-
-fn grab_sample(pressed: bool) -> ControllerSample {
-    ControllerSample {
-        valid: true,
-        pose: Affine3A::from_translation(Vec3::new(0.4, 0.1, 0.2)),
-        grab_pressed: pressed,
-        stick: Vec2::new(0.0, 0.5),
-        ..Default::default()
-    }
-}
-
-fn btn(button: MouseBtn, pressed: bool) -> AppCommand {
-    MouseButton { button, pressed }
-}
-
-fn key(scancode: u16, pressed: bool) -> AppCommand {
-    KeyScanCode {
-        scancode,
-        extended: false,
-        pressed,
-    }
-}
-
-fn has_move(cmds: &[AppCommand]) -> bool {
-    cmds.iter().any(|c| matches!(c, MoveMouseAbs { .. }))
-}
-
-fn clicking(state: &AppState, dragging: bool) -> bool {
-    matches!(state.mode, ClickingOrDragging { is_dragging, .. } if is_dragging == dragging)
-}
 
 #[test]
 fn hot_path_zero_allocations_over_10000_ticks() {
@@ -87,8 +36,9 @@ fn hot_path_zero_allocations_over_10000_ticks() {
     let _profiler = dhat::Profiler::builder().testing().build();
 
     // 0 hover, 1 dbl, 2 drag, 3 right, 4 wheel, 5 grab, 6 sticky, 7 ime,
-    // 8 wrist, 9 save, 10 hide, 11 monitor
-    let mut fired = [0_usize; 12];
+    // 8 wrist, 9 save, 10 hide, 11 monitor, 12 lock, 13 unlock,
+    // 14 picker open, 15 monitor select.
+    let mut fired = [0_usize; 16];
     let mut now_ms = 100_u64;
     let wrist_left = wrist_left_facing_hmd();
     let wrist_world = wrist_world_transform(wrist_left.pose, &cfg.wrist);
@@ -97,9 +47,12 @@ fn hot_path_zero_allocations_over_10000_ticks() {
         c.trigger_value = v;
         c
     };
+    let lock_uv = lock_button_uv();
+    let monitor_uv = monitor_button_uv();
+    let row0_uv = picker_row_uv(0);
 
     for iter in 0..10_000_u64 {
-        let phase = iter % 43;
+        let phase = iter % 58;
         let right = match phase {
             0 => d(&state, Vec2::new(0.4, 0.5), 0.0),
             1 => d(&state, Vec2::new(0.5, 0.5), 0.9),
@@ -112,7 +65,13 @@ fn hot_path_zero_allocations_over_10000_ticks() {
             9 => flag(d(&state, Vec2::new(0.5, 0.5), 0.9), 1),
             10 => d(&state, Vec2::new(0.5, 0.5), 0.0),
             11..=20 => flag(d(&state, Vec2::new(0.55, 0.5), 0.0), 2),
-            21 | 22 => grab_sample(true),
+            21 => {
+                let mut c = d(&state, Vec2::new(0.5, 0.5), 0.0);
+                c.grab_pressed = true;
+                c.stick = Vec2::new(0.0, 0.5);
+                c
+            }
+            22 => grab_sample(true),
             23 => grab_sample(false),
             24 | 32 => flag(ray_missing_all(), 4),
             25 | 40 => ray_missing_all(),
@@ -134,6 +93,21 @@ fn hot_path_zero_allocations_over_10000_ticks() {
             38 => wa(ToggleQuickSettings, true, 0.0),
             39 | 41 => flag(ray_missing_all(), 8),
             42 => flag(ray_missing_all(), 16),
+            43 => bar_sample(&state, lock_uv, 0.0),
+            44 => bar_sample(&state, lock_uv, 0.9),
+            45 => bar_sample(&state, lock_uv, 0.0),
+            46 => desktop_sample(&state, Vec2::new(0.5, 0.5), 0.9, true),
+            47 => desktop_sample(&state, Vec2::new(0.5, 0.5), 0.0, false),
+            48 => bar_sample(&state, lock_uv, 0.0),
+            49 => bar_sample(&state, lock_uv, 0.9),
+            50 => bar_sample(&state, lock_uv, 0.0),
+            51 => bar_sample(&state, monitor_uv, 0.0),
+            52 => bar_sample(&state, monitor_uv, 0.9),
+            53 => bar_sample(&state, monitor_uv, 0.0),
+            54 => bar_sample(&state, row0_uv, 0.0),
+            55 => bar_sample(&state, row0_uv, 0.9),
+            56 => bar_sample(&state, row0_uv, 0.0),
+            57 => ray_missing_all(),
             _ => ray_missing_all(),
         };
         now_ms += 11;
@@ -186,6 +160,34 @@ fn hot_path_zero_allocations_over_10000_ticks() {
             32 => assert!(!state.keyboard_visible && cmds.contains(&key(0x2A, false))),
             38 => assert!(!state.wrist.quick_settings_open),
             41 => assert!(state.desktop_visible),
+            45 => {
+                assert!(state.is_interaction_locked());
+                assert!(cmds.contains(&RedrawDesktopBar));
+                fired[12] += 1;
+            }
+            46 => {
+                assert_eq!(state.mode, Idle);
+                assert!(!state.is_high_priority_active());
+                assert!(!has_move(&cmds));
+                assert!(!cmds.iter().any(|c| matches!(c, MouseButton { .. })));
+            }
+            50 => {
+                assert!(!state.is_interaction_locked());
+                assert!(cmds.contains(&RedrawDesktopBar));
+                fired[13] += 1;
+            }
+            53 => {
+                assert!(state.desktop_bar.picker_open);
+                assert!(cmds.contains(&RedrawDesktopBar));
+                fired[14] += 1;
+            }
+            56 => {
+                assert!(cmds.contains(&SwitchMonitor { index: 0 }));
+                assert_eq!(state.current_monitor_idx, 0);
+                assert!(!state.desktop_bar.picker_open);
+                assert!(cmds.contains(&RedrawDesktopBar));
+                fired[15] += 1;
+            }
             _ => {}
         }
     }

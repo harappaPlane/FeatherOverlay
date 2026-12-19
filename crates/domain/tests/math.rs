@@ -113,7 +113,7 @@ fn diagonal_size_billboard_rigidity_and_poses() {
     ));
 
     let kb = math::keyboard_relative_pose(Affine3A::IDENTITY, 0.8, 25.0);
-    assert!(approx_eq(kb.translation.y, -0.56, 1e-5));
+    assert!(approx_eq(kb.translation.y, -0.64, 1e-5));
     assert!(approx_eq(kb.translation.z, 0.06, 1e-5));
     assert!(kb.transform_vector3(Vec3::Z).y > 0.3);
 }

@@ -10,7 +10,7 @@ use domain::InteractionMode::{ClickingOrDragging, Grabbing, Hidden, WristInterac
 use domain::KeyboardLayoutKind::Jis;
 use domain::MouseBtn::{self, Left};
 use domain::OverlayId::{self, Desktop, Keyboard};
-use domain::WristButtonAction::{ToggleKeyboardLayout, ToggleQuickSettings, ToggleWristHand};
+use domain::WristButtonAction::{ToggleQuickSettings, ToggleWristHand};
 use domain::{
     AppConfig, AppState, CommandBuffer, ControllerSample, DEFAULT_OVERLAY_DISTANCE, Hand,
     MonitorLayout, math, new_command_buffer,
@@ -164,7 +164,7 @@ fn wrist_actions_and_grab_override_safety_regressions() {
     let settings = ToggleQuickSettings;
     tap(&mut state, &cfg, left, settings, &mut t, &mut cmds);
     assert!(state.wrist.quick_settings_open && state.wrist.pressed_btn.is_none());
-    assert_eq!(state.wrist.hovered_btn, Some(ToggleKeyboardLayout));
+    assert_eq!(state.wrist.hovered_btn, Some(ToggleWristHand));
     tap(&mut state, &cfg, left, ToggleWristHand, &mut t, &mut cmds);
     assert_eq!(state.config.wrist.hand, Hand::Right);
     assert!(!matches!(state.mode, WristInteracting { .. }));

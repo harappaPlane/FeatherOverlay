@@ -63,6 +63,8 @@ pub enum AppCommand {
     SetKeyboardLayout(KeyboardLayoutKind),
     /// Requests differential redraw of the wrist watch UI texture.
     RedrawWristUi,
+    /// Requests redraw of the desktop control bar UI texture.
+    RedrawDesktopBar,
     /// Requests asynchronous atomic write-back of `config.toml`.
     SaveConfigAsync,
 }

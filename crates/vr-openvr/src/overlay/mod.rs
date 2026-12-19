@@ -17,12 +17,13 @@ use crate::openvr_capi::{
 use crate::overlay::laser::{apply_laser_visual, init_laser_overlays};
 use crate::overlay::texture::{clear_overlay_texture, submit_d3d11_texture};
 
-const OVERLAY_SPECS: [(&CStr, &CStr, u32); 5] = [
+const OVERLAY_SPECS: [(&CStr, &CStr, u32); 6] = [
     (c"vr_overlay.desktop", c"VR Overlay Desktop", 0),
-    (c"vr_overlay.keyboard", c"VR Overlay Keyboard", 1),
-    (c"vr_overlay.wrist", c"VR Overlay Wrist", 2),
-    (c"vr_overlay.laser", c"VR Overlay Laser", 3),
-    (c"vr_overlay.laser_dot", c"VR Overlay Laser Dot", 4),
+    (c"vr_overlay.desktop_bar", c"VR Overlay Desktop Bar", 1),
+    (c"vr_overlay.keyboard", c"VR Overlay Keyboard", 2),
+    (c"vr_overlay.wrist", c"VR Overlay Wrist", 3),
+    (c"vr_overlay.laser", c"VR Overlay Laser", 4),
+    (c"vr_overlay.laser_dot", c"VR Overlay Laser Dot", 5),
 ];
 
 /// Manages the lifecycle, transforms, visibility, and textures of flat OpenVR overlays.
@@ -32,15 +33,15 @@ const OVERLAY_SPECS: [(&CStr, &CStr, u32); 5] = [
 /// Strictly flat planes in MVP (never configures curvature).
 pub struct OverlayManager {
     ctx: Arc<VrContext>,
-    handles: [VROverlayHandle_t; 5],
+    handles: [VROverlayHandle_t; 6],
 }
 
 impl OverlayManager {
-    /// Creates all Phase 1 MVP overlays (Desktop, Keyboard, Wrist, Laser, LaserDot) in hidden state.
+    /// Creates all Phase 1 MVP overlays (Desktop, DesktopBar, Keyboard, Wrist, Laser, LaserDot) in hidden state.
     pub fn new(ctx: Arc<VrContext>) -> VrResult<Self> {
         let mut mgr = Self {
             ctx,
-            handles: [INVALID_OVERLAY_HANDLE; 5],
+            handles: [INVALID_OVERLAY_HANDLE; 6],
         };
         let overlay_fn = mgr.ctx.overlay_fn();
         for (i, &(key, name, sort_order)) in OVERLAY_SPECS.iter().enumerate() {
@@ -50,20 +51,16 @@ impl OverlayManager {
             unsafe { raw::set_sort_order(overlay_fn, handle, sort_order)? };
         }
 
-        // Keyboard and Wrist textures are rendered by `tiny-skia` in premultiplied alpha.
+        // DesktopBar, Keyboard, and Wrist textures are rendered by `tiny-skia` in premultiplied alpha.
         unsafe {
-            raw::set_flag(
-                overlay_fn,
-                mgr.handle(OverlayId::Keyboard),
-                VR_OVERLAY_FLAG_IS_PREMULTIPLIED,
-                true,
-            )?;
-            raw::set_flag(
-                overlay_fn,
-                mgr.handle(OverlayId::Wrist),
-                VR_OVERLAY_FLAG_IS_PREMULTIPLIED,
-                true,
-            )?;
+            for id in [OverlayId::DesktopBar, OverlayId::Keyboard, OverlayId::Wrist] {
+                raw::set_flag(
+                    overlay_fn,
+                    mgr.handle(id),
+                    VR_OVERLAY_FLAG_IS_PREMULTIPLIED,
+                    true,
+                )?;
+            }
         }
 
         // Upload fixed 2-split beam texture (`2 x 4000`, cropped `2 x 2000` -> `4mm x 4.0m`) and hit dot.
@@ -78,21 +75,22 @@ impl OverlayManager {
     pub const fn handle(&self, id: OverlayId) -> VROverlayHandle_t {
         match id {
             OverlayId::Desktop => self.handles[0],
-            OverlayId::Keyboard => self.handles[1],
-            OverlayId::Wrist => self.handles[2],
+            OverlayId::DesktopBar => self.handles[1],
+            OverlayId::Keyboard => self.handles[2],
+            OverlayId::Wrist => self.handles[3],
         }
     }
 
     /// Returns the OpenVR handle for the laser beam overlay.
     #[must_use]
     pub const fn laser_handle(&self) -> VROverlayHandle_t {
-        self.handles[3]
+        self.handles[4]
     }
 
     /// Returns the OpenVR handle for the laser hit-point indicator dot overlay.
     #[must_use]
     pub const fn laser_dot_handle(&self) -> VROverlayHandle_t {
-        self.handles[4]
+        self.handles[5]
     }
 
     /// Shows or hides an overlay.
@@ -157,10 +155,15 @@ impl OverlayManager {
         unsafe { clear_overlay_texture(self.ctx.overlay_fn(), self.handle(id)) }
     }
 
-    /// Clears bound textures on Desktop, Keyboard, and Wrist overlays for safe shutdown or reset.
+    /// Clears bound textures on Desktop, DesktopBar, Keyboard, and Wrist overlays for safe shutdown or reset.
     pub fn clear_all_textures(&self) -> VrResult<()> {
         let mut first_err = None;
-        for id in [OverlayId::Desktop, OverlayId::Keyboard, OverlayId::Wrist] {
+        for id in [
+            OverlayId::Desktop,
+            OverlayId::DesktopBar,
+            OverlayId::Keyboard,
+            OverlayId::Wrist,
+        ] {
             if let Err(err) = self.clear_texture(id)
                 && first_err.is_none()
             {

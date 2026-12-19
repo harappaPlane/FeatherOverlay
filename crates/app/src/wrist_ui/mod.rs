@@ -1,5 +1,5 @@
 mod draw;
-mod glyphs;
+pub(crate) mod glyphs;
 mod style;
 
 use domain::{AppConfig, AppState, DeviceBattery, MAX_TRACKED_DEVICES, WristButtonAction};

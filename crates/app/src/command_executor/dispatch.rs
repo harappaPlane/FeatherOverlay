@@ -3,6 +3,7 @@ use platform_win::{CapturedTexture, MonitorSnapshot, WgcCapturer};
 use vr_openvr::OverlayManager;
 
 use crate::config_watcher::ConfigWatcher;
+use crate::desktop_bar_ui::DesktopBarSnapshot;
 use crate::wrist_ui::WristUiSnapshot;
 
 use super::{CommandExecutor, textures};
@@ -109,6 +110,13 @@ impl CommandExecutor {
                 let bytes = self.wrist_renderer.render(&snap);
                 if let Some(tex) = self.wrist_texture.as_ref() {
                     textures::upload_wrist_full(ctx.capturer.d3d(), ctx.overlays, tex, bytes);
+                }
+            }
+            AppCommand::RedrawDesktopBar => {
+                let snap = DesktopBarSnapshot::from_state(ctx.state);
+                let bytes = self.desktop_bar_renderer.render(&snap);
+                if let Some(tex) = self.desktop_bar_texture.as_ref() {
+                    textures::upload_desktop_bar_full(ctx.capturer.d3d(), ctx.overlays, tex, bytes);
                 }
             }
             AppCommand::SaveConfigAsync => {

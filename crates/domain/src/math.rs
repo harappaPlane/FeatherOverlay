@@ -219,7 +219,7 @@ pub fn keyboard_relative_pose(
     } else {
         25.0
     };
-    let local_offset = Vec3::new(0.0, -(h * 0.5) - 0.16, 0.06);
+    let local_offset = Vec3::new(0.0, -(h * 0.5) - 0.24, 0.06);
     // Negative X rotation tilts the +Z surface normal upward toward the user's face.
     let local_rot = Quat::from_rotation_x(-tilt.to_radians());
     desktop_pose * Affine3A::from_rotation_translation(local_rot, local_offset)

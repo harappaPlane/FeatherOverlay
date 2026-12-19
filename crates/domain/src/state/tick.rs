@@ -1,0 +1,61 @@
+use crate::commands::CommandBuffer;
+use crate::config::AppConfig;
+use crate::types::{FrameInput, LaserVisual};
+
+use super::helpers::hand_idx;
+use super::lifecycle::edges_of;
+use super::{AppState, InteractionMode, bar_step, wrist_step};
+
+impl AppState {
+    /// Advances the state machine by one frame using an explicit wall-clock second
+    /// for wrist watch clock redraws.
+    pub fn tick_with_clock(
+        &mut self,
+        input: &FrameInput,
+        cfg: &AppConfig,
+        wall_clock_sec: Option<u64>,
+        out: &mut CommandBuffer,
+    ) {
+        out.clear();
+        self.sync_external_config(cfg, out);
+        self.ensure_desktop_placed_and_sized(input, out);
+
+        let (cur_trigger_down, trigger_rising) = self.compute_trigger_edges(input);
+
+        self.handle_global_edges(input, out);
+        let wrist_hit = wrist_step::update_wrist_and_raycast(self, input, wall_clock_sec, out);
+        let mut laser = LaserVisual::default();
+        let mut wrist_active = false;
+
+        if matches!(self.mode, InteractionMode::Grabbing { .. }) {
+            self.step_active_grab(input, out);
+        } else if matches!(self.mode, InteractionMode::ClickingOrDragging { .. }) {
+            laser = self.step_active_click(input, out);
+        } else if let Some((opp_hand, hit)) = wrist_hit {
+            wrist_active = true;
+            laser = wrist_step::step_wrist_hit(
+                self,
+                opp_hand,
+                hit,
+                input,
+                trigger_rising[hand_idx(opp_hand)],
+                out,
+            );
+        } else if !self.desktop_visible {
+            self.mode = InteractionMode::Hidden;
+        } else {
+            laser = self.step_idle_or_hover(input, trigger_rising, out);
+        }
+
+        if !wrist_active {
+            wrist_step::clear_wrist_interaction(self);
+        }
+        wrist_step::flush_wrist_redraw(self, out);
+        bar_step::clear_bar_interaction(self);
+        bar_step::flush_bar_redraw(self, out);
+        self.sync_high_priority_and_laser(laser, out);
+        self.prev_left = edges_of(&input.left);
+        self.prev_right = edges_of(&input.right);
+        self.prev_trigger_down = cur_trigger_down;
+    }
+}

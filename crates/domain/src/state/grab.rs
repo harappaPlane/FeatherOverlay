@@ -188,6 +188,7 @@ impl AppState {
             _ => {
                 self.desktop_pose = new_pose;
                 self.sync_keyboard_pose(out);
+                self.sync_desktop_bar_pose(out);
             }
         }
         out.push(AppCommand::SetOverlayTransform {

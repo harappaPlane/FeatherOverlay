@@ -100,7 +100,7 @@
     - `ClickingOrDragging` に押下時の生ピクセル座標 `raw_press_px` を保持し、`!is_dragging` の間は `MoveMouseAbs` を発行せず（スナップ座標にロック）、`dist(cur_px, raw_press_px) > DRAG_THRESHOLD_PX` を超えて初めて `is_dragging = true` にして追従移動を開始する。
     - `last_left_click_abs: Option<(i32, i32)>` を保持し、スナップ時は完全一致する `prev_abs` を送信する。押下継続ティックを含む回帰テストを追加する。
 
-- [ ] **P0-09: SteamVR Input バインド不具合（Knuckles グラブ型不一致＋高優先度 Action Set による一部グローバル操作遮蔽）** (`assets`, `vr-openvr`)
+- [x] **P0-09: SteamVR Input バインド不具合（Knuckles グラブ型不一致＋高優先度 Action Set による一部グローバル操作遮蔽）** (`assets`, `vr-openvr`)
   - **該当箇所**:
     - `assets/bindings_knuckles.json:41-82, 105-122`
     - `assets/bindings_oculus_touch.json:41-64, 105-122`
@@ -288,14 +288,14 @@
   - **修正方針**:
     `THIRD_PARTY_NOTICES.md` を作成、`crates/domain/benches/` に `criterion` ベンチを追加、`tracing`（ファイル/デバッグ出力対応可能な購読者設定）と `thiserror` 導入を検討・整備する。
 
-- [ ] **P1-15: レーザーを画面に向けていなくてもグリップで画面を動かせてしまう（非ホバー誤グラブ）** (`domain`, `assets`)
+- [x] **P1-15: レーザーを画面に向けていなくてもグリップで画面を動かせてしまう（非ホバー誤グラブ）** (`domain`, `assets`)
   - **該当箇所**: `crates/domain/src/state/interaction.rs`, `crates/domain/src/state/grab.rs`, `assets/bindings_*.json`
   - **問題**（実機フィードバック）:
     レーザーがデスクトップ／キーボードにヒットしていない状態でもグリップ入力で `begin_grab` が発火するため、別操作やゲーム中のグリップで意図せずオーバーレイが動いてしまう。
   - **修正方針**:
     レーザーが対象オーバーレイ（Desktop または Keyboard）へ実際にヒットしているホバー中のみグラブ開始を許可する。
 
-- [ ] **P1-16: レーザーを画面に向けると同時起動している VR ゲームの操作ができなくなる** (`domain`, `vr-openvr`, `app`, `assets`)
+- [x] **P1-16: レーザーを画面に向けると同時起動している VR ゲームの操作ができなくなる** (`domain`, `vr-openvr`, `app`, `assets`)
   - **該当箇所**: `crates/domain/src/state/mod.rs`, `crates/domain/src/wrist/`, `crates/vr-openvr/src/input/mod.rs`, `assets/actions.json`, `assets/bindings_*.json`
   - **問題**（実機フィードバック）:
     レーザーが画面をかすめただけで高優先度 Action Set（`/actions/overlay_active`）が即座に有効化され、同時起動中ゲーム（VRChat 等）のトリガー／スティック／ボタン操作が奪われる。
