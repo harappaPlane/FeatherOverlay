@@ -33,7 +33,7 @@ Stage 1（契約フリーズ）・Stage 4（フレッシュ `auditor`）・Stage
 | モード | Stage 2〜3 の実行エンジン | 切替条件・用途 |
 | :--- | :--- | :--- |
 | **`native`** | Swarm ネイティブワーカー（`swarm add` で `implementer` / `tester` 起動） | デフォルト、または OpenCode 差し戻し上限（2 回）超過時のエスカレーション先。 |
-| **`opencode`** | `scripts/run-opencode.ps1`（非対話 `opencode run`、既定モデル: `opencode/deepseek-v4.1-flash-free`） | ユーザーが OpenCode 委譲を指定した場合。コスト・利用枠を抑えつつ常設 `git worktree` で並列実行する。 |
+| **`opencode`** | `scripts/run-opencode.ps1`（非対話 `opencode run`、既定モデル: `opencode-go/deepseek-v4.1-flash-fast`） | ユーザーが OpenCode 委譲を指定した場合。コスト・利用枠を抑えつつ常設 `git worktree` で並列実行する。 |
 
 ### `opencode` モード時の Stage 2〜3 実行手順（Coordinator チェックリスト）
 
