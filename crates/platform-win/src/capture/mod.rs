@@ -6,7 +6,7 @@ pub mod triple_buffer;
 pub mod triple_core;
 
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
 use arc_swap::ArcSwap;
 
@@ -26,6 +26,7 @@ pub struct WgcCapturer {
     active_display_slot: Option<Arc<TripleBufferSlot>>,
     delayed_release: DelayedReleaseQueue<Arc<TripleBufferSlot>>,
     capture_fps: Arc<AtomicU32>,
+    paused: Arc<AtomicBool>,
     current_hmonitor: Option<isize>,
     last_frame_index: u64,
     d3d: D3dContext,
@@ -41,6 +42,7 @@ impl WgcCapturer {
             active_display_slot: None,
             delayed_release: DelayedReleaseQueue::new(DEFAULT_DELAY_FRAMES),
             capture_fps: Arc::new(AtomicU32::new(capture_fps.max(1))),
+            paused: Arc::new(AtomicBool::new(false)),
             current_hmonitor: None,
             last_frame_index: 0,
             d3d,
@@ -57,8 +59,9 @@ impl WgcCapturer {
     pub fn start_monitor(&mut self, hmonitor: isize) -> PlatformResult<()> {
         self.stop();
 
-        let (session, slot_store) =
-            WgcSession::start(&self.d3d, hmonitor, Arc::clone(&self.capture_fps))?;
+        let capture_fps = Arc::clone(&self.capture_fps);
+        let paused = Arc::clone(&self.paused);
+        let (session, slot_store) = WgcSession::start(&self.d3d, hmonitor, capture_fps, paused)?;
 
         self.slot_store = Some(slot_store);
         self.session = Some(session);
@@ -141,6 +144,17 @@ impl WgcCapturer {
     /// Updates the `capture_fps` throttle applied inside the WGC `FrameArrived` callback.
     pub fn set_capture_fps(&self, fps: u32) {
         self.capture_fps.store(fps.max(1), Ordering::Relaxed);
+    }
+
+    /// Pauses or resumes WGC GPU copies while keeping the capture session alive.
+    pub fn set_paused(&self, paused: bool) {
+        self.paused.store(paused, Ordering::Release);
+    }
+
+    /// Returns `true` while WGC frame copies are paused.
+    #[must_use]
+    pub fn is_paused(&self) -> bool {
+        self.paused.load(Ordering::Acquire)
     }
 
     /// Returns the current `capture_fps` throttle setting.

@@ -7,12 +7,14 @@ pub mod input;
 pub mod monitor_enum;
 pub mod timer;
 
-pub use capture::frame_handler::{is_frame_throttled, is_surface_compatible};
+pub use capture::frame_handler::{is_frame_throttled, is_surface_compatible, should_skip_frame};
 pub use capture::triple_buffer::{
-    DEFAULT_DELAY_FRAMES, DelayedReleaseQueue, TripleBufferCore, TripleBufferSlot,
-    TripleBufferState, capture_interval_ns, pick_write_index,
+    DEFAULT_DELAY_FRAMES, DelayedReleaseQueue, TripleBufferCore, TripleBufferState,
+    capture_interval_ns, pick_write_index,
 };
-pub use capture::triple_core::{DIRTY_BIT, IDX_MASK};
+pub use capture::triple_core::{
+    DIRTY_BIT, IDX_MASK, TripleBufferConsumer, TripleBufferProducer, split_triple_buffer_core,
+};
 pub use capture::{CapturedTexture, WgcCapturer};
 pub use com::{ComMtaGuard, init_com_mta};
 pub use d3d::D3dContext;

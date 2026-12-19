@@ -1,3 +1,6 @@
+use std::cell::Cell;
+use std::marker::PhantomData;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicU8, Ordering};
 
 /// Mask extracting the slot index (`0..3`) from the packed shared state.
@@ -109,4 +112,69 @@ impl TripleBufferCore {
         let (w, s, d, _) = self.snapshot();
         w < 3 && s < 3 && d < 3 && w != s && s != d && w != d
     }
+}
+
+/// Type-enforced single-producer handle for [`TripleBufferCore`].
+///
+/// `!Clone` and `!Sync` prevent split ownership or concurrent `&self` access.
+pub struct TripleBufferProducer {
+    core: Arc<TripleBufferCore>,
+    _not_sync: PhantomData<Cell<()>>,
+}
+
+// SAFETY: the handle is `!Sync` and `!Clone`, so moving it to the WGC producer
+// thread grants exclusive access to producer-side state.
+unsafe impl Send for TripleBufferProducer {}
+
+impl TripleBufferProducer {
+    /// Producer: returns the slot index exclusively owned for writing.
+    #[must_use]
+    pub fn write_index(&self) -> usize {
+        self.core.write_index()
+    }
+
+    /// Producer: publishes the slot just written and returns its index.
+    pub fn commit_write(&mut self) -> usize {
+        self.core.commit_write()
+    }
+}
+
+/// Type-enforced single-consumer handle for [`TripleBufferCore`].
+///
+/// `!Clone` and `!Sync` prevent split ownership or concurrent `&self` access.
+pub struct TripleBufferConsumer {
+    core: Arc<TripleBufferCore>,
+    _not_sync: PhantomData<Cell<()>>,
+}
+
+// SAFETY: the handle is `!Sync` and `!Clone`, so moving it to the consumer
+// thread grants exclusive access to consumer-side state.
+unsafe impl Send for TripleBufferConsumer {}
+
+impl TripleBufferConsumer {
+    /// Consumer: acquires the latest published slot, if any.
+    pub fn acquire_display(&mut self) -> Option<usize> {
+        self.core.acquire_display()
+    }
+
+    /// Returns the slot index currently held by the consumer for display.
+    #[must_use]
+    pub fn displaying_index(&self) -> usize {
+        self.core.displaying_index()
+    }
+}
+
+/// Creates a [`TripleBufferCore`] and returns its unique producer/consumer handles.
+#[must_use]
+pub fn split_triple_buffer_core() -> (TripleBufferProducer, TripleBufferConsumer) {
+    let core = Arc::new(TripleBufferCore::new());
+    let producer = TripleBufferProducer {
+        core: Arc::clone(&core),
+        _not_sync: PhantomData,
+    };
+    let consumer = TripleBufferConsumer {
+        core,
+        _not_sync: PhantomData,
+    };
+    (producer, consumer)
 }

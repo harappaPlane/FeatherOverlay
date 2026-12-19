@@ -1,7 +1,9 @@
 pub mod laser;
+mod laser_visibility;
 mod raw;
 pub mod texture;
 
+use std::cell::Cell;
 use std::ffi::{CStr, c_void};
 use std::sync::Arc;
 
@@ -14,7 +16,7 @@ use crate::openvr_capi::{
     INVALID_OVERLAY_HANDLE, TrackedDeviceIndex_t, VR_OVERLAY_FLAG_IS_PREMULTIPLIED,
     VROverlayHandle_t,
 };
-use crate::overlay::laser::{apply_laser_visual, init_laser_overlays};
+use crate::overlay::laser::{LaserVisibilityCache, apply_laser_visual_cached, init_laser_overlays};
 use crate::overlay::texture::{clear_overlay_texture, submit_d3d11_texture};
 
 const OVERLAY_SPECS: [(&CStr, &CStr, u32); 6] = [
@@ -34,6 +36,7 @@ const OVERLAY_SPECS: [(&CStr, &CStr, u32); 6] = [
 pub struct OverlayManager {
     ctx: Arc<VrContext>,
     handles: [VROverlayHandle_t; 6],
+    laser_vis: Cell<LaserVisibilityCache>,
 }
 
 impl OverlayManager {
@@ -42,6 +45,7 @@ impl OverlayManager {
         let mut mgr = Self {
             ctx,
             handles: [INVALID_OVERLAY_HANDLE; 6],
+            laser_vis: Cell::new(LaserVisibilityCache::default()),
         };
         let overlay_fn = mgr.ctx.overlay_fn();
         for (i, &(key, name, sort_order)) in OVERLAY_SPECS.iter().enumerate() {
@@ -178,14 +182,18 @@ impl OverlayManager {
 
     /// Updates the rigid laser beam quad and hit indicator dot from [`LaserVisual`].
     pub fn update_laser(&self, visual: &LaserVisual) -> VrResult<()> {
-        unsafe {
-            apply_laser_visual(
+        let mut cache = self.laser_vis.get();
+        let result = unsafe {
+            apply_laser_visual_cached(
                 self.ctx.overlay_fn(),
                 self.laser_handle(),
                 self.laser_dot_handle(),
                 visual,
+                &mut cache,
             )
-        }
+        };
+        self.laser_vis.set(cache);
+        result
     }
 }
 

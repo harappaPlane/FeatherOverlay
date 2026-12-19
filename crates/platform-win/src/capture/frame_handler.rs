@@ -23,6 +23,12 @@ pub fn is_frame_throttled(last_copy_ns: Option<u64>, now_ns: u64, fps: u32) -> b
     last_copy_ns.is_some_and(|prev| now_ns.saturating_sub(prev) < capture_interval_ns(fps))
 }
 
+/// Returns `true` when the incoming frame should be skipped (either paused or throttled).
+#[must_use]
+pub fn should_skip_frame(paused: bool, last_copy_ns: Option<u64>, now_ns: u64, fps: u32) -> bool {
+    paused || is_frame_throttled(last_copy_ns, now_ns, fps)
+}
+
 /// Returns `true` if a WGC source surface can be `CopyResource`'d into a
 /// destination slot: identical dimensions and `DXGI_FORMAT_B8G8R8A8_UNORM`.
 #[must_use]
@@ -42,6 +48,7 @@ pub(crate) struct FrameSink {
     pub capture_fps: Arc<AtomicU32>,
     pub slot_store: Arc<ArcSwap<TripleBufferSlot>>,
     pub stopped: Arc<AtomicBool>,
+    pub paused: Arc<AtomicBool>,
 }
 
 /// Producer-only state serialized by a `Mutex` (guarantees single producer).
@@ -69,9 +76,6 @@ pub(crate) fn register_frame_arrived(
     });
     let handler =
         TypedEventHandler::<Direct3D11CaptureFramePool, IInspectable>::new(move |pool_opt, _| {
-            if sink.stopped.load(Ordering::Acquire) {
-                return Ok(());
-            }
             let Some(pool) = pool_opt else { return Ok(()) };
             let mut state = producer.lock().unwrap_or_else(PoisonError::into_inner);
             let mut latest: Option<FrameGuard> = None;
@@ -82,7 +86,7 @@ pub(crate) fn register_frame_arrived(
             let Some(guard) = latest else {
                 return Ok(());
             };
-            if sink.stopped.load(Ordering::Acquire) {
+            if sink.stopped.load(Ordering::Acquire) || sink.paused.load(Ordering::Acquire) {
                 drop(guard);
                 return Ok(());
             }
@@ -103,7 +107,8 @@ fn process_frame(
 ) {
     let now_ns = state.epoch.elapsed().as_nanos() as u64;
     let fps = sink.capture_fps.load(Ordering::Relaxed);
-    if is_frame_throttled(state.last_copy_ns, now_ns, fps) {
+    let paused = sink.paused.load(Ordering::Acquire);
+    if should_skip_frame(paused, state.last_copy_ns, now_ns, fps) {
         return;
     }
 
