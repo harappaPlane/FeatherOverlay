@@ -13,6 +13,9 @@ pub struct CliOptions {
     pub register_manifest: bool,
     pub manifest_path: PathBuf,
     pub actions_path: PathBuf,
+    pub perf_log: bool,
+    pub show_help: bool,
+    pub show_version: bool,
 }
 
 impl Default for CliOptions {
@@ -22,6 +25,9 @@ impl Default for CliOptions {
             register_manifest: false,
             manifest_path: PathBuf::from("assets/manifest.vrmanifest"),
             actions_path: PathBuf::from("assets/actions.json"),
+            perf_log: false,
+            show_help: false,
+            show_version: false,
         }
     }
 }
@@ -65,6 +71,9 @@ impl From<PlatformError> for AppError {
 /// - `--register-manifest`
 /// - `--manifest <path>`
 /// - `--actions <path>`
+/// - `--perf-log`
+/// - `--help` / `-h`
+/// - `--version` / `-V`
 pub fn parse_cli_args<I, S>(args: I) -> Result<CliOptions, String>
 where
     I: IntoIterator<Item = S>,
@@ -96,6 +105,9 @@ where
                     .ok_or_else(|| "missing value for --actions".to_owned())?;
                 opts.actions_path = PathBuf::from(val.as_ref());
             }
+            "--perf-log" => opts.perf_log = true,
+            "--help" | "-h" => opts.show_help = true,
+            "--version" | "-V" => opts.show_version = true,
             unknown => {
                 return Err(format!("unknown argument: {unknown}"));
             }
@@ -103,6 +115,18 @@ where
     }
 
     Ok(opts)
+}
+
+/// Returns the command-line usage help text.
+#[must_use]
+pub fn cli_usage() -> &'static str {
+    "Usage: vr-overlay [--config <path>] [--register-manifest] [--manifest <path>] [--actions <path>] [--perf-log] [--help] [--version]"
+}
+
+/// Returns the application name and package version string.
+#[must_use]
+pub fn cli_version() -> &'static str {
+    concat!("vr-overlay ", env!("CARGO_PKG_VERSION"))
 }
 
 /// Returns `true` when any interactive overlay (desktop, keyboard, or wrist UI) is visible
@@ -137,16 +161,6 @@ pub const fn clamp_hms(hour: u16, minute: u16, second: u16) -> (u8, u8, u8) {
     let m = if minute > 59 { 59 } else { minute as u8 };
     let s = if second > 59 { 59 } else { second as u8 };
     (h, m, s)
-}
-
-/// Converts a duration since UNIX epoch into `(hours, minutes, seconds)` in `0..24 / 0..60 / 0..60`.
-#[must_use]
-pub const fn wall_clock_hms(since_epoch: Duration) -> (u8, u8, u8) {
-    let total_secs = since_epoch.as_secs();
-    let hours = ((total_secs / 3600) % 24) as u8;
-    let minutes = ((total_secs / 60) % 60) as u8;
-    let seconds = (total_secs % 60) as u8;
-    (hours, minutes, seconds)
 }
 
 /// Returns the current OS local wall-clock `(hours, minutes, seconds)` via Win32 `GetLocalTime`.

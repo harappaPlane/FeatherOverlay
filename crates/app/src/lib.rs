@@ -15,11 +15,11 @@ pub use desktop_bar_ui::{
 };
 pub use latency::{LATENCY_RING_CAPACITY, LatencySummary, LatencyTracker};
 pub use runtime::{
-    AppError, CliOptions, CtrlHandlerGuard, clamp_hms, current_clock_hms, install_ctrl_handler,
-    is_active_loop_mode, is_shutdown_complete, is_stop_requested, mark_shutdown_complete,
-    parse_cli_args, request_stop, reset_stop_flag, resolve_path_with_bases, resolve_runtime_path,
-    run, should_refresh_monitors, should_restart_wgc, strip_verbatim_prefix, sync_monitor_topology,
-    target_frame_interval, wait_for_shutdown_complete, wall_clock_hms,
+    AppError, CliOptions, CtrlHandlerGuard, clamp_hms, cli_usage, cli_version, current_clock_hms,
+    install_ctrl_handler, is_active_loop_mode, is_shutdown_complete, is_stop_requested,
+    mark_shutdown_complete, parse_cli_args, request_stop, reset_stop_flag, resolve_path_with_bases,
+    resolve_runtime_path, run, should_refresh_monitors, should_restart_wgc, strip_verbatim_prefix,
+    sync_monitor_topology, target_frame_interval, wait_for_shutdown_complete,
 };
 pub use wrist_ui::{
     WRIST_CLOCK_RECT, WRIST_TEX_HEIGHT, WRIST_TEX_WIDTH, WristUiRenderer, WristUiSnapshot,

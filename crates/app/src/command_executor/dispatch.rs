@@ -65,9 +65,7 @@ impl CommandExecutor {
             AppCommand::UpdateLaser(visual) => {
                 let _ = ctx.overlays.update_laser(&visual);
             }
-            AppCommand::SetHighPriorityActionSet { active } => {
-                self.high_priority_active = active;
-            }
+            AppCommand::SetHighPriorityActionSet { .. } => {}
             AppCommand::SwitchMonitor { index } => {
                 if let Ok(hmon) = ctx.monitors.hmonitor_at(index) {
                     let _ = ctx.overlays.clear_texture(OverlayId::Desktop);

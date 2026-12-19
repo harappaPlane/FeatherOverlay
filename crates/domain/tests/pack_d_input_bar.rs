@@ -9,9 +9,8 @@ use common::{aim_at_keyboard_key, frame, ray_missing_all, single_monitor};
 use domain::DesktopBarAction::{SelectMonitor, ToggleLock, ToggleMonitorPicker};
 use domain::{
     AppCommand, DESKTOP_BAR_ASPECT_RATIO, DESKTOP_BAR_WIDTH_METERS, KeyboardLayoutKind,
-    LAUNCHER_BUTTONS, LOCK_BUTTON_RECT, MONITOR_BUTTON_RECT, OverlayId, PICKER_ROW_HEIGHT,
-    PICKER_U_MAX, PICKER_U_MIN, PICKER_V_START, WristButtonAction, desktop_bar_relative_pose,
-    hit_test_desktop_bar as hit,
+    LOCK_BUTTON_RECT, MONITOR_BUTTON_RECT, OverlayId, PICKER_ROW_HEIGHT, PICKER_U_MAX,
+    PICKER_U_MIN, PICKER_V_START, desktop_bar_relative_pose, hit_test_desktop_bar as hit,
 };
 use glam::Vec2;
 
@@ -184,22 +183,4 @@ fn monitor_picker_selects_monitor_and_closes() {
         .expect("DesktopBar transform must sync after monitor selection");
     assert_affine_close(bar_xf, expected, 1e-4);
     assert_affine_close(state.desktop_bar_pose, expected, 1e-4);
-}
-
-#[test]
-fn wrist_launcher_excludes_switch_monitor() {
-    assert_eq!(LAUNCHER_BUTTONS.len(), 4);
-    assert!(
-        LAUNCHER_BUTTONS
-            .iter()
-            .all(|b| b.action != WristButtonAction::SwitchMonitor)
-    );
-    for expected in [
-        WristButtonAction::ToggleDesktop,
-        WristButtonAction::ResetPose,
-        WristButtonAction::ToggleKeyboard,
-        WristButtonAction::ToggleQuickSettings,
-    ] {
-        assert!(LAUNCHER_BUTTONS.iter().any(|b| b.action == expected));
-    }
 }

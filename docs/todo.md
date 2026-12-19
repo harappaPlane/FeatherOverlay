@@ -279,7 +279,7 @@
   - **修正方針**:
     高分解能フラグ付き生成が失敗した場合に標準 `CreateWaitableTimerExW(None, None, 0, TIMER_ALL_ACCESS.0)` へフォールバックする。
 
-- [ ] **P1-14: 仕様書・設計書で規定されたワークスペース成果物の欠落（`THIRD_PARTY_NOTICES.md`・`criterion`・`tracing`/`thiserror`）** (Workspace, `app`)
+- [x] **P1-14: 仕様書・設計書で規定されたワークスペース成果物の欠落（`THIRD_PARTY_NOTICES.md`・`criterion`・`tracing`/`thiserror`）** (Workspace, `app`)
   - **該当箇所**: リポジトリルート、`Cargo.toml`、`crates/app/src/`（`docs/spec.md` §6, `docs/design.md` §1.3, §7.4, §8.2）
   - **問題**:
     1. `THIRD_PARTY_NOTICES.md`（OpenVR SDK 3-Clause BSD 等のライセンス表記）が未作成。
@@ -501,7 +501,7 @@
 
 ## P3: 低優先度（クリーンアップ・行数上限・ドキュメント・配布整備）
 
-- [ ] **P3-01: 200 行ソフト上限超過ファイルの分割・整理（`check_quality.ps1` 警告ゼロ化）** (`domain`, `vr-openvr`)
+- [x] **P3-01: 200 行ソフト上限超過ファイルの分割・整理（`check_quality.ps1` 警告ゼロ化）** (`domain`, `vr-openvr`)
   - **対象ファイル**:
     - `crates/domain/src/math.rs` (226 行)
     - `crates/domain/src/state/interaction.rs` (224 行), `lifecycle.rs` (224 行), `wrist_step.rs` (206 行)
@@ -512,7 +512,7 @@
     - `crates/domain/tests/state_wrist.rs` (201 行)
   - **補足**: `wrist_step.rs` の `ToggleWristHand` 実行ティックで旧手首位置のレーザーを 1 フレームだけ返す軽微挙動（Pack A 監査 P3）も整理時に合わせて非表示化を検討。
 
-- [ ] **P3-02: デッドコード・未使用依存・小規模リソースリークの削除** (`platform-win`, `app`, `vr-openvr`)
+- [x] **P3-02: デッドコード・未使用依存・小規模リソースリークの削除** (`platform-win`, `app`, `vr-openvr`)
   - **該当箇所**:
     - `crates/platform-win/src/capture/triple_buffer.rs:8-130`: 本番未使用の旧ステートマシン `TripleBufferState` / `pick_write_index`（122 行）を削除
     - `crates/app/Cargo.toml:16-18`: 未使用の直接依存 `arrayvec`, `glam`, `serde` を整理（`arrayvec` は P2-01 で利用するなら維持）
@@ -522,7 +522,7 @@
     - `crates/vr-openvr/src/overlay/raw.rs:24-41`: `create_flat_overlay` の部分初期化失敗時に生成済みハンドルを破棄する
     - `crates/platform-win/src/input/mod.rs:130`: `release_all_stuck_inputs_with` で二重 `InputBatch` 確保をやめ `self.batch` を再利用する
 
-- [ ] **P3-03: CLI UX と検証ログの改善** (`app`, `vr-openvr`)
+- [x] **P3-03: CLI UX と検証ログの改善** (`app`, `vr-openvr`)
   - **該当箇所**: `crates/app/src/runtime/args.rs:68-106`, `crates/app/src/runtime/mod.rs:48-65, 180-190`
   - **改善内容**:
     - `--help` / `-h` をエラー終了ではなく `ExitCode::SUCCESS` でヘルプ表示にする。

@@ -12,12 +12,19 @@ fn main() -> ExitCode {
         Ok(opts) => opts,
         Err(msg) => {
             eprintln!("[cli] {msg}");
-            eprintln!(
-                "Usage: vr-overlay [--config <path>] [--register-manifest] [--manifest <path>] [--actions <path>]"
-            );
+            eprintln!("{}", app::cli_usage());
             return ExitCode::FAILURE;
         }
     };
+
+    if opts.show_help {
+        println!("{}", app::cli_usage());
+        return ExitCode::SUCCESS;
+    }
+    if opts.show_version {
+        println!("{}", app::cli_version());
+        return ExitCode::SUCCESS;
+    }
 
     match app::run(opts) {
         Ok(()) => ExitCode::SUCCESS,

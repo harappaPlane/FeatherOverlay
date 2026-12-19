@@ -9,20 +9,16 @@ use crate::overlay::texture::{set_overlay_raw_rgba, set_overlay_texture_bounds};
 
 /// Fixed physical width of the rigid laser billboard quad (`4mm`).
 pub const LASER_QUAD_WIDTH_METERS: f32 = LASER_WIDTH_METERS;
-
 /// Fixed maximum physical length of the rigid laser billboard quad (`4.0m`).
 pub const LASER_QUAD_MAX_LENGTH_METERS: f32 = MAX_RAY_LENGTH;
-
 /// Pixel dimensions of the 2-split laser beam texture (`2 x 4000`).
 /// With fixed `vMax - vMin = 0.5`, OpenVR crops `2 x 2000` (`1:1000`),
 /// giving physical height `0.004m * 1000 = 4.0m` (`MAX_RAY_LENGTH`).
 pub const LASER_TEX_WIDTH: u32 = 2;
 pub const LASER_TEX_HEIGHT: u32 = 4000;
-
 /// Pixel size and physical diameter (`12mm`) of the circular hit-point indicator dot.
 pub const LASER_DOT_TEX_SIZE: u32 = 32;
 pub const LASER_DOT_WIDTH_METERS: f32 = 0.012;
-
 /// Forward offset (`2mm`) along the HMD-facing normal to prevent Z-fighting with target overlays.
 pub const LASER_DOT_Z_OFFSET_METERS: f32 = 0.002;
 /// Computes fixed-span (`vMax - vMin == 0.5`) sliding UV bounds for the 2-split laser texture.
@@ -66,7 +62,6 @@ pub fn is_rigid_transform(transform: Affine3A) -> bool {
         && y.dot(z).abs() <= eps
         && z.dot(x).abs() <= eps
 }
-
 /// Computes the rigid HMD-facing transform for the laser hit indicator dot.
 #[must_use]
 pub fn laser_dot_transform(beam_transform: Affine3A, hit_point: Vec3) -> Affine3A {
@@ -77,7 +72,6 @@ pub fn laser_dot_transform(beam_transform: Affine3A, hit_point: Vec3) -> Affine3
     let pos = hit_point + dot_z * LASER_DOT_Z_OFFSET_METERS;
     Affine3A::from_mat3_translation(Mat3::from_cols(dot_x, dot_y, dot_z), pos)
 }
-
 /// Generates a 2-split RGBA8 laser beam texture (`width x height`):
 /// upper half (`y < h / 2`) is opaque cyan, lower half (`y >= h / 2`) is transparent cyan
 /// `[100, 210, 255, 0]` to avoid dark bilinear-filter halos.
@@ -95,7 +89,6 @@ pub fn generate_laser_beam_rgba(width: u32, height: u32) -> Vec<u8> {
     }
     buf
 }
-
 /// Generates a circular RGBA8 hit-point dot texture (`size x size`) with an opaque core
 /// and fully transparent outer corners.
 #[must_use]
@@ -124,7 +117,6 @@ pub fn generate_laser_dot_rgba(size: u32) -> Vec<u8> {
     }
     buf
 }
-
 /// Applies [`LaserVisual`] to the rigid laser beam quad and hit indicator dot overlays.
 ///
 /// Never applies non-uniform scaling to `HmdMatrix34_t`.
@@ -169,7 +161,6 @@ pub unsafe fn apply_laser_visual(
     }
     Ok(())
 }
-
 /// Uploads the 2-split laser beam (`2 x 4000`, `4mm` wide) and hit dot (`32 x 32`, `12mm` wide).
 pub(crate) unsafe fn init_laser_overlays(
     overlay_fn: *const VR_IVROverlay_FnTable,
