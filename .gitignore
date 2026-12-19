@@ -12,6 +12,9 @@ config.toml
 .env
 .env.*
 
+# Ephemeral agent task briefs and OpenCode run logs
+.tasks/
+
 # Third-party runtime binaries (downloaded / copied for local run or release)
 openvr_api.dll
 openvr_api.lib
