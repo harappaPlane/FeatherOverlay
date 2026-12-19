@@ -19,37 +19,56 @@ impl AppState {
             target,
             button,
             press_screen_px,
+            raw_press_px,
+            press_abs,
             mut is_dragging,
         } = self.mode
         else {
             return LaserVisual::default();
         };
         let ctrl = *self.controller(input, hand);
-        let grab_override =
-            ctrl.valid && ctrl.grab_pressed && !self.prev_edges(hand)[0] && self.desktop_visible;
+        let grab_override = ctrl.valid
+            && ctrl.grab_pressed
+            && !self.prev_edges(hand)[0]
+            && self.desktop_visible
+            && (target != OverlayId::Keyboard || self.keyboard_visible);
         let released = !ctrl.valid
             || !ctrl.trigger_value.is_finite()
             || ctrl.trigger_value <= self.config.input.trigger_release_threshold
             || !self.desktop_visible
             || (target == OverlayId::Keyboard && !self.keyboard_visible);
 
-        if grab_override || released {
+        if grab_override {
             if target == OverlayId::Desktop {
-                self.pointer
-                    .end_click(input.now_ms, button, is_dragging, press_screen_px, out);
+                self.pointer.cancel_click(button, out);
+            } else {
+                let kb_layout = KeyboardLayout::for_kind(self.config.keyboard.layout);
+                self.keyboard
+                    .release_active_key(self.config.keyboard.layout, out);
+                self.keyboard.update_hover(kb_layout, None, out);
+            }
+            self.start_grab(hand, target, &ctrl);
+            return LaserVisual::default();
+        }
+        if released {
+            if target == OverlayId::Desktop {
+                self.pointer.end_click(
+                    input.now_ms,
+                    button,
+                    is_dragging,
+                    press_screen_px,
+                    press_abs,
+                    out,
+                );
             } else {
                 self.keyboard
                     .release_active_key(self.config.keyboard.layout, out);
             }
-            if grab_override {
-                self.start_grab(hand, target, &ctrl);
+            self.mode = if self.desktop_visible {
+                InteractionMode::Idle
             } else {
-                self.mode = if self.desktop_visible {
-                    InteractionMode::Idle
-                } else {
-                    InteractionMode::Hidden
-                };
-            }
+                InteractionMode::Hidden
+            };
             return LaserVisual::default();
         }
 
@@ -59,7 +78,7 @@ impl AppState {
         if target == OverlayId::Desktop {
             if let Some(h) = hit {
                 self.pointer.step_drag(
-                    press_screen_px,
+                    raw_press_px,
                     &mut is_dragging,
                     &self.monitor_layout,
                     self.current_monitor_idx,
@@ -71,6 +90,8 @@ impl AppState {
                     target,
                     button,
                     press_screen_px,
+                    raw_press_px,
+                    press_abs,
                     is_dragging,
                 };
             }
@@ -135,7 +156,7 @@ impl AppState {
         if target == OverlayId::Desktop {
             self.keyboard.update_hover(kb_layout, None, out);
             if trigger_rising[hand_idx(hand)] {
-                let (button, press_screen_px) = self.pointer.begin_click(
+                let click = self.pointer.begin_click(
                     input.now_ms,
                     ctrl.right_click_mod,
                     (&self.monitor_layout, self.current_monitor_idx),
@@ -146,8 +167,10 @@ impl AppState {
                 self.mode = InteractionMode::ClickingOrDragging {
                     hand,
                     target,
-                    button,
-                    press_screen_px,
+                    button: click.button,
+                    press_screen_px: click.press_px,
+                    raw_press_px: click.raw_press_px,
+                    press_abs: click.press_abs,
                     is_dragging: false,
                 };
             } else {
@@ -177,6 +200,8 @@ impl AppState {
                     target,
                     button: MouseBtn::Left,
                     press_screen_px: (0, 0),
+                    raw_press_px: (0, 0),
+                    press_abs: None,
                     is_dragging: false,
                 };
             } else {

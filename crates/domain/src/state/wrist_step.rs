@@ -146,7 +146,7 @@ fn step_wrist_interaction(
     hmd_pose: Affine3A,
     out: &mut CommandBuffer,
 ) {
-    let hovered = wrist::hit_test_wrist_button(hit.uv, state.wrist.quick_settings_open);
+    let mut hovered = wrist::hit_test_wrist_button(hit.uv, state.wrist.quick_settings_open);
     let mut pressed = match state.mode {
         InteractionMode::WristInteracting { pressed_btn, .. } => pressed_btn,
         _ => None,
@@ -162,6 +162,18 @@ fn step_wrist_interaction(
         && hovered == Some(action)
     {
         execute_wrist_action(state, action, hmd_pose, out);
+        if state.config.wrist.hand == opp_hand {
+            state.wrist.hovered_btn = None;
+            state.wrist.pressed_btn = None;
+            state.wrist.dirty = true;
+            state.mode = if state.desktop_visible {
+                InteractionMode::Idle
+            } else {
+                InteractionMode::Hidden
+            };
+            return;
+        }
+        hovered = wrist::hit_test_wrist_button(hit.uv, state.wrist.quick_settings_open);
     }
 
     if state.wrist.hovered_btn != hovered || state.wrist.pressed_btn != pressed {
