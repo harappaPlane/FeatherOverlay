@@ -65,6 +65,7 @@ impl AppState {
                     && let Some((target, _)) = self.raycast_best(&ctrl)
                 {
                     self.active_hand = hand;
+                    self.pointer.scroll_accum = 0.0;
                     self.keyboard.update_hover(kb_layout, None, out);
                     self.start_grab(hand, target, &ctrl);
                     return LaserVisual::default();
@@ -85,6 +86,7 @@ impl AppState {
         let hand = self.active_hand;
         let ctrl = *self.controller(input, hand);
         let Some(choice) = best_choice(self, &ctrl) else {
+            self.pointer.scroll_accum = 0.0;
             self.keyboard.update_hover(kb_layout, None, out);
             self.mode = InteractionMode::Idle;
             return LaserVisual::default();
@@ -92,6 +94,7 @@ impl AppState {
 
         match choice {
             HitChoice::Bar(hit) => {
+                self.pointer.scroll_accum = 0.0;
                 self.keyboard.update_hover(kb_layout, None, out);
                 bar_step::step_bar_hit(
                     self,
@@ -148,6 +151,7 @@ impl AppState {
                 )
             }
             HitChoice::Overlay(target, hit) => {
+                self.pointer.scroll_accum = 0.0;
                 close_picker_on_click(self, trigger_rising[hand_idx(hand)]);
                 self.keyboard.update_hover(kb_layout, Some(hit.uv), out);
                 if trigger_rising[hand_idx(hand)] {

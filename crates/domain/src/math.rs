@@ -19,10 +19,7 @@ pub fn controller_ray(pose: Affine3A) -> (Vec3, Vec3) {
 }
 
 /// Intersects a world-space ray with an overlay's local XY plane (`z = 0`).
-///
-/// UV coordinates follow D3D11 top-left origin: `u` in `[0, 1]` left-to-right,
-/// `v` in `[0, 1]` top-to-bottom. Returns `None` for back hits (`t <= 0`),
-/// parallel rays, out-of-bounds UVs, or invalid/non-finite inputs.
+/// UVs follow D3D11 top-left origin; returns `None` for back/parallel/out-of-range hits.
 #[must_use]
 pub fn ray_intersect_overlay(
     ray_origin: Vec3,
@@ -55,12 +52,12 @@ pub fn ray_intersect_overlay(
     let local_origin = inv.transform_point3(ray_origin);
     let local_dir = inv.transform_vector3(dir);
 
-    if !local_dir.z.is_finite() || local_dir.z.abs() < 1e-6 {
+    if !local_dir.z.is_finite() || local_dir.z >= -1e-6 {
         return None;
     }
 
     let t = -local_origin.z / local_dir.z;
-    if !t.is_finite() || t <= 0.0 {
+    if !t.is_finite() || t <= 0.0 || t > MAX_RAY_LENGTH {
         return None;
     }
 
@@ -77,7 +74,6 @@ pub fn ray_intersect_overlay(
         world_point: ray_origin + dir * t,
     })
 }
-
 /// Converts a constant diagonal size in meters and pixel resolution into `(width_m, height_m)`.
 #[must_use]
 pub fn size_from_diagonal(
@@ -110,8 +106,7 @@ pub fn laser_uv_v_max(hit_distance: f32) -> f32 {
     (hit_distance / MAX_RAY_LENGTH).clamp(0.0, 1.0)
 }
 
-/// Computes a rigid (pure rotation + translation, no non-uniform scale) billboard pose
-/// for a fixed-length `MAX_RAY_LENGTH` laser quad extending along `ray_dir` from `ray_origin`.
+/// Computes a rigid billboard pose for a `MAX_RAY_LENGTH` laser quad along `ray_dir`.
 #[must_use]
 pub fn laser_billboard_pose(ray_origin: Vec3, ray_dir: Vec3, hmd_pos: Vec3) -> Affine3A {
     let dir = if ray_dir.is_finite() && ray_dir.length_squared() > 1e-8 {
@@ -120,7 +115,6 @@ pub fn laser_billboard_pose(ray_origin: Vec3, ray_dir: Vec3, hmd_pos: Vec3) -> A
         Vec3::NEG_Z
     };
 
-    // Local +Y points back toward the controller (v = 0), local -Y points along the ray (v = 1).
     let y_axis = -dir;
     let to_hmd = if hmd_pos.is_finite() && ray_origin.is_finite() {
         hmd_pos - ray_origin
@@ -167,7 +161,6 @@ pub fn compute_laser_visual(
         hit_distance: h.distance,
     }
 }
-
 /// Places an upright overlay `distance_meters` directly in front of the HMD's horizontal gaze.
 #[must_use]
 pub fn hmd_front_pose(hmd_pose: Affine3A, distance_meters: f32) -> Affine3A {
@@ -186,27 +179,51 @@ pub fn hmd_front_pose(hmd_pose: Affine3A, distance_meters: f32) -> Affine3A {
     let fwd = if horiz.is_finite() && horiz.length_squared() > 1e-6 {
         horiz.normalize()
     } else {
-        Vec3::NEG_Z
+        let axis = if raw_fwd.y < 0.0 {
+            Vec3::Y
+        } else {
+            Vec3::NEG_Y
+        };
+        let projected = if hmd_pose.matrix3.is_finite() {
+            let v = hmd_pose.transform_vector3(axis);
+            Vec3::new(v.x, 0.0, v.z)
+        } else {
+            Vec3::ZERO
+        };
+        if projected.is_finite() && projected.length_squared() > 1e-6 {
+            projected.normalize()
+        } else {
+            Vec3::NEG_Z
+        }
     };
     let z_axis = -fwd;
-    let y_axis = Vec3::Y;
-    let x_axis = y_axis.cross(z_axis).normalize();
+    let x_axis = Vec3::Y.cross(z_axis).normalize();
     let dist = if distance_meters.is_finite() {
         distance_meters.max(0.2)
     } else {
         1.5
     };
     Affine3A::from_mat3_translation(
-        Mat3::from_cols(x_axis, y_axis, z_axis),
+        Mat3::from_cols(x_axis, Vec3::Y, z_axis),
         hmd_pos + fwd * dist,
     )
 }
-
 /// Computes the keyboard overlay's world pose directly beneath the desktop overlay.
 #[must_use]
 pub fn keyboard_relative_pose(
     desktop_pose: Affine3A,
     desktop_height_m: f32,
+    tilt_degrees: f32,
+) -> Affine3A {
+    keyboard_relative_pose_for_width(desktop_pose, desktop_height_m, 0.7, tilt_degrees)
+}
+
+/// Computes the keyboard pose accounting for keyboard width so tall keyboards don't overlap.
+#[must_use]
+pub fn keyboard_relative_pose_for_width(
+    desktop_pose: Affine3A,
+    desktop_height_m: f32,
+    keyboard_width_m: f32,
     tilt_degrees: f32,
 ) -> Affine3A {
     let h = if desktop_height_m.is_finite() && desktop_height_m > 0.0 {
@@ -219,8 +236,14 @@ pub fn keyboard_relative_pose(
     } else {
         25.0
     };
-    let local_offset = Vec3::new(0.0, -(h * 0.5) - 0.24, 0.06);
-    // Negative X rotation tilts the +Z surface normal upward toward the user's face.
+    let kb_w = if keyboard_width_m.is_finite() && keyboard_width_m > 0.0 {
+        keyboard_width_m
+    } else {
+        0.7
+    };
+    let kb_h = kb_w / crate::keyboard_layout::KEYBOARD_ASPECT_RATIO;
+    let drop_m = (kb_h * 0.5 * tilt.to_radians().cos() + 0.12).max(0.24);
+    let local_offset = Vec3::new(0.0, -(h * 0.5) - drop_m, 0.06);
     let local_rot = Quat::from_rotation_x(-tilt.to_radians());
     desktop_pose * Affine3A::from_rotation_translation(local_rot, local_offset)
 }

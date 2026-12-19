@@ -38,7 +38,7 @@ pub fn affine_to_hmd_matrix34(a: Affine3A) -> HmdMatrix34_t {
 /// Extracts a world-space `Affine3A` from a `TrackedDevicePose_t` if valid and connected.
 #[must_use]
 pub fn tracked_pose_to_affine(pose: &TrackedDevicePose_t) -> Option<Affine3A> {
-    if !pose.bPoseIsValid || !pose.bDeviceIsConnected {
+    if pose.bPoseIsValid == 0 || pose.bDeviceIsConnected == 0 {
         return None;
     }
     let affine = hmd_matrix34_to_affine(&pose.mDeviceToAbsoluteTracking);

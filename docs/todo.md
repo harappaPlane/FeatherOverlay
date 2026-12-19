@@ -404,7 +404,7 @@
   - **修正方針**:
     `VrInputAdapter` に直前有効 HMD 姿勢をキャッシュし、`poll_frame_input` 失敗ログをスロットリング＋入力解放、`lvl_err != TRACKED_PROP_SUCCESS` 時はデバイスをスキップする。
 
-- [ ] **P2-11: 手首 UI の初回表示フラッシュ・可視状態表示不足・単一モニター切替暗転** (`domain`, `app`)
+- [x] **P2-11: 手首 UI の初回表示フラッシュ・可視状態表示不足・単一モニター切替暗転** (`domain`, `app`)
   - **該当箇所**:
     - `crates/domain/src/state/wrist_step.rs:42-85, 189-194`
     - `crates/app/src/wrist_ui/mod.rs:23-24`, `style.rs:19-35`
@@ -424,7 +424,7 @@
   - **修正方針**:
     `E_ACCESSDENIED` 時に `AreDpiAwarenessContextsEqual(GetThreadDpiAwarenessContext(), DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2)` を検証する。将来的に OpenVR `IVRSystem::GetDXGIOutputInfo` で得た LUID/アダプタインデックスを `D3dContext::new_on_adapter` へ渡せるようにする。
 
-- [ ] **P2-13: `KeyboardState` の二重再描画・修飾キー状態不一致・JIS 日本語キー表記の英字略称化** (`domain`, `vr-openvr`)
+- [x] **P2-13: `KeyboardState` の二重再描画・修飾キー状態不一致・JIS 日本語キー表記の英字略称化** (`domain`, `vr-openvr`)
   - **該当箇所**:
     - `crates/domain/src/state/keyboard.rs:50-72, 96-194`
     - `crates/vr-openvr/src/keyboard_glyphs/mod.rs:14-22`
@@ -433,7 +433,7 @@
   - **修正方針**:
     `release_all` の順序整理とレイアウト切替時の冗長再描画抑止、修飾キー表示状態の統一を行い、JIS 特殊キーの日本語グリフ（6 文字の小型ビットマップまたは `fontdue`）対応を検討する。
 
-- [ ] **P2-14: `domain` の細かな幾何・モニター・スクロール・入力エッジケース改善** (`domain`, `platform-win`)
+- [x] **P2-14: `domain` の細かな幾何・モニター・スクロール・入力エッジケース改善** (`domain`, `platform-win`)
   - **該当箇所**:
     - `crates/domain/src/monitor.rs:30-61`, `state/mod.rs:84-90`, `state/helpers.rs:54-61`
     - `crates/domain/src/math.rs:58-78, 173-217`
@@ -449,7 +449,7 @@
   - **修正方針**:
     それぞれフォールバックの `primary_index()` 利用・縮退矩形除外、前面カリング/最大距離仕様の明確化、`saturating_mul` と遷移時リセット、キーボード高さ考慮のオフセット算出、HMD ローカル軸投影フォールバック、部分 `SendInput` 時のログ・トラッカー整合を行う。
 
-- [ ] **P2-15: `bindings_vive_controller.json` の重複トラックパッド定義統合と FFI `bool` 安全性・Win64 ABI アサーション強化** (`assets`, `vr-openvr`)
+- [x] **P2-15: `bindings_vive_controller.json` の重複トラックパッド定義統合と FFI `bool` 安全性・Win64 ABI アサーション強化** (`assets`, `vr-openvr`)
   - **該当箇所**:
     - `assets/bindings_vive_controller.json:105-140`
     - `crates/vr-openvr/src/openvr_capi.rs:100-185`
@@ -459,21 +459,21 @@
   - **修正方針**:
     Vive トラックパッドを単一 `mode: "trackpad"` ソース（`click` + `position`）に統合し、FFI 受信構造体の `bool` を `u8` 化（またはヘルパー経由変換）、全 FFI 構造体の `size_of`/`align_of`/`offset_of!` テストを `tests/ffi_abi.rs` へ追加する。
 
-- [ ] **P2-16: `crates/app` のテストカバレッジ拡充** (`app`)
+- [x] **P2-16: `crates/app` のテストカバレッジ拡充** (`app`)
   - **該当箇所**: `crates/app/tests/`
   - **不足項目**:
     - `CommandExecutor` のコマンドディスパッチ統合テスト（特に P0-01 の `UP` + `ReleaseAllInputs` 同ティック回帰）
     - `wrist_ui` の BGRA チャンネル順序（R と B の明示アサート）および 8 デバイスバッテリー描画テスト
     - `recovery.rs` の `switch_monitor` 失敗・`recover_device` 部分失敗パスのテスト
 
-- [ ] **P2-17: `crates/platform-win` のテストカバレッジ拡充** (`platform-win`)
+- [x] **P2-17: `crates/platform-win` のテストカバレッジ拡充** (`platform-win`)
   - **該当箇所**: `crates/platform-win/tests/`
   - **不足項目**:
     - `D3dContext::new()`・`create_bgra8_texture`・`update_texture_region`（フォーマット/境界検証）・`is_device_lost()` のテスト（現在 0 件）
     - `WgcCapturer` / `WgcSession`（`hmonitor == 0` 拒否・遅延解放タイミング等）のテスト（現在 0 件）
     - `WinInputSender` の同ティック `UP` + `ReleaseAllInputs`、`MAX_INPUT_BATCH` 自動フラッシュ、`duration_to_due_time_100ns(Duration::MAX)` のテスト
 
-- [ ] **P2-18: `crates/domain` / `crates/vr-openvr` のテストカバレッジ拡充** (`domain`, `vr-openvr`)
+- [x] **P2-18: `crates/domain` / `crates/vr-openvr` のテストカバレッジ拡充** (`domain`, `vr-openvr`)
   - **該当箇所**: `crates/domain/tests/`, `crates/vr-openvr/tests/`
   - **不足項目**:
     - `domain`: ダブルクリックスナップ後の保持ティック、小数ピクセルスナップ、`NaN` トリガー/バッテリー、グラブ/クリック中のグローバル操作、手首全アクション E2E、US `ImeToggle` + `Alt Locked`、`R-Ctrl`/`R-Alt` 解放、全 4 状態の `SetHighPriorityActionSet`、特異/非有限姿勢、`hide_angle_deg` `+5.0` 境界ペア、縮退モニター矩形
@@ -493,7 +493,7 @@
   - **修正方針**:
     `rebuild_ui_textures` 再試行に短いバックオフ（例: 200ms〜500ms）およびログレート制限を追加する。
 
-- [ ] **P2-21: 左→右→左クリック連続時に右クリックで左クリック履歴をクリアする** (`domain`)
+- [x] **P2-21: 左→右→左クリック連続時に右クリックで左クリック履歴をクリアする** (`domain`)
   - **該当箇所**: `crates/domain/src/state/pointer.rs` (`begin_click`)
   - **内容**: `double_click_window_ms` 以内に左クリック→右クリック→左クリックを行った場合、`button != MouseBtn::Left` の開始時に `last_left_click_*` をクリアして 2 回目の左クリックが誤スナップしないようにする（Pack A 監査所見）。
 

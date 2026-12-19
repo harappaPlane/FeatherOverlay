@@ -126,7 +126,7 @@ pub(crate) fn read_digital(
     let sz = std::mem::size_of::<InputDigitalActionData_t>() as u32;
     // SAFETY: `data` and `sz` match `InputDigitalActionData_t`.
     let err = unsafe { f(action, &mut data, sz, source) };
-    err == VR_INPUT_ERROR_NONE && data.bActive && data.bState
+    err == VR_INPUT_ERROR_NONE && data.bActive != 0 && data.bState != 0
 }
 
 pub(crate) fn read_analog(
@@ -141,7 +141,7 @@ pub(crate) fn read_analog(
     let sz = std::mem::size_of::<InputAnalogActionData_t>() as u32;
     // SAFETY: `data` and `sz` match `InputAnalogActionData_t`.
     let err = unsafe { f(action, &mut data, sz, source) };
-    if err == VR_INPUT_ERROR_NONE && data.bActive {
+    if err == VR_INPUT_ERROR_NONE && data.bActive != 0 {
         data
     } else {
         InputAnalogActionData_t::default()
@@ -168,7 +168,7 @@ pub(crate) fn read_pose(
             source,
         )
     };
-    if err != VR_INPUT_ERROR_NONE || !data.bActive {
+    if err != VR_INPUT_ERROR_NONE || data.bActive == 0 {
         return None;
     }
     tracked_pose_to_affine(&data.pose)

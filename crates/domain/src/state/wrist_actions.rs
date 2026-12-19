@@ -53,7 +53,7 @@ pub(super) fn execute_wrist_action(
                         });
                     }
                     WristButtonAction::ToggleKeyboardLayout => {
-                        state.keyboard.release_all(prev_layout, out);
+                        state.keyboard.release_all_silent(prev_layout, out);
                         out.push(AppCommand::SetKeyboardLayout(state.config.keyboard.layout));
                     }
                     _ => {}

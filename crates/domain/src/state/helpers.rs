@@ -134,6 +134,7 @@ impl AppState {
         }
         self.desktop_bar_pose = desktop_bar_relative_pose(self.desktop_pose, self.desktop_size.1);
         self.desktop_bar.dirty = true;
+        self.wrist.dirty = true;
     }
 
     pub(super) fn raycast_overlay(

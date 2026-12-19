@@ -174,5 +174,8 @@ fn send_input_slice(inputs: &[INPUT]) -> PlatformResult<u32> {
             windows::core::Error::from_win32(),
         ));
     }
+    if sent > 0 && (sent as usize) < inputs.len() {
+        eprintln!("[input] SendInput partial accept: {sent}/{}", inputs.len());
+    }
     Ok(sent)
 }

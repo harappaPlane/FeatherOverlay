@@ -70,7 +70,7 @@ impl AppState {
         let prev = self.config;
         self.config = *cfg;
         if prev.keyboard.layout != cfg.keyboard.layout {
-            self.keyboard.release_all(prev.keyboard.layout, out);
+            self.keyboard.release_all_silent(prev.keyboard.layout, out);
             out.push(AppCommand::SetKeyboardLayout(cfg.keyboard.layout));
         }
         let mut keyboard_pose_dirty = false;
@@ -84,13 +84,14 @@ impl AppState {
             self.sync_desktop_bar_pose(out);
             keyboard_pose_dirty = true;
         }
-        if (prev.keyboard.width_meters - cfg.keyboard.width_meters).abs() > 1e-5
-            && self.keyboard_visible
-        {
-            out.push(AppCommand::SetOverlayWidth {
-                target: OverlayId::Keyboard,
-                width_meters: cfg.keyboard.width_meters,
-            });
+        if (prev.keyboard.width_meters - cfg.keyboard.width_meters).abs() > 1e-5 {
+            keyboard_pose_dirty = true;
+            if self.keyboard_visible {
+                out.push(AppCommand::SetOverlayWidth {
+                    target: OverlayId::Keyboard,
+                    width_meters: cfg.keyboard.width_meters,
+                });
+            }
         }
         if (prev.keyboard.tilt_degrees - cfg.keyboard.tilt_degrees).abs() > 1e-5 {
             keyboard_pose_dirty = true;

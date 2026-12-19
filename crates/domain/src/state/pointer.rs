@@ -70,6 +70,11 @@ impl PointerState {
         } else {
             MouseBtn::Left
         };
+        if button != MouseBtn::Left {
+            self.last_left_click_ms = None;
+            self.last_left_click_px = None;
+            self.last_left_click_abs = None;
+        }
         let raw_px = layout.uv_to_virtual_px(monitor_idx, uv).unwrap_or((0, 0));
         let mut target_px = raw_px;
         let mut target_abs = layout.uv_to_sendinput_abs(monitor_idx, uv);
@@ -187,13 +192,17 @@ impl PointerState {
             self.scroll_accum = 0.0;
             return;
         }
-        self.scroll_accum += stick_y * cfg.scroll_sensitivity * dt_secs * SCROLL_RATE_SCALE;
-        let steps = self.scroll_accum.trunc() as i32;
+        let next =
+            self.scroll_accum + stick_y * cfg.scroll_sensitivity * dt_secs * SCROLL_RATE_SCALE;
+        let steps = next.trunc() as i32;
         if steps != 0 {
-            self.scroll_accum -= steps as f32;
+            let rem = next - steps as f32;
+            self.scroll_accum = if rem.is_finite() { rem } else { 0.0 };
             out.push(AppCommand::MouseWheel {
-                delta: steps * WHEEL_DELTA,
+                delta: steps.saturating_mul(WHEEL_DELTA),
             });
+        } else {
+            self.scroll_accum = if next.is_finite() { next } else { 0.0 };
         }
     }
 }
