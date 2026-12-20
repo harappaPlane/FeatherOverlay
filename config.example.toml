@@ -4,6 +4,7 @@
 initial_monitor = 0              # 0 = primary monitor (out-of-range falls back to 0)
 diagonal_meters = 1.38           # Diagonal size in meters [0.3 ..= 5.0]
 opacity = 1.0                    # Overlay opacity [0.1 ..= 1.0]
+show_laser_beam = false          # Show laser beam quad (hit-point dot remains visible)
 
 [performance]
 input_fps = 90                   # Input/pose polling frequency [30 ..= 240]

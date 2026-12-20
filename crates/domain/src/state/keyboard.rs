@@ -30,6 +30,7 @@ pub struct KeyboardState {
     pub shift: ModifierSlot,
     pub ctrl: ModifierSlot,
     pub alt: ModifierSlot,
+    pub win: ModifierSlot,
 }
 
 pub(super) fn emit_key(scancode: u16, extended: bool, pressed: bool, out: &mut CommandBuffer) {
@@ -54,7 +55,7 @@ impl KeyboardState {
         {
             return KeyVisualState::Pressed;
         }
-        for slot in [self.shift, self.ctrl, self.alt] {
+        for slot in [self.shift, self.ctrl, self.alt, self.win] {
             if let Some((idx, _, _)) = slot.active
                 && idx == key_idx
             {

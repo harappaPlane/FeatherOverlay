@@ -78,7 +78,7 @@ fn click_snap_drag_and_history_regressions() {
     let (_, mut state, mut cmds) = setup(single_monitor());
     let mut drag = trig(aim(&state, Vec2::new(0.3, 0.3)), 0.9);
     state.tick(&frame(50, drag), &cfg, &mut cmds);
-    drag = trig(aim(&state, Vec2::new(0.3 + 8.0 / 1919.0, 0.3)), 0.9);
+    drag = trig(aim(&state, Vec2::new(0.3 + 24.0 / 1919.0, 0.3)), 0.9);
     state.tick(&frame(61, drag), &cfg, &mut cmds);
     assert_eq!(click_state(&state), Some((Desktop, true)));
     assert!(mv(&cmds).is_some());

@@ -22,9 +22,14 @@ impl KeyboardState {
         out: &mut CommandBuffer,
     ) {
         let prev_hovered = self.hovered_key.take();
-        let mut redrawn = [None::<u8>; 4];
+        let mut redrawn = [None::<u8>; 5];
         let mut count = 0usize;
-        for slot in [&mut self.shift, &mut self.ctrl, &mut self.alt] {
+        for slot in [
+            &mut self.shift,
+            &mut self.ctrl,
+            &mut self.alt,
+            &mut self.win,
+        ] {
             if slot.state != StickyState::Off
                 && let Some((idx, sc, ext)) = slot.active.take()
             {
@@ -68,6 +73,7 @@ impl KeyboardState {
             ModKey::Shift => &mut self.shift,
             ModKey::Ctrl => &mut self.ctrl,
             ModKey::Alt => &mut self.alt,
+            ModKey::Win => &mut self.win,
         };
         match slot.state {
             StickyState::Off => {
@@ -75,6 +81,15 @@ impl KeyboardState {
                 slot.active = Some((key.id, key.scancode, key.extended));
                 emit_key(key.scancode, key.extended, true, out);
                 emit_redraw(key.id, KeyVisualState::OneShot, out);
+            }
+            StickyState::OneShot if mod_key == ModKey::Win => {
+                let (rel_idx, sc, ext) =
+                    slot.active
+                        .take()
+                        .unwrap_or((key.id, key.scancode, key.extended));
+                slot.state = StickyState::Off;
+                emit_key(sc, ext, false, out);
+                emit_redraw(rel_idx, KeyVisualState::Normal, out);
             }
             StickyState::OneShot => {
                 slot.state = StickyState::Locked;
@@ -95,7 +110,12 @@ impl KeyboardState {
     }
 
     pub(super) fn release_oneshot_modifiers(&mut self, out: &mut CommandBuffer) {
-        for slot in [&mut self.shift, &mut self.ctrl, &mut self.alt] {
+        for slot in [
+            &mut self.shift,
+            &mut self.ctrl,
+            &mut self.alt,
+            &mut self.win,
+        ] {
             if slot.state == StickyState::OneShot {
                 slot.state = StickyState::Off;
                 if let Some((idx, sc, ext)) = slot.active.take() {

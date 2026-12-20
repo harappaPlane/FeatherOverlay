@@ -169,6 +169,7 @@ pub struct LaserVisual {
     pub transform: Affine3A,
     pub v_max: f32,
     pub hit_point: Option<Vec3>,
+    pub hit_normal: Option<Vec3>,
     pub hit_distance: f32,
 }
 
@@ -179,6 +180,7 @@ impl Default for LaserVisual {
             transform: Affine3A::IDENTITY,
             v_max: 0.0,
             hit_point: None,
+            hit_normal: None,
             hit_distance: 0.0,
         }
     }

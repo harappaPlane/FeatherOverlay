@@ -116,16 +116,8 @@ impl AppState {
                         hit.uv,
                         out,
                     );
-                    if ctrl.right_click_mod {
-                        self.pointer.step_scroll(
-                            ctrl.stick.y,
-                            input.dt_secs,
-                            &self.config.input,
-                            out,
-                        );
-                    } else {
-                        self.pointer.scroll_accum = 0.0;
-                    }
+                    self.pointer
+                        .step_scroll(ctrl.stick.y, input.dt_secs, &self.config.input, out);
                     self.mode = InteractionMode::Hovering {
                         hand,
                         target: OverlayId::Desktop,

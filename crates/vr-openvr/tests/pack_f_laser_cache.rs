@@ -6,7 +6,9 @@ use vr_openvr::openvr_capi::{
     HmdMatrix34_t, VR_IVROverlay_FnTable, VR_OVERLAY_ERROR_NONE, VROverlayHandle_t,
     VRTextureBounds_t,
 };
-use vr_openvr::overlay::laser::{LaserVisibilityCache, apply_laser_visual_cached};
+use vr_openvr::overlay::laser::{
+    LaserVisibilityCache, apply_laser_visual_cached, apply_laser_visual_cached_opts,
+};
 
 const BEAM_HANDLE: VROverlayHandle_t = 101;
 const DOT_HANDLE: VROverlayHandle_t = 202;
@@ -67,10 +69,6 @@ fn snapshot() -> MockState {
     MOCK.with(|m| m.borrow().clone())
 }
 
-fn count_handle(handles: &[VROverlayHandle_t], target: VROverlayHandle_t) -> usize {
-    handles.iter().filter(|&&handle| handle == target).count()
-}
-
 fn make_visual(visible: bool, v_max: f32, hit_point: Option<Vec3>) -> LaserVisual {
     LaserVisual {
         visible,
@@ -80,6 +78,7 @@ fn make_visual(visible: bool, v_max: f32, hit_point: Option<Vec3>) -> LaserVisua
         ),
         v_max,
         hit_point,
+        hit_normal: hit_point.map(|_| Vec3::Z),
         hit_distance: if hit_point.is_some() { 2.0 } else { 4.0 },
     }
 }
@@ -111,10 +110,8 @@ fn apply_laser_visual_cached_emits_visibility_ipc_only_on_transitions() {
     reset_mock();
     apply_cached(&table, &visible_hit, &mut cache);
     let s = snapshot();
-    assert_eq!(s.shown.len(), 2, "shown={:?}", s.shown);
-    assert_eq!(count_handle(&s.shown, BEAM_HANDLE), 1);
-    assert_eq!(count_handle(&s.shown, DOT_HANDLE), 1);
-    assert!(s.hidden.is_empty(), "hidden={:?}", s.hidden);
+    assert_eq!(s.shown, vec![BEAM_HANDLE, DOT_HANDLE]);
+    assert!(s.hidden.is_empty());
 
     // Ticks 2-6: moving visible laser (90Hz) emits zero extra visibility IPC,
     // but still refreshes beam bounds and both transforms every tick.
@@ -125,36 +122,70 @@ fn apply_laser_visual_cached_emits_visibility_ipc_only_on_transitions() {
         apply_cached(&table, &visual, &mut cache);
     }
     let s = snapshot();
-    assert!(s.shown.is_empty(), "steady re-show={:?}", s.shown);
-    assert!(s.hidden.is_empty(), "steady hide={:?}", s.hidden);
-    assert_eq!(s.bounds_calls, 5, "beam UV bounds refresh every tick");
-    assert_eq!(
-        s.transform_calls, 10,
-        "beam + dot transforms refresh every tick"
-    );
+    assert!(s.shown.is_empty() && s.hidden.is_empty());
+    assert_eq!((s.bounds_calls, s.transform_calls), (5, 10));
 
     // Tick 7: visible beam loses hit point -> hide dot only, never re-show beam.
     reset_mock();
-    let visible_miss = make_visual(true, 0.8, None);
-    apply_cached(&table, &visible_miss, &mut cache);
+    apply_cached(&table, &make_visual(true, 0.8, None), &mut cache);
     let s = snapshot();
-    assert_eq!(count_handle(&s.hidden, DOT_HANDLE), 1);
-    assert_eq!(count_handle(&s.hidden, BEAM_HANDLE), 0);
-    assert!(s.shown.is_empty(), "miss shown={:?}", s.shown);
+    assert_eq!(s.hidden, vec![DOT_HANDLE]);
+    assert!(s.shown.is_empty());
 
     // Tick 8: hidden visual -> hide beam only; dot is already hidden.
     reset_mock();
     apply_cached(&table, &hidden, &mut cache);
     let s = snapshot();
-    assert_eq!(count_handle(&s.hidden, BEAM_HANDLE), 1);
-    assert_eq!(count_handle(&s.hidden, DOT_HANDLE), 0);
-    assert!(s.shown.is_empty(), "hide shown={:?}", s.shown);
+    assert_eq!(s.hidden, vec![BEAM_HANDLE]);
+    assert!(s.shown.is_empty());
 
     // Tick 9: re-show after full hide restores both overlays.
     reset_mock();
     apply_cached(&table, &visible_hit, &mut cache);
     let s = snapshot();
-    assert_eq!(count_handle(&s.shown, BEAM_HANDLE), 1);
-    assert_eq!(count_handle(&s.shown, DOT_HANDLE), 1);
-    assert!(s.hidden.is_empty(), "re-show hidden={:?}", s.hidden);
+    assert_eq!(s.shown, vec![BEAM_HANDLE, DOT_HANDLE]);
+    assert!(s.hidden.is_empty());
+}
+
+fn apply_opts(
+    table: &VR_IVROverlay_FnTable,
+    visual: &LaserVisual,
+    show_beam: bool,
+    cache: &mut LaserVisibilityCache,
+) {
+    unsafe {
+        apply_laser_visual_cached_opts(table, BEAM_HANDLE, DOT_HANDLE, visual, show_beam, cache)
+    }
+    .unwrap();
+}
+
+#[test]
+fn apply_laser_visual_cached_opts_dot_only_and_beam_toggle() {
+    let table = make_mock_table();
+    let mut cache = LaserVisibilityCache::default();
+    let hit = make_visual(true, 0.5, Some(Vec3::new(0.1, 1.4, -2.0)));
+
+    // 1. show_beam = false: beam stays hidden (0 bounds calls), dot shows once.
+    reset_mock();
+    apply_opts(&table, &hit, false, &mut cache);
+    let s = snapshot();
+    assert_eq!(s.shown, vec![DOT_HANDLE]);
+    assert!(s.hidden.is_empty());
+    assert_eq!((s.bounds_calls, s.transform_calls), (0, 1));
+
+    // 2. Toggle false -> true: shows beam once; dot stays visible without re-show.
+    reset_mock();
+    apply_opts(&table, &hit, true, &mut cache);
+    let s = snapshot();
+    assert_eq!(s.shown, vec![BEAM_HANDLE]);
+    assert!(s.hidden.is_empty());
+    assert_eq!((s.bounds_calls, s.transform_calls), (1, 2));
+
+    // 3. Toggle true -> false: hides beam once; dot remains visible and updates transform.
+    reset_mock();
+    apply_opts(&table, &hit, false, &mut cache);
+    let s = snapshot();
+    assert!(s.shown.is_empty());
+    assert_eq!(s.hidden, vec![BEAM_HANDLE]);
+    assert_eq!((s.bounds_calls, s.transform_calls), (0, 1));
 }

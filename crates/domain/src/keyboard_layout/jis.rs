@@ -285,7 +285,7 @@ pub static KEYS: &[KeyDef] = &[
         16.0,
         0x5B,
         true,
-        KeyKind::Normal,
+        KeyKind::Modifier(ModKey::Win),
     ),
     k(
         77,

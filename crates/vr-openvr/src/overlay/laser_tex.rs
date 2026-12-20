@@ -1,0 +1,46 @@
+/// Generates a 2-split RGBA8 laser beam texture (`width x height`):
+/// upper half (`y < h / 2`) is opaque cyan, lower half (`y >= h / 2`) is transparent cyan
+/// `[100, 210, 255, 0]` to avoid dark bilinear-filter halos.
+#[must_use]
+pub fn generate_laser_beam_rgba(width: u32, height: u32) -> Vec<u8> {
+    let w = width.max(1);
+    let h = height.max(1);
+    let half = h / 2;
+    let mut buf = [100u8, 210, 255, 0].repeat((w as usize) * (h as usize));
+    for y in 0..half {
+        for x in 0..w {
+            let idx = ((y * w + x) as usize) * 4;
+            buf[idx..idx + 4].copy_from_slice(&[100, 210, 255, 255]);
+        }
+    }
+    buf
+}
+
+/// Generates a circular RGBA8 hit-point dot texture (`size x size`) with an opaque core
+/// and fully transparent outer corners.
+#[must_use]
+pub fn generate_laser_dot_rgba(size: u32) -> Vec<u8> {
+    let s = size.max(1);
+    if s == 1 {
+        return vec![235, 250, 255, 255];
+    }
+    let mut buf = [100u8, 210, 255, 0].repeat((s as usize) * (s as usize));
+    let center = (s as f32 - 1.0) * 0.5;
+    for y in 0..s {
+        let dy = y as f32 - center;
+        for x in 0..s {
+            let dx = x as f32 - center;
+            let norm_r = (dx * dx + dy * dy).sqrt() / center;
+            let idx = ((y * s + x) as usize) * 4;
+            if norm_r <= 0.55 {
+                buf[idx..idx + 4].copy_from_slice(&[235, 250, 255, 255]);
+            } else if norm_r <= 0.85 {
+                buf[idx..idx + 4].copy_from_slice(&[100, 210, 255, 255]);
+            } else if norm_r < 0.98 {
+                let t = ((0.98 - norm_r) / 0.13).clamp(0.0, 1.0);
+                buf[idx..idx + 4].copy_from_slice(&[100, 210, 255, (t * 255.0).round() as u8]);
+            }
+        }
+    }
+    buf
+}
