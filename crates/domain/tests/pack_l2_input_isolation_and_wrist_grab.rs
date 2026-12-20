@@ -27,7 +27,8 @@ fn idle_hover_grab_and_lock_scope_hands() {
     assert_eq!(state.high_priority_hand(), None);
     assert_eq!(state.scroll_action_hand(), None);
 
-    // Right hover without right_click_mod: high-priority only, no scroll action set.
+    // Right hover on desktop enables scrolling directly (without right_click_mod)
+    // and scopes both active and scroll action sets to Right.
     let mut hover = ray_aimed_at_desktop(&state, Vec2::new(0.5, 0.5));
     hover.stick = Vec2::new(0.0, 1.0);
     let mut saw_wheel = false;
@@ -37,25 +38,12 @@ fn idle_hover_grab_and_lock_scope_hands() {
             .iter()
             .any(|c| matches!(c, AppCommand::MouseWheel { .. }));
         assert_eq!(state.high_priority_hand(), Some(Hand::Right));
-        assert_eq!(state.scroll_action_hand(), None);
-    }
-    assert!(!saw_wheel, "plain hover must not emit MouseWheel");
-
-    // Holding right_click_mod enables scrolling and scopes scroll to active hand.
-    hover.right_click_mod = true;
-    let mut saw_wheel = false;
-    for i in 0..30_u64 {
-        state.tick(&frame(500 + i * 11, hover), &cfg, &mut cmds);
-        saw_wheel |= cmds
-            .iter()
-            .any(|c| matches!(c, AppCommand::MouseWheel { .. }));
-        assert_eq!(state.high_priority_hand(), Some(Hand::Right));
         assert_eq!(state.scroll_action_hand(), Some(Hand::Right));
         if saw_wheel {
             break;
         }
     }
-    assert!(saw_wheel, "right_click_mod hover must emit MouseWheel");
+    assert!(saw_wheel, "desktop hover stick must emit MouseWheel");
 
     // Grabbing desktop with Left hand scopes both action sets to Left.
     let mut state = AppState::new(cfg, single_monitor());

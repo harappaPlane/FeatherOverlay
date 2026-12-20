@@ -1,4 +1,5 @@
 pub mod laser;
+mod laser_tex;
 mod laser_visibility;
 mod lifecycle;
 mod raw;
@@ -14,7 +15,7 @@ use glam::Affine3A;
 use crate::context::VrContext;
 use crate::error::{VrError, VrResult};
 use crate::openvr_capi::{TrackedDeviceIndex_t, VROverlayHandle_t};
-use crate::overlay::laser::{LaserVisibilityCache, apply_laser_visual_cached};
+use crate::overlay::laser::LaserVisibilityCache;
 use crate::overlay::texture::{clear_overlay_texture, submit_d3d11_texture};
 
 /// Manages the lifecycle, transforms, visibility, and textures of flat OpenVR overlays.
@@ -137,13 +138,19 @@ impl OverlayManager {
 
     /// Updates the rigid laser beam quad and hit indicator dot from [`LaserVisual`].
     pub fn update_laser(&self, visual: &LaserVisual) -> VrResult<()> {
+        self.update_laser_with_beam(visual, true)
+    }
+
+    /// Updates the laser overlays, optionally suppressing the beam quad (`show_beam = false`).
+    pub fn update_laser_with_beam(&self, visual: &LaserVisual, show_beam: bool) -> VrResult<()> {
         let mut cache = self.laser_vis.get();
         let result = unsafe {
-            apply_laser_visual_cached(
+            crate::overlay::laser_visibility::apply_laser_visual_cached_opts(
                 self.ctx.overlay_fn(),
                 self.laser_handle(),
                 self.laser_dot_handle(),
                 visual,
+                show_beam,
                 &mut cache,
             )
         };

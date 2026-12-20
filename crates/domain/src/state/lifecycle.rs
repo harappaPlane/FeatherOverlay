@@ -5,7 +5,6 @@ use crate::desktop_bar::desktop_bar_relative_pose;
 use crate::math;
 use crate::types::{ControllerSample, FrameInput, Hand, LaserVisual, OverlayId};
 
-use super::helpers::hand_idx;
 use super::{AppState, InteractionMode};
 
 pub(super) fn edges_of(c: &ControllerSample) -> [bool; 5] {
@@ -60,12 +59,12 @@ impl AppState {
     #[must_use]
     pub fn scroll_action_hand(&self) -> Option<Hand> {
         match self.mode {
-            InteractionMode::Grabbing { hand, .. } => Some(hand),
-            InteractionMode::Hovering {
+            InteractionMode::Grabbing { hand, .. }
+            | InteractionMode::Hovering {
                 hand,
                 target: OverlayId::Desktop,
                 ..
-            } if self.last_right_click_mod[hand_idx(hand)] => Some(hand),
+            } => Some(hand),
             _ => None,
         }
     }

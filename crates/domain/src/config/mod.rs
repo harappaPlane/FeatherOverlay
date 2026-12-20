@@ -30,6 +30,7 @@ pub struct DisplayConfig {
     pub initial_monitor: usize,
     pub diagonal_meters: f32,
     pub opacity: f32,
+    pub show_laser_beam: bool,
 }
 
 impl Default for DisplayConfig {
@@ -38,6 +39,7 @@ impl Default for DisplayConfig {
             initial_monitor: 0,
             diagonal_meters: 1.38,
             opacity: 1.0,
+            show_laser_beam: false,
         }
     }
 }

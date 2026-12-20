@@ -11,6 +11,7 @@ pub enum ModKey {
     Shift,
     Ctrl,
     Alt,
+    Win,
 }
 
 /// Functional category of a key on the VR keyboard.

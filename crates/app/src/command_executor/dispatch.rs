@@ -65,7 +65,8 @@ impl CommandExecutor {
                 let _ = ctx.overlays.set_alpha(target, alpha);
             }
             AppCommand::UpdateLaser(visual) => {
-                let _ = ctx.overlays.update_laser(&visual);
+                let show_beam = ctx.state.effective_config().display.show_laser_beam;
+                let _ = ctx.overlays.update_laser_with_beam(&visual, show_beam);
             }
             AppCommand::SetHighPriorityActionSet { .. } => {}
             AppCommand::SwitchMonitor { index } => {
@@ -142,9 +143,9 @@ impl CommandExecutor {
             }
             AppCommand::TriggerHaptic { hand, kind } => {
                 let (duration, frequency, base_amp) = match kind {
-                    HapticKind::HoverTick => (0.008, 180.0, 0.20),
-                    HapticKind::KeyPress => (0.018, 160.0, 0.55),
-                    HapticKind::ButtonConfirm => (0.020, 140.0, 0.50),
+                    HapticKind::HoverTick => (0.004, 200.0, 0.10),
+                    HapticKind::KeyPress => (0.040, 160.0, 0.95),
+                    HapticKind::ButtonConfirm => (0.035, 140.0, 0.85),
                 };
                 let intensity = ctx.state.config.input.haptics_intensity;
                 let scale = if intensity.is_finite() {

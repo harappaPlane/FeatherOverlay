@@ -1,4 +1,4 @@
-use domain::{KeyKind, KeyboardLayout, KeyboardLayoutKind};
+use domain::{KeyKind, KeyboardLayout, KeyboardLayoutKind, ModKey};
 
 const KINDS: [KeyboardLayoutKind; 2] = [KeyboardLayoutKind::Jis, KeyboardLayoutKind::Us];
 
@@ -43,7 +43,11 @@ fn both_layouts_have_extended_win_key_and_inverted_t_arrows() {
         let win = find_key(layout, "Win");
         assert_eq!(win.scancode, 0x5B, "{kind:?} Win scancode");
         assert!(win.extended, "{kind:?} Win must be extended");
-        assert_eq!(win.kind, KeyKind::Normal, "{kind:?} Win kind");
+        assert_eq!(
+            win.kind,
+            KeyKind::Modifier(ModKey::Win),
+            "{kind:?} Win kind"
+        );
         checked_win += 1;
 
         let up = find_key(layout, "↑");
