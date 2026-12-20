@@ -66,7 +66,8 @@ pub(super) fn poll_input_and_tick(
         &res.vr_ctx,
         poll.now_ms,
         poll.dt_secs,
-        state.is_high_priority_active(),
+        state.high_priority_hand(),
+        state.scroll_action_hand(),
         poll.batteries,
     ) {
         Ok(fi) => {

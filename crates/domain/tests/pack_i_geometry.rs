@@ -176,6 +176,7 @@ fn pointer_scroll_saturates_and_non_desktop_hover_clears_accum() {
     state.tick(&frame(0, toggle), &cfg, &mut cmds);
     state.tick(&frame(10, ControllerSample::default()), &cfg, &mut cmds);
     let mut hover = ray_aimed_at_desktop(&state, Vec2::new(0.5, 0.5));
+    hover.right_click_mod = true;
     hover.stick = Vec2::new(0.0, 0.5);
     state.tick(&frame(20, hover), &cfg, &mut cmds);
     assert!(state.pointer.scroll_accum > 0.0);

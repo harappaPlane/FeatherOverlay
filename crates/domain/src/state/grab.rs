@@ -56,7 +56,7 @@ pub fn begin_grab(
         Vec3::NEG_Z
     };
     let base_dist = if raw_len.is_finite() {
-        raw_len.max(0.1)
+        raw_len.max(min_d)
     } else {
         DEFAULT_OVERLAY_DISTANCE
     };
@@ -144,6 +144,17 @@ impl AppState {
             return;
         };
         let ctrl = *self.controller(input, hand);
+        let mut anchor = GrabAnchor {
+            target,
+            local_dir,
+            local_rot,
+            current_dist,
+            smoothed_pose,
+        };
+        if target == OverlayId::Wrist {
+            super::wrist_grab::step_active_wrist_grab(self, input, hand, anchor, out);
+            return;
+        }
         if !ctrl.valid
             || !ctrl.grab_pressed
             || !self.desktop_visible
@@ -159,13 +170,6 @@ impl AppState {
         if !ctrl.pose.is_finite() || ctrl.pose.matrix3.determinant().abs() < 1e-6 {
             return;
         }
-        let mut anchor = GrabAnchor {
-            target,
-            local_dir,
-            local_rot,
-            current_dist,
-            smoothed_pose,
-        };
         let new_pose = step_grab(&mut anchor, &ctrl, input.dt_secs, &self.config.input);
         self.mode = InteractionMode::Grabbing {
             hand,

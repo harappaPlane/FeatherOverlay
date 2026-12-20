@@ -2,46 +2,12 @@ use glam::Vec3;
 
 use crate::commands::{CommandBuffer, emit_haptic};
 use crate::keyboard_layout::KeyboardLayout;
-use crate::math::{self, RayHit};
-use crate::types::{
-    ControllerSample, FrameInput, Hand, HapticKind, LaserVisual, MouseBtn, OverlayId,
-};
+use crate::math;
+use crate::types::{FrameInput, HapticKind, LaserVisual, MouseBtn, OverlayId};
 
 use super::helpers::hand_idx;
-use super::{AppState, InteractionMode, bar_step};
-
-#[derive(Clone, Copy)]
-enum HitChoice {
-    Bar(RayHit),
-    Overlay(OverlayId, RayHit),
-}
-
-impl HitChoice {
-    const fn distance(self) -> f32 {
-        match self {
-            Self::Bar(hit) | Self::Overlay(_, hit) => hit.distance,
-        }
-    }
-}
-
-fn best_choice(state: &AppState, hand: Hand, ctrl: &ControllerSample) -> Option<HitChoice> {
-    let bar = bar_step::raycast_desktop_bar_for_hand(state, hand, ctrl);
-    let overlay = state.raycast_best(hand, ctrl);
-    match (bar, overlay) {
-        (Some((bar_hit, _)), Some((target, overlay_hit))) => {
-            if target == OverlayId::Desktop
-                || HitChoice::Bar(bar_hit).distance() <= overlay_hit.distance
-            {
-                Some(HitChoice::Bar(bar_hit))
-            } else {
-                Some(HitChoice::Overlay(target, overlay_hit))
-            }
-        }
-        (Some((bar_hit, _)), None) => Some(HitChoice::Bar(bar_hit)),
-        (None, Some((target, overlay_hit))) => Some(HitChoice::Overlay(target, overlay_hit)),
-        (None, None) => None,
-    }
-}
+use super::interaction_choice::{HitChoice, best_choice};
+use super::{AppState, HAND_SWITCH_GRACE_MS, InteractionMode, bar_step};
 
 fn close_picker_on_click(state: &mut AppState, trigger_rising: bool) {
     if trigger_rising && state.desktop_bar.picker_open {
@@ -67,6 +33,7 @@ impl AppState {
                     && let Some((target, _)) = self.raycast_best(hand, &ctrl)
                 {
                     self.active_hand = hand;
+                    self.last_active_hit_ms = Some(input.now_ms);
                     self.pointer.scroll_accum = 0.0;
                     self.keyboard.update_hover(kb_layout, None, out);
                     self.start_grab(hand, target, &ctrl);
@@ -80,14 +47,26 @@ impl AppState {
         let other_ctrl = *self.controller(input, other_hand);
         let cur_choice = best_choice(self, self.active_hand, &cur_ctrl);
         let other_choice = best_choice(self, other_hand, &other_ctrl);
-        if other_choice.is_some() && (trigger_rising[hand_idx(other_hand)] || cur_choice.is_none())
+        if cur_choice.is_some() {
+            self.last_active_hit_ms = Some(input.now_ms);
+        }
+        let grace_elapsed = self
+            .last_active_hit_ms
+            .is_none_or(|t| input.now_ms.saturating_sub(t) >= HAND_SWITCH_GRACE_MS);
+        let mut switched = false;
+        if other_choice.is_some()
+            && (trigger_rising[hand_idx(other_hand)]
+                || !cur_ctrl.valid
+                || (cur_choice.is_none() && grace_elapsed))
         {
             self.active_hand = other_hand;
+            self.last_active_hit_ms = Some(input.now_ms);
+            switched = true;
         }
 
         let hand = self.active_hand;
-        let ctrl = *self.controller(input, hand);
-        let Some(choice) = best_choice(self, hand, &ctrl) else {
+        let ctrl = if switched { other_ctrl } else { cur_ctrl };
+        let Some(choice) = (if switched { other_choice } else { cur_choice }) else {
             self.pointer.scroll_accum = 0.0;
             self.keyboard.update_hover(kb_layout, None, out);
             self.mode = InteractionMode::Idle;
@@ -137,8 +116,16 @@ impl AppState {
                         hit.uv,
                         out,
                     );
-                    self.pointer
-                        .step_scroll(ctrl.stick.y, input.dt_secs, &self.config.input, out);
+                    if ctrl.right_click_mod {
+                        self.pointer.step_scroll(
+                            ctrl.stick.y,
+                            input.dt_secs,
+                            &self.config.input,
+                            out,
+                        );
+                    } else {
+                        self.pointer.scroll_accum = 0.0;
+                    }
                     self.mode = InteractionMode::Hovering {
                         hand,
                         target: OverlayId::Desktop,

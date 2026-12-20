@@ -25,7 +25,7 @@ pub use keyboard_layout::{KEYBOARD_ASPECT_RATIO, KeyDef, KeyKind, KeyboardLayout
 pub use math::RayHit;
 pub use monitor::{MonitorLayout, MonitorRect};
 pub use pointer_filter::PointerFilter;
-pub use state::{AppState, InteractionMode};
+pub use state::{AppState, HAND_SWITCH_GRACE_MS, InteractionMode};
 pub use types::{
     ControllerSample, DEFAULT_OVERLAY_DISTANCE, DesktopBarAction, DeviceBattery, DeviceRole,
     FrameInput, Hand, HapticKind, KeyVisualState, KeyboardLayoutKind, LASER_WIDTH_METERS,

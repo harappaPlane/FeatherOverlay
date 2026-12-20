@@ -5,7 +5,8 @@ use crate::desktop_bar::desktop_bar_relative_pose;
 use crate::math;
 use crate::types::{ControllerSample, FrameInput, Hand, LaserVisual, OverlayId};
 
-use super::AppState;
+use super::helpers::hand_idx;
+use super::{AppState, InteractionMode};
 
 pub(super) fn edges_of(c: &ControllerSample) -> [bool; 5] {
     if !c.valid {
@@ -36,6 +37,39 @@ pub(super) fn emit_width(target: OverlayId, width_meters: f32, out: &mut Command
 }
 
 impl AppState {
+    /// Returns the hand currently driving a high-priority interaction, if any.
+    #[must_use]
+    pub const fn high_priority_hand(&self) -> Option<Hand> {
+        match self.mode {
+            InteractionMode::Hovering { hand, .. }
+            | InteractionMode::ClickingOrDragging { hand, .. }
+            | InteractionMode::Grabbing { hand, .. }
+            | InteractionMode::WristInteracting { hand, .. }
+            | InteractionMode::BarInteracting { hand, .. } => Some(hand),
+            InteractionMode::Idle | InteractionMode::Hidden => None,
+        }
+    }
+
+    /// Returns `true` when the high-priority OpenVR action set should be active.
+    #[must_use]
+    pub const fn is_high_priority_active(&self) -> bool {
+        self.high_priority_hand().is_some()
+    }
+
+    /// Returns the hand that should drive the scoped scroll/depth action set.
+    #[must_use]
+    pub fn scroll_action_hand(&self) -> Option<Hand> {
+        match self.mode {
+            InteractionMode::Grabbing { hand, .. } => Some(hand),
+            InteractionMode::Hovering {
+                hand,
+                target: OverlayId::Desktop,
+                ..
+            } if self.last_right_click_mod[hand_idx(hand)] => Some(hand),
+            _ => None,
+        }
+    }
+
     pub(super) fn controller<'a>(&self, input: &'a FrameInput, hand: Hand) -> &'a ControllerSample {
         match hand {
             Hand::Left => &input.left,

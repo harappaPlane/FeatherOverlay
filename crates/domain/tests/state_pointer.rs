@@ -150,7 +150,8 @@ fn double_click_snap_scroll_deadzone_and_hand_switch() {
     c.trigger_value = 0.0;
     state.tick(&frame(820, c), &cfg, &mut cmds);
 
-    // Scroll deadzone <= 0.15 emits nothing; > 0.15 emits 120
+    // Desktop scroll requires right_click_mod; deadzone <= 0.15 emits nothing, > 0.15 emits 120
+    c.right_click_mod = true;
     c.stick.y = 0.15;
     for i in 0..20 {
         state.tick(&frame(900 + i * 11, c), &cfg, &mut cmds);

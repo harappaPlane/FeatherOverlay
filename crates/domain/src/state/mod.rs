@@ -3,6 +3,7 @@ mod click;
 pub mod grab;
 mod helpers;
 mod interaction;
+mod interaction_choice;
 pub mod keyboard;
 mod keyboard_mods;
 mod lifecycle;
@@ -12,6 +13,7 @@ mod sync;
 mod tick;
 mod visibility;
 mod wrist_actions;
+mod wrist_grab;
 mod wrist_interact;
 mod wrist_step;
 
@@ -26,6 +28,9 @@ use crate::wrist::WristState;
 
 use self::keyboard::KeyboardState;
 use self::pointer::PointerState;
+
+/// Minimum time without an active-hand hit before the cursor may switch hands.
+pub const HAND_SWITCH_GRACE_MS: u64 = 300;
 
 /// Active interaction state of the overlay state machine.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -87,6 +92,8 @@ pub struct AppState {
     prev_left: [bool; 5],
     prev_right: [bool; 5],
     prev_trigger_down: [bool; 2],
+    last_right_click_mod: [bool; 2],
+    last_active_hit_ms: Option<u64>,
     pub pointer: PointerState,
     pub keyboard: KeyboardState,
     pub wrist: WristState,
@@ -124,6 +131,8 @@ impl AppState {
             prev_left: [false; 5],
             prev_right: [false; 5],
             prev_trigger_down: [false; 2],
+            last_right_click_mod: [false; 2],
+            last_active_hit_ms: None,
             pointer: PointerState::default(),
             keyboard: KeyboardState::default(),
             wrist: WristState::default(),
@@ -142,19 +151,6 @@ impl AppState {
     #[must_use]
     pub const fn effective_config(&self) -> &AppConfig {
         &self.config
-    }
-
-    /// Returns `true` when the high-priority OpenVR action set should be active.
-    #[must_use]
-    pub const fn is_high_priority_active(&self) -> bool {
-        matches!(
-            self.mode,
-            InteractionMode::Hovering { .. }
-                | InteractionMode::ClickingOrDragging { .. }
-                | InteractionMode::Grabbing { .. }
-                | InteractionMode::WristInteracting { .. }
-                | InteractionMode::BarInteracting { .. }
-        )
     }
 
     /// Returns `true` when the desktop control bar is locked.
