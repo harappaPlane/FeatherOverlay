@@ -14,9 +14,10 @@ pub use context::{
 };
 pub use error::{VrError, VrResult};
 pub use input::{
-    ACT_HAPTIC, ACTION_SET_GLOBAL, ACTION_SET_OVERLAY_ACTIVE, PRIORITY_GLOBAL,
-    PRIORITY_OVERLAY_ACTIVE, VrInputAdapter, build_active_action_sets, resolve_hmd_pose,
-    trigger_haptic_from_table, validate_manifest_path,
+    ACT_HAPTIC, ACTION_SET_GLOBAL, ACTION_SET_OVERLAY_ACTIVE, ACTION_SET_OVERLAY_SCROLL,
+    PRIORITY_GLOBAL, PRIORITY_OVERLAY_ACTIVE, VrInputAdapter, build_active_action_sets,
+    build_active_action_sets_scoped, resolve_hmd_pose, trigger_haptic_from_table,
+    validate_manifest_path,
 };
 pub use keyboard_renderer::{DirtyRect, KEYBOARD_TEX_HEIGHT, KEYBOARD_TEX_WIDTH, KeyboardRenderer};
 pub use openvr_capi::VR_OVERLAY_APP_KEY;

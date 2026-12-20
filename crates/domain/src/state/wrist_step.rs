@@ -6,10 +6,10 @@ use crate::math::{self, RayHit};
 use crate::types::{DeviceRole, FrameInput, Hand, LaserVisual, OverlayId};
 use crate::wrist::{self, WRIST_ASPECT_RATIO};
 
-use super::AppState;
 use super::wrist_interact;
+use super::{AppState, InteractionMode, wrist_grab};
 
-fn hand_role(hand: Hand) -> DeviceRole {
+pub(super) fn hand_role(hand: Hand) -> DeviceRole {
     match hand {
         Hand::Left => DeviceRole::LeftController,
         Hand::Right => DeviceRole::RightController,
@@ -27,15 +27,23 @@ pub(super) fn update_wrist_and_raycast(
     let attached = state.controller(input, wrist_hand);
     let hmd_pos = glam::Vec3::from(input.hmd_pose.translation);
 
+    let force_visible = matches!(
+        state.mode,
+        InteractionMode::Grabbing {
+            target: OverlayId::Wrist,
+            ..
+        }
+    );
     let (next_visible, wrist_world) = if attached.valid && state.config.wrist.enabled {
         let anchor = attached.wrist_anchor_pose();
         let world = wrist::wrist_world_transform(anchor, &state.config.wrist);
-        let vis = wrist::update_wrist_visibility(
-            state.wrist.visible,
-            world,
-            hmd_pos,
-            &state.config.wrist,
-        );
+        let vis = force_visible
+            || wrist::update_wrist_visibility(
+                state.wrist.visible,
+                world,
+                hmd_pos,
+                &state.config.wrist,
+            );
         (vis, Some(world))
     } else {
         (false, None)
@@ -122,6 +130,10 @@ pub(super) fn step_wrist_hit(
 ) -> LaserVisual {
     let opp = *state.controller(input, opp_hand);
     state.pointer.scroll_accum = 0.0;
+    if opp.valid && opp.grab_pressed && !state.prev_edges(opp_hand)[0] {
+        wrist_grab::start_wrist_grab(state, opp_hand, &opp, input, out);
+        return LaserVisual::default();
+    }
     let kb_layout = KeyboardLayout::for_kind(state.config.keyboard.layout);
     state.keyboard.update_hover(kb_layout, None, out);
     let hand_switched = wrist_interact::step_wrist_interaction(

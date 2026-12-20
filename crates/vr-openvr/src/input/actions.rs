@@ -19,8 +19,10 @@ pub(crate) const ACT_TOGGLE_OVERLAY: &CStr = c"/actions/global/in/toggle_overlay
 pub(crate) const ACT_TRIGGER: &CStr = c"/actions/overlay_active/in/trigger";
 pub(crate) const ACT_GRAB: &CStr = c"/actions/overlay_active/in/grab";
 pub(crate) const ACT_RIGHT_CLICK_MOD: &CStr = c"/actions/overlay_active/in/right_click_mod";
-pub(crate) const ACT_SCROLL_OR_DEPTH: &CStr = c"/actions/overlay_active/in/scroll_or_depth";
+pub(crate) const ACT_SCROLL_OR_DEPTH: &CStr = c"/actions/overlay_scroll/in/scroll_or_depth";
 pub const ACT_HAPTIC: &CStr = c"/actions/global/out/haptic";
+/// Scroll/depth action set path, scoped to the hand that needs it.
+pub const ACTION_SET_OVERLAY_SCROLL: &CStr = c"/actions/overlay_scroll";
 
 pub(crate) fn get_action_set(
     input: &VR_IVRInput_FnTable,

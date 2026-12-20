@@ -37,7 +37,15 @@ impl AppState {
                 emit_vis(OverlayId::Keyboard, false, out);
             }
             emit_vis(OverlayId::Desktop, false, out);
-            self.mode = InteractionMode::Hidden;
+            if !matches!(
+                self.mode,
+                InteractionMode::Grabbing {
+                    target: OverlayId::Wrist,
+                    ..
+                }
+            ) {
+                self.mode = InteractionMode::Hidden;
+            }
         } else {
             emit_pose(OverlayId::Desktop, self.desktop_pose, out);
             emit_width(OverlayId::Desktop, self.desktop_size.0, out);
@@ -98,6 +106,13 @@ impl AppState {
             } => {
                 self.keyboard
                     .release_active_key(self.config.keyboard.layout, out);
+                self.mode = InteractionMode::Idle;
+            }
+            InteractionMode::Grabbing {
+                target: OverlayId::Wrist,
+                ..
+            } => {
+                out.push(AppCommand::SaveConfigAsync);
                 self.mode = InteractionMode::Idle;
             }
             InteractionMode::Grabbing { .. } => {

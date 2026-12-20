@@ -30,8 +30,14 @@ fn actions_json_defines_required_action_sets_actions_and_bindings() {
         .iter()
         .map(|item| (str_field(item, "name"), str_field(item, "usage")))
         .collect();
+    assert_eq!(
+        sets.len(),
+        3,
+        "must define global/overlay_active/overlay_scroll action sets"
+    );
     assert_eq!(sets.get("/actions/global"), Some(&"leftright"));
     assert_eq!(sets.get("/actions/overlay_active"), Some(&"leftright"));
+    assert_eq!(sets.get("/actions/overlay_scroll"), Some(&"leftright"));
 
     let actions: BTreeMap<&str, &str> = doc
         .get("actions")
@@ -46,7 +52,7 @@ fn actions_json_defines_required_action_sets_actions_and_bindings() {
         ("/actions/overlay_active/in/trigger", "vector1"),
         ("/actions/overlay_active/in/grab", "boolean"),
         ("/actions/overlay_active/in/right_click_mod", "boolean"),
-        ("/actions/overlay_active/in/scroll_or_depth", "vector2"),
+        ("/actions/overlay_scroll/in/scroll_or_depth", "vector2"),
         ("/actions/global/out/haptic", "vibration"),
     ];
     assert_eq!(
@@ -57,6 +63,10 @@ fn actions_json_defines_required_action_sets_actions_and_bindings() {
     for (name, ty) in expected_actions {
         assert_eq!(actions.get(name), Some(&ty), "missing/wrong action {name}");
     }
+    assert!(
+        !actions.contains_key("/actions/overlay_active/in/scroll_or_depth"),
+        "scroll_or_depth must move to /actions/overlay_scroll"
+    );
 
     let bindings = doc
         .get("default_bindings")

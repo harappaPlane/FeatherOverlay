@@ -75,5 +75,6 @@ impl AppState {
         self.prev_left = edges_of(&input.left);
         self.prev_right = edges_of(&input.right);
         self.prev_trigger_down = cur_trigger_down;
+        self.last_right_click_mod = [input.left.right_click_mod, input.right.right_click_mod];
     }
 }

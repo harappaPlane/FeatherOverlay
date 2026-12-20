@@ -64,7 +64,7 @@ fn hot_path_zero_allocations_over_10000_ticks() {
             8 => d(&state, DRAG_UV, 0.0),
             9 => flag(d(&state, Vec2::new(0.5, 0.5), 0.9), 1),
             10 => d(&state, Vec2::new(0.5, 0.5), 0.0),
-            11..=20 => flag(d(&state, Vec2::new(0.55, 0.5), 0.0), 2),
+            11..=20 => flag(d(&state, Vec2::new(0.55, 0.5), 0.0), 3),
             21 => {
                 let mut c = d(&state, Vec2::new(0.5, 0.5), 0.0);
                 c.grab_pressed = true;
