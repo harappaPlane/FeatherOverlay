@@ -147,6 +147,8 @@ pub fn run(opts: CliOptions) -> Result<(), AppError> {
             &config_watcher,
             &mut res.last_desktop_tex,
             clock_hms,
+            &res.vr_input,
+            &res.vr_ctx,
         );
 
         res.capturer.set_paused(!state.is_desktop_visible());

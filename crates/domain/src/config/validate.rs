@@ -28,6 +28,8 @@ pub(super) fn validate_config(cfg: &AppConfig) -> Result<(), ConfigError> {
         ("input.grab_min_distance", i.grab_min_distance, 0.2, 1.0),
         ("input.grab_max_distance", i.grab_max_distance, 1.0, 10.0),
         ("input.grab_smoothing", i.grab_smoothing, 0.0, 0.95),
+        ("input.pointer_smoothing", i.pointer_smoothing, 0.0, 0.95),
+        ("input.haptics_intensity", i.haptics_intensity, 0.0, 1.0),
         ("keyboard.width_meters", k.width_meters, 0.3, 2.0),
         ("keyboard.tilt_degrees", k.tilt_degrees, 0.0, 60.0),
         ("wrist.width_meters", w.width_meters, 0.06, 0.25),

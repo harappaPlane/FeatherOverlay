@@ -1,6 +1,7 @@
 #![allow(dead_code)]
 
 pub mod bar_sim;
+pub mod l1_support;
 pub mod sim;
 
 use domain::wrist::{LAUNCHER_BUTTONS, QUICK_SETTINGS_BUTTONS};
@@ -98,6 +99,7 @@ pub fn aim_at_keyboard_key(
 
 pub fn wrist_cfg_zero_offset() -> AppConfig {
     let mut cfg = AppConfig::default();
+    cfg.input.pointer_smoothing = 0.0;
     cfg.wrist.offset_x = 0.0;
     cfg.wrist.offset_y = 0.0;
     cfg.wrist.offset_z = 0.0;

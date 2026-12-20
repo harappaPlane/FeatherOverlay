@@ -128,6 +128,14 @@ pub struct FrameInput {
     pub batteries: [DeviceBattery; MAX_TRACKED_DEVICES],
 }
 
+/// Semantic haptic pulse category emitted on overlay interactions.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HapticKind {
+    HoverTick,
+    KeyPress,
+    ButtonConfirm,
+}
+
 /// Actions triggered by tapping buttons on the wrist watch overlay.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum WristButtonAction {

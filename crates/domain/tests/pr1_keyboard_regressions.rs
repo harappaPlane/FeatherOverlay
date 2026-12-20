@@ -10,6 +10,7 @@ use glam::{Affine3A, Vec3};
 #[test]
 fn keyboard_slide_off_key_redraws_normal() {
     let mut cfg = AppConfig::default();
+    cfg.input.pointer_smoothing = 0.0;
     cfg.wrist.enabled = false;
     let mut state = AppState::new(cfg, single_monitor());
     let mut cmds = new_command_buffer();
@@ -81,6 +82,7 @@ fn keyboard_slide_off_key_redraws_normal() {
 #[test]
 fn hiding_keyboard_during_keyboard_grab_ends_grab() {
     let mut cfg = AppConfig::default();
+    cfg.input.pointer_smoothing = 0.0;
     cfg.wrist.enabled = false;
     let mut state = AppState::new(cfg, single_monitor());
     let mut cmds = new_command_buffer();

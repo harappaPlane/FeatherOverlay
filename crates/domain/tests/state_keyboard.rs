@@ -2,13 +2,23 @@ mod common;
 
 use common::{aim_at_keyboard_key, frame, single_monitor, tap_keyboard};
 use domain::{
-    AppCommand, AppConfig, AppState, ControllerSample, KeyVisualState, KeyboardLayoutKind,
-    new_command_buffer,
+    AppCommand, AppConfig, AppState, ControllerSample, KeyVisualState, KeyboardLayout,
+    KeyboardLayoutKind, new_command_buffer,
 };
+
+fn jis_key_id(label: &str) -> u8 {
+    KeyboardLayout::for_kind(KeyboardLayoutKind::Jis)
+        .keys()
+        .iter()
+        .find(|k| k.label == label)
+        .unwrap_or_else(|| panic!("missing JIS key {label}"))
+        .id
+}
 
 #[test]
 fn sticky_modifiers_oneshot_locked_and_safe_release() {
     let mut cfg = AppConfig::default();
+    cfg.input.pointer_smoothing = 0.0;
     cfg.wrist.enabled = false;
     let mut state = AppState::new(cfg, single_monitor());
     let mut cmds = new_command_buffer();
@@ -33,7 +43,7 @@ fn sticky_modifiers_oneshot_locked_and_safe_release() {
         pressed: true,
     }));
     assert!(shift_cmds.contains(&AppCommand::RedrawKeyboardKey {
-        key_idx: 62,
+        key_idx: jis_key_id("Shift"),
         state: KeyVisualState::OneShot,
     }));
 
@@ -73,7 +83,7 @@ fn sticky_modifiers_oneshot_locked_and_safe_release() {
             .any(|x| matches!(x, AppCommand::KeyScanCode { .. }))
     );
     assert!(c2.contains(&AppCommand::RedrawKeyboardKey {
-        key_idx: 76,
+        key_idx: jis_key_id("Ctrl"),
         state: KeyVisualState::Locked,
     }));
     let c3 = tap_keyboard(&mut state, &cfg, "Ctrl", &mut t, &mut cmds);

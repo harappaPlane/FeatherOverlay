@@ -1,7 +1,7 @@
 use glam::Affine3A;
 
-use crate::commands::{AppCommand, CommandBuffer};
-use crate::types::{OverlayId, WristButtonAction};
+use crate::commands::{AppCommand, CommandBuffer, emit_haptic};
+use crate::types::{Hand, HapticKind, OverlayId, WristButtonAction};
 use crate::wrist;
 
 use super::AppState;
@@ -9,10 +9,12 @@ use super::AppState;
 /// Executes the confirmed wrist launcher or quick-settings button action.
 pub(super) fn execute_wrist_action(
     state: &mut AppState,
+    hand: Hand,
     action: WristButtonAction,
     hmd_pose: Affine3A,
     out: &mut CommandBuffer,
 ) {
+    emit_haptic(state, hand, HapticKind::ButtonConfirm, out);
     match action {
         WristButtonAction::ToggleDesktop => {
             state.set_desktop_visible(!state.desktop_visible, out);

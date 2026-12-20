@@ -450,6 +450,28 @@ pub struct VR_IVRInput_FnTable {
             ulRestrictToDevice: VRInputValueHandle_t,
         ) -> i32,
     >,
+    pub _slot09: FnPtrPlaceholder,
+    pub _slot10: FnPtrPlaceholder,
+    pub _slot11: FnPtrPlaceholder,
+    pub _slot12: FnPtrPlaceholder,
+    pub _slot13: FnPtrPlaceholder,
+    pub _slot14: FnPtrPlaceholder,
+    pub _slot15: FnPtrPlaceholder,
+    pub _slot16: FnPtrPlaceholder,
+    pub _slot17: FnPtrPlaceholder,
+    pub _slot18: FnPtrPlaceholder,
+    pub _slot19: FnPtrPlaceholder,
+    pub _slot20: FnPtrPlaceholder,
+    pub TriggerHapticVibrationAction: Option<
+        unsafe extern "system" fn(
+            action: VRActionHandle_t,
+            fStartSecondsFromNow: f32,
+            fDurationSeconds: f32,
+            fFrequency: f32,
+            fAmplitude: f32,
+            ulRestrictToDevice: VRInputValueHandle_t,
+        ) -> i32,
+    >,
 }
 
 /// Flat function table matching `openvr_capi.h` `VR_IVRApplications_FnTable` (`IVRApplications_007`).

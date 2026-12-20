@@ -77,7 +77,7 @@ fn side_path(side: &str, input: &str) -> String {
     format!("/user/hand/{side}/input/{input}")
 }
 #[test]
-fn actions_json_has_minimal_six_actions() {
+fn actions_json_has_expected_actions() {
     let (raw, doc) = load("actions.json");
     let actions = doc
         .get("actions")
@@ -90,6 +90,7 @@ fn actions_json_has_minimal_six_actions() {
         ("/actions/overlay_active/in/grab", "boolean"),
         ("/actions/overlay_active/in/right_click_mod", "boolean"),
         ("/actions/overlay_active/in/scroll_or_depth", "vector2"),
+        ("/actions/global/out/haptic", "vibration"),
     ];
     assert_eq!(actions.len(), expected.len());
     for (name, ty) in expected {

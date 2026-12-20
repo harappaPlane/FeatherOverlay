@@ -10,6 +10,7 @@ use glam::{Affine3A, Vec2};
 #[test]
 fn trigger_hysteresis_right_click_persistence_and_hover_dedup() {
     let mut cfg = AppConfig::default();
+    cfg.input.pointer_smoothing = 0.0;
     cfg.wrist.enabled = false;
     let mut state = AppState::new(cfg, single_monitor());
     let mut cmds = new_command_buffer();
@@ -79,6 +80,7 @@ fn trigger_hysteresis_right_click_persistence_and_hover_dedup() {
 #[test]
 fn double_click_snap_scroll_deadzone_and_hand_switch() {
     let mut cfg = AppConfig::default();
+    cfg.input.pointer_smoothing = 0.0;
     cfg.wrist.enabled = false;
     let mut state = AppState::new(cfg, single_monitor());
     let mut cmds = new_command_buffer();

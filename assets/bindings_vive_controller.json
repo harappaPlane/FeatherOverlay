@@ -32,6 +32,16 @@
           "mode": "button",
           "path": "/user/hand/right/input/application_menu"
         }
+      ],
+      "haptics": [
+        {
+          "output": "/actions/global/out/haptic",
+          "path": "/user/hand/left/output/haptic"
+        },
+        {
+          "output": "/actions/global/out/haptic",
+          "path": "/user/hand/right/output/haptic"
+        }
       ]
     },
     "/actions/overlay_active": {

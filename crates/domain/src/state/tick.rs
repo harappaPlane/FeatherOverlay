@@ -1,12 +1,29 @@
 use crate::commands::CommandBuffer;
 use crate::config::AppConfig;
-use crate::types::{FrameInput, LaserVisual};
+use crate::math;
+use crate::types::{FrameInput, Hand, LaserVisual};
 
 use super::helpers::hand_idx;
 use super::lifecycle::edges_of;
 use super::{AppState, InteractionMode, bar_step, wrist_step};
 
 impl AppState {
+    fn update_pointer_filters(&mut self, input: &FrameInput) {
+        let smoothing = self.config.input.pointer_smoothing;
+        let hands = [(Hand::Left, &input.left), (Hand::Right, &input.right)];
+        for (hand, ctrl) in hands {
+            let idx = hand_idx(hand);
+            if ctrl.valid {
+                let (origin, dir) = math::controller_ray(ctrl.pose);
+                let ray = self.pointer_filters[idx].filter(origin, dir, input.dt_secs, smoothing);
+                self.filtered_rays[idx] = Some(ray);
+            } else {
+                self.pointer_filters[idx].reset();
+                self.filtered_rays[idx] = None;
+            }
+        }
+    }
+
     /// Advances the state machine by one frame using an explicit wall-clock second
     /// for wrist watch clock redraws.
     pub fn tick_with_clock(
@@ -18,6 +35,7 @@ impl AppState {
     ) {
         out.clear();
         self.sync_external_config(cfg, out);
+        self.update_pointer_filters(input);
         self.ensure_desktop_placed_and_sized(input, out);
 
         let (cur_trigger_down, trigger_rising) = self.compute_trigger_edges(input);

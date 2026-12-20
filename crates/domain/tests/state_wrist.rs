@@ -35,6 +35,7 @@ fn tap_wrist(
 #[test]
 fn wrist_priority_raycast_os_isolation_and_diff_redraws() {
     let mut cfg = AppConfig::default();
+    cfg.input.pointer_smoothing = 0.0;
     cfg.wrist.offset_x = 0.0;
     cfg.wrist.offset_y = 0.0;
     cfg.wrist.offset_z = 0.0;

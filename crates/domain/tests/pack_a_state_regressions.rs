@@ -19,7 +19,7 @@ use glam::{Affine3A, Vec2, Vec3};
 
 fn setup(layout: MonitorLayout) -> (AppConfig, AppState, CommandBuffer) {
     let mut cfg = AppConfig::default();
-    cfg.wrist.enabled = false;
+    (cfg.wrist.enabled, cfg.input.pointer_smoothing) = (false, 0.0);
     let mut state = AppState::new(cfg, layout);
     let mut cmds = new_command_buffer();
     state.tick(&frame(0, ControllerSample::default()), &cfg, &mut cmds);

@@ -1,9 +1,11 @@
 use glam::Vec3;
 
-use crate::commands::CommandBuffer;
+use crate::commands::{CommandBuffer, emit_haptic};
 use crate::keyboard_layout::KeyboardLayout;
 use crate::math::{self, RayHit};
-use crate::types::{ControllerSample, FrameInput, LaserVisual, MouseBtn, OverlayId};
+use crate::types::{
+    ControllerSample, FrameInput, Hand, HapticKind, LaserVisual, MouseBtn, OverlayId,
+};
 
 use super::helpers::hand_idx;
 use super::{AppState, InteractionMode, bar_step};
@@ -22,9 +24,9 @@ impl HitChoice {
     }
 }
 
-fn best_choice(state: &AppState, ctrl: &ControllerSample) -> Option<HitChoice> {
-    let bar = bar_step::raycast_desktop_bar(state, ctrl);
-    let overlay = state.raycast_best(ctrl);
+fn best_choice(state: &AppState, hand: Hand, ctrl: &ControllerSample) -> Option<HitChoice> {
+    let bar = bar_step::raycast_desktop_bar_for_hand(state, hand, ctrl);
+    let overlay = state.raycast_best(hand, ctrl);
     match (bar, overlay) {
         (Some((bar_hit, _)), Some((target, overlay_hit))) => {
             if target == OverlayId::Desktop
@@ -62,7 +64,7 @@ impl AppState {
                 if ctrl.valid
                     && ctrl.grab_pressed
                     && !self.prev_edges(hand)[0]
-                    && let Some((target, _)) = self.raycast_best(&ctrl)
+                    && let Some((target, _)) = self.raycast_best(hand, &ctrl)
                 {
                     self.active_hand = hand;
                     self.pointer.scroll_accum = 0.0;
@@ -76,8 +78,8 @@ impl AppState {
         let other_hand = self.active_hand.other();
         let cur_ctrl = *self.controller(input, self.active_hand);
         let other_ctrl = *self.controller(input, other_hand);
-        let cur_choice = best_choice(self, &cur_ctrl);
-        let other_choice = best_choice(self, &other_ctrl);
+        let cur_choice = best_choice(self, self.active_hand, &cur_ctrl);
+        let other_choice = best_choice(self, other_hand, &other_ctrl);
         if other_choice.is_some() && (trigger_rising[hand_idx(other_hand)] || cur_choice.is_none())
         {
             self.active_hand = other_hand;
@@ -85,7 +87,7 @@ impl AppState {
 
         let hand = self.active_hand;
         let ctrl = *self.controller(input, hand);
-        let Some(choice) = best_choice(self, &ctrl) else {
+        let Some(choice) = best_choice(self, hand, &ctrl) else {
             self.pointer.scroll_accum = 0.0;
             self.keyboard.update_hover(kb_layout, None, out);
             self.mode = InteractionMode::Idle;
@@ -118,6 +120,7 @@ impl AppState {
                         &self.config.input,
                         out,
                     );
+                    emit_haptic(self, hand, HapticKind::ButtonConfirm, out);
                     self.mode = InteractionMode::ClickingOrDragging {
                         hand,
                         target: OverlayId::Desktop,
@@ -142,7 +145,7 @@ impl AppState {
                         uv: hit.uv,
                     };
                 }
-                let (origin, dir) = math::controller_ray(ctrl.pose);
+                let (origin, dir) = self.controller_ray_for(hand, &ctrl);
                 math::compute_laser_visual(
                     origin,
                     dir,
@@ -153,11 +156,17 @@ impl AppState {
             HitChoice::Overlay(target, hit) => {
                 self.pointer.scroll_accum = 0.0;
                 close_picker_on_click(self, trigger_rising[hand_idx(hand)]);
+                let prev_hovered = self.keyboard.hovered_key;
                 self.keyboard.update_hover(kb_layout, Some(hit.uv), out);
+                if prev_hovered != self.keyboard.hovered_key && self.keyboard.hovered_key.is_some()
+                {
+                    emit_haptic(self, hand, HapticKind::HoverTick, out);
+                }
                 if trigger_rising[hand_idx(hand)] {
                     if let Some((_, key_def)) = kb_layout.hit_test(hit.uv) {
                         self.keyboard
                             .press_key(key_def, self.config.keyboard.layout, out);
+                        emit_haptic(self, hand, HapticKind::KeyPress, out);
                     }
                     self.mode = InteractionMode::ClickingOrDragging {
                         hand,
@@ -175,7 +184,7 @@ impl AppState {
                         uv: hit.uv,
                     };
                 }
-                let (origin, dir) = math::controller_ray(ctrl.pose);
+                let (origin, dir) = self.controller_ray_for(hand, &ctrl);
                 math::compute_laser_visual(
                     origin,
                     dir,

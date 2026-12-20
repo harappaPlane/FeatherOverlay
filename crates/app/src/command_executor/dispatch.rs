@@ -1,6 +1,6 @@
-use domain::{AppCommand, AppState, OverlayId};
+use domain::{AppCommand, AppState, HapticKind, OverlayId};
 use platform_win::{CapturedTexture, MonitorSnapshot, WgcCapturer};
-use vr_openvr::OverlayManager;
+use vr_openvr::{OverlayManager, VrContext, VrInputAdapter};
 
 use crate::config_watcher::ConfigWatcher;
 use crate::desktop_bar_ui::DesktopBarSnapshot;
@@ -16,6 +16,8 @@ pub(super) struct DispatchCtx<'a> {
     pub config_watcher: &'a ConfigWatcher,
     pub last_desktop_tex: &'a mut Option<CapturedTexture>,
     pub clock_hms: (u8, u8, u8),
+    pub vr_input: &'a VrInputAdapter,
+    pub vr_ctx: &'a VrContext,
 }
 
 impl CommandExecutor {
@@ -137,6 +139,26 @@ impl CommandExecutor {
                 let cfg = *ctx.state.effective_config();
                 ctx.capturer.set_capture_fps(cfg.performance.capture_fps);
                 ctx.config_watcher.request_save(cfg);
+            }
+            AppCommand::TriggerHaptic { hand, kind } => {
+                let (duration, frequency, base_amp) = match kind {
+                    HapticKind::HoverTick => (0.008, 180.0, 0.20),
+                    HapticKind::KeyPress => (0.018, 160.0, 0.55),
+                    HapticKind::ButtonConfirm => (0.020, 140.0, 0.50),
+                };
+                let intensity = ctx.state.config.input.haptics_intensity;
+                let scale = if intensity.is_finite() {
+                    intensity.clamp(0.0, 1.0)
+                } else {
+                    0.0
+                };
+                let amplitude = (base_amp * scale).clamp(0.0, 1.0);
+                if let Err(err) = ctx
+                    .vr_input
+                    .trigger_haptic(ctx.vr_ctx, hand, duration, frequency, amplitude)
+                {
+                    eprintln!("[haptic] trigger_haptic failed: {err}");
+                }
             }
         }
     }
