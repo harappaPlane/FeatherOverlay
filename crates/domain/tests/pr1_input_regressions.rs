@@ -6,7 +6,7 @@ use common::{
 };
 use domain::{
     AppCommand, AppConfig, AppState, ControllerSample, InteractionMode, KeyboardLayout,
-    KeyboardLayoutKind, MouseBtn, OverlayId, WristButtonAction, new_command_buffer,
+    KeyboardLayoutKind, KeyboardSize, MouseBtn, OverlayId, WristButtonAction, new_command_buffer,
 };
 use glam::Vec2;
 
@@ -142,7 +142,10 @@ fn toggle_keyboard_layout_jis_to_us_releases_ime_toggle() {
         extended: false,
         pressed: false,
     }));
-    assert!(toggle_cmds.contains(&AppCommand::SetKeyboardLayout(KeyboardLayoutKind::Us)));
+    assert!(toggle_cmds.contains(&AppCommand::SetKeyboardLayout {
+        kind: KeyboardLayoutKind::Us,
+        size: KeyboardSize::Compact,
+    }));
 
     // Also verify external hot-reload JIS -> US while physically holding JIS IME key
     cfg.wrist.enabled = false;
@@ -164,5 +167,8 @@ fn toggle_keyboard_layout_jis_to_us_releases_ime_toggle() {
         extended: false,
         pressed: false,
     }));
-    assert!(cmds.contains(&AppCommand::SetKeyboardLayout(KeyboardLayoutKind::Us)));
+    assert!(cmds.contains(&AppCommand::SetKeyboardLayout {
+        kind: KeyboardLayoutKind::Us,
+        size: KeyboardSize::Compact,
+    }));
 }

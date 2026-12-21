@@ -9,4 +9,3 @@ domain = { path = "../domain" }
 arrayvec.workspace = true
 glam.workspace = true
 libloading.workspace = true
-tiny-skia.workspace = true

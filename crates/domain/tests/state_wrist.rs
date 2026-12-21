@@ -126,7 +126,10 @@ fn wrist_priority_raycast_os_isolation_and_diff_redraws() {
         state.effective_config().keyboard.layout,
         KeyboardLayoutKind::Us
     );
-    assert!(layout_cmds.contains(&AppCommand::SetKeyboardLayout(KeyboardLayoutKind::Us)));
+    assert!(layout_cmds.contains(&AppCommand::SetKeyboardLayout {
+        kind: KeyboardLayoutKind::Us,
+        size: state.effective_config().keyboard.size,
+    }));
     assert!(layout_cmds.contains(&AppCommand::SaveConfigAsync));
 
     let before_size = state.effective_config().keyboard.size;
@@ -144,7 +147,10 @@ fn wrist_priority_raycast_os_isolation_and_diff_redraws() {
         KeyboardSize::Minimum | KeyboardSize::Compact | KeyboardSize::FullSize
     ));
     assert!(size_cmds.contains(&AppCommand::SaveConfigAsync));
-    assert!(size_cmds.contains(&AppCommand::SetKeyboardLayout(KeyboardLayoutKind::Us)));
+    assert!(size_cmds.contains(&AppCommand::SetKeyboardLayout {
+        kind: KeyboardLayoutKind::Us,
+        size: state.effective_config().keyboard.size,
+    }));
 
     tap_wrist_button(
         &mut state,

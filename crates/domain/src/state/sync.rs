@@ -69,11 +69,16 @@ impl AppState {
         }
         let prev = self.config;
         self.config = *cfg;
-        if prev.keyboard.layout != cfg.keyboard.layout {
+        let kb_preset_changed =
+            prev.keyboard.layout != cfg.keyboard.layout || prev.keyboard.size != cfg.keyboard.size;
+        if kb_preset_changed {
             self.keyboard.release_all_silent(prev.keyboard.layout, out);
-            out.push(AppCommand::SetKeyboardLayout(cfg.keyboard.layout));
+            out.push(AppCommand::SetKeyboardLayout {
+                kind: cfg.keyboard.layout,
+                size: cfg.keyboard.size,
+            });
         }
-        let mut keyboard_pose_dirty = false;
+        let mut keyboard_pose_dirty = kb_preset_changed;
         if (prev.display.diagonal_meters - cfg.display.diagonal_meters).abs() > 1e-5 {
             self.recompute_desktop_size();
             self.desktop_width_dirty = false;
@@ -84,12 +89,14 @@ impl AppState {
             self.sync_desktop_bar_pose(out);
             keyboard_pose_dirty = true;
         }
-        if (prev.keyboard.width_meters - cfg.keyboard.width_meters).abs() > 1e-5 {
+        if prev.keyboard.size != cfg.keyboard.size
+            || (prev.keyboard.width_meters - cfg.keyboard.width_meters).abs() > 1e-5
+        {
             keyboard_pose_dirty = true;
             if self.keyboard_visible {
                 out.push(AppCommand::SetOverlayWidth {
                     target: OverlayId::Keyboard,
-                    width_meters: cfg.keyboard.width_meters,
+                    width_meters: self.effective_keyboard_width(),
                 });
             }
         }

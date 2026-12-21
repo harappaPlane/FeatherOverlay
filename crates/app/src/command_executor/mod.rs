@@ -1,10 +1,10 @@
 mod dispatch;
 
-use domain::{AppCommand, AppState, KeyboardLayoutKind, ThemePalette, WallClockKey};
+use domain::{AppCommand, AppState, KeyboardLayoutKind, KeyboardSize, ThemePalette, WallClockKey};
 use platform_win::{
     CapturedTexture, D3dContext, MonitorSnapshot, PlatformResult, WgcCapturer, WinInputSender,
 };
-use vr_openvr::{KeyboardRenderer, OverlayManager, VrContext, VrInputAdapter};
+use vr_openvr::{OverlayManager, VrContext, VrInputAdapter};
 
 use crate::config_watcher::ConfigWatcher;
 use crate::desktop_bar_ui::DesktopBarRenderer;
@@ -17,7 +17,6 @@ pub use crate::ui_bridge::{subregion_byte_offset, subregion_row_pitch};
 /// to `platform-win`, `vr-openvr`, `ui-renderer`, and `ConfigWatcher`.
 pub struct CommandExecutor {
     input_sender: WinInputSender,
-    keyboard_renderer: KeyboardRenderer,
     desktop_bar_renderer: DesktopBarRenderer,
     ui_bridge: UiBridge,
 }
@@ -28,17 +27,17 @@ impl CommandExecutor {
         d3d: &D3dContext,
         overlays: &OverlayManager,
         layout: KeyboardLayoutKind,
+        size: KeyboardSize,
         initial_palette: ThemePalette,
         initial_generation: u64,
     ) -> PlatformResult<Self> {
-        let keyboard_renderer = KeyboardRenderer::new(layout);
         let desktop_bar_renderer = DesktopBarRenderer::new();
-        let mut ui_bridge = UiBridge::new(initial_palette, initial_generation);
-        ui_bridge.init_textures(d3d, overlays, &keyboard_renderer, &desktop_bar_renderer)?;
+        let mut ui_bridge =
+            UiBridge::with_keyboard(initial_palette, initial_generation, layout, size);
+        ui_bridge.init_textures(d3d, overlays, &desktop_bar_renderer)?;
 
         Ok(Self {
             input_sender: WinInputSender::new(),
-            keyboard_renderer,
             desktop_bar_renderer,
             ui_bridge,
         })
@@ -47,6 +46,17 @@ impl CommandExecutor {
     /// Synchronizes the active theme palette/generation and reports whether UI redraw is needed.
     pub fn sync_theme(&mut self, palette: ThemePalette, generation: u64) -> bool {
         self.ui_bridge.sync_theme(palette, generation)
+    }
+
+    /// Re-renders and uploads the virtual keyboard for the active theme palette.
+    pub fn redraw_keyboard_for_theme(&mut self, d3d: &D3dContext, overlays: &OverlayManager) {
+        self.ui_bridge
+            .render_and_upload_keyboard_full(d3d, overlays);
+    }
+
+    /// Drops retired keyboard textures whose 3-frame deferred release window has elapsed.
+    pub fn recycle_delayed_releases(&mut self, frame_index: u64) {
+        let _ = self.ui_bridge.recycle_delayed_releases(frame_index);
     }
 
     /// Releases any held mouse buttons or keyboard scancodes immediately.
@@ -71,12 +81,8 @@ impl CommandExecutor {
         d3d: &D3dContext,
         overlays: &OverlayManager,
     ) -> PlatformResult<()> {
-        self.ui_bridge.rebuild_textures(
-            d3d,
-            overlays,
-            &self.keyboard_renderer,
-            &self.desktop_bar_renderer,
-        )
+        self.ui_bridge
+            .rebuild_textures(d3d, overlays, &self.desktop_bar_renderer)
     }
 
     /// Dispatches all commands emitted by a single `AppState::tick`, batching
@@ -92,6 +98,7 @@ impl CommandExecutor {
         config_watcher: &ConfigWatcher,
         last_desktop_tex: &mut Option<CapturedTexture>,
         clock_key: WallClockKey,
+        frame_index: u64,
         vr_input: &VrInputAdapter,
         vr_ctx: &VrContext,
     ) {
@@ -103,6 +110,7 @@ impl CommandExecutor {
             config_watcher,
             last_desktop_tex,
             clock_key,
+            frame_index,
             vr_input,
             vr_ctx,
         };

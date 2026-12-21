@@ -1,11 +1,12 @@
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use domain::{OverlayId, ThemePalette};
-use platform_win::D3dContext;
-use ui_renderer::{DirtyRect, FontCache, RenderOutput, WristRenderer};
+use domain::{KeyboardLayoutKind, KeyboardSize, OverlayId, ThemePalette};
+use platform_win::{D3dContext, DelayedReleaseQueue};
+use ui_renderer::{DirtyRect, FontCache, KeyboardRenderer, RenderOutput, WristRenderer};
 use vr_openvr::OverlayManager;
 use windows::Win32::Graphics::Direct3D11::ID3D11Texture2D;
 
+mod keyboard;
 mod legacy;
 mod upload;
 mod wrist;
@@ -80,25 +81,52 @@ pub struct UiBridge {
     scratch_bgra: Vec<u8>,
     fonts: FontCache,
     wrist_renderer: WristRenderer,
+    keyboard_renderer: KeyboardRenderer,
+    keyboard_tex_dims: (u32, u32),
     keyboard_texture: Option<ID3D11Texture2D>,
+    keyboard_delayed_releases: DelayedReleaseQueue<ID3D11Texture2D>,
     wrist_texture: Option<ID3D11Texture2D>,
     desktop_bar_texture: Option<ID3D11Texture2D>,
 }
 
 impl UiBridge {
-    /// Creates a CPU-only bridge with preallocated BGRA scratch storage and no textures.
+    /// Creates a CPU-only bridge with default keyboard preset (`Jis` / `Compact`).
     #[must_use]
     pub fn new(initial_palette: ThemePalette, initial_generation: u64) -> Self {
+        Self::with_keyboard(
+            initial_palette,
+            initial_generation,
+            KeyboardLayoutKind::default(),
+            KeyboardSize::default(),
+        )
+    }
+
+    /// Creates a CPU-only bridge with preallocated BGRA scratch storage and explicit keyboard preset.
+    #[must_use]
+    pub fn with_keyboard(
+        initial_palette: ThemePalette,
+        initial_generation: u64,
+        kb_layout: KeyboardLayoutKind,
+        kb_size: KeyboardSize,
+    ) -> Self {
         Self {
             active_palette: initial_palette,
             last_theme_generation: initial_generation,
             scratch_bgra: vec![0u8; 1280 * 620 * 4],
             fonts: FontCache::new(),
             wrist_renderer: WristRenderer::new(),
+            keyboard_renderer: KeyboardRenderer::new(kb_layout, kb_size),
+            keyboard_tex_dims: (0, 0),
             keyboard_texture: None,
+            keyboard_delayed_releases: DelayedReleaseQueue::default(),
             wrist_texture: None,
             desktop_bar_texture: None,
         }
+    }
+
+    /// Drops retired keyboard D3D11 textures whose 3-frame retention window has elapsed.
+    pub fn recycle_delayed_releases(&mut self, frame_index: u64) -> usize {
+        self.keyboard_delayed_releases.recycle(frame_index)
     }
 
     /// Updates the active theme state and reports whether a repaint is required.
@@ -122,6 +150,8 @@ impl UiBridge {
     }
 
     /// Converts `out` to BGRA8, uploads the dirty sub-region, and submits to OpenVR.
+    ///
+    /// Returns `true` when both the D3D11 region update and OpenVR submission succeeded.
     pub fn upload_render_output(
         &mut self,
         d3d: &D3dContext,
@@ -129,18 +159,24 @@ impl UiBridge {
         id: OverlayId,
         tex: &ID3D11Texture2D,
         out: RenderOutput<'_>,
-    ) {
-        Self::upload_output(&mut self.scratch_bgra, d3d, overlays, id, tex, out);
+    ) -> bool {
+        Self::upload_output(&mut self.scratch_bgra, d3d, overlays, id, tex, out)
     }
 
     /// Submits a D3D11 texture to OpenVR with rate-limited error logging.
-    pub fn submit_texture(overlays: &OverlayManager, id: OverlayId, tex: &ID3D11Texture2D) {
+    ///
+    /// Returns `true` on success and `false` on submission error.
+    pub fn submit_texture(overlays: &OverlayManager, id: OverlayId, tex: &ID3D11Texture2D) -> bool {
         let raw = D3dContext::texture_raw_ptr(tex);
         // SAFETY: `tex` remains alive while bound and owned by this bridge.
-        if let Err(err) = unsafe { overlays.submit_d3d11_texture(id, raw) } {
-            let count = SUBMIT_ERR_COUNT.fetch_add(1, Ordering::Relaxed);
-            if count == 0 || count.is_multiple_of(60) {
-                eprintln!("[overlay] submit_d3d11_texture({id:?}) failed: {err}");
+        match unsafe { overlays.submit_d3d11_texture(id, raw) } {
+            Ok(()) => true,
+            Err(err) => {
+                let count = SUBMIT_ERR_COUNT.fetch_add(1, Ordering::Relaxed);
+                if count == 0 || count.is_multiple_of(60) {
+                    eprintln!("[overlay] submit_d3d11_texture({id:?}) failed: {err}");
+                }
+                false
             }
         }
     }

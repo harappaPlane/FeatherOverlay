@@ -3,8 +3,8 @@ use glam::Affine3A;
 use crate::state::AppState;
 pub use crate::types::INITIAL_COMMAND_CAPACITY;
 use crate::types::{
-    DeviceRole, Hand, HapticKind, KeyVisualState, KeyboardLayoutKind, LaserVisual, MouseBtn,
-    OverlayId,
+    DeviceRole, Hand, HapticKind, KeyVisualState, KeyboardLayoutKind, KeyboardSize, LaserVisual,
+    MouseBtn, OverlayId,
 };
 
 /// Pre-allocated reusable command buffer cleared each tick to guarantee 0 allocations.
@@ -61,8 +61,11 @@ pub enum AppCommand {
     SwitchMonitor { index: usize },
     /// Requests differential redraw of a single key on the VR keyboard texture.
     RedrawKeyboardKey { key_idx: u8, state: KeyVisualState },
-    /// Requests rebuilding the keyboard base texture for a new layout.
-    SetKeyboardLayout(KeyboardLayoutKind),
+    /// Requests rebuilding the keyboard base texture for a new layout and size preset.
+    SetKeyboardLayout {
+        kind: KeyboardLayoutKind,
+        size: KeyboardSize,
+    },
     /// Requests differential redraw of the wrist watch UI texture.
     RedrawWristUi,
     /// Requests redraw of the desktop control bar UI texture.

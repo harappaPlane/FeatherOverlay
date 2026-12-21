@@ -2,8 +2,6 @@ pub mod battery;
 pub mod context;
 pub mod error;
 pub mod input;
-pub mod keyboard_glyphs;
-pub mod keyboard_renderer;
 pub mod openvr_capi;
 pub mod overlay;
 
@@ -19,6 +17,5 @@ pub use input::{
     build_active_action_sets_scoped, resolve_hmd_pose, trigger_haptic_from_table,
     validate_manifest_path,
 };
-pub use keyboard_renderer::{DirtyRect, KEYBOARD_TEX_HEIGHT, KEYBOARD_TEX_WIDTH, KeyboardRenderer};
 pub use openvr_capi::VR_OVERLAY_APP_KEY;
 pub use overlay::OverlayManager;

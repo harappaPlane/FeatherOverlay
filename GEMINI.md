@@ -41,7 +41,7 @@ Strict **Functional Core / Imperative Shell** separation:
 ## 4. Coding Standards & File Size Limits
 - Prefer well-maintained existing crates (`glam`, `arc-swap`, `tiny-skia`, `libloading`, `windows`, `serde`, `toml`) over reinventing math/parsing/2D rendering.
 - **File size limit**: **200 lines soft / 250 lines hard** per `.rs` file.
-  - **Exceptions**: Keyboard layout data tables (`keyboard_layout/jis.rs`, `us.rs`) and `openvr_capi` FFI struct/FnTable definitions.
+  - **Exceptions**: Keyboard layout data tables (`keyboard_layout/{jis,us}_{min,compact,full}.rs`) and `openvr_capi` FFI struct/FnTable definitions.
 - Every bug fix or state-machine feature in `crates/domain` must include unit tests runnable without SteamVR hardware.
 
 ## 5. Mandatory Quality Gate (Run Before Completing Any Task)

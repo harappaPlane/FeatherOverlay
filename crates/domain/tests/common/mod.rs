@@ -79,15 +79,16 @@ pub fn aim_at_keyboard_key(
     kind: KeyboardLayoutKind,
     label: &str,
 ) -> ControllerSample {
-    let layout = KeyboardLayout::for_kind(kind);
+    let layout = KeyboardLayout::for_preset(kind, state.config.keyboard.size);
+    let spec = layout.spec();
     let key = layout
         .keys()
         .iter()
         .find(|k| k.label == label)
         .unwrap_or_else(|| panic!("missing key {label}"));
     let uv = Vec2::new((key.u_min + key.u_max) * 0.5, (key.v_min + key.v_max) * 0.5);
-    let w = state.config.keyboard.width_meters;
-    let h = w / domain::keyboard_layout::KEYBOARD_ASPECT_RATIO;
+    let w = spec.effective_width_meters(state.config.keyboard.width_meters);
+    let h = w / spec.aspect_ratio();
     let (_, rot, _) = state.keyboard_pose.to_scale_rotation_translation();
     let pos =
         state

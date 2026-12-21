@@ -181,11 +181,10 @@ fn quick_settings_actions_emit_commands_and_update_config_with_save() {
     );
     assert_ne!(state.effective_config().keyboard.size, before_size);
     assert!(size_cmds.contains(&AppCommand::SaveConfigAsync));
-    assert!(
-        size_cmds
-            .iter()
-            .any(|c| matches!(c, AppCommand::SetKeyboardLayout(_)))
-    );
+    assert!(size_cmds.iter().any(|c| matches!(
+        c,
+        AppCommand::SetKeyboardLayout { size, .. } if *size == state.effective_config().keyboard.size
+    )));
 
     tap_wrist_button(
         &mut state,

@@ -61,12 +61,20 @@ pub(super) fn execute_wrist_action(
                         state.sync_keyboard_pose(out);
                         state.sync_desktop_bar_pose(out);
                     }
-                    WristButtonAction::ToggleKeyboardLayout => {
+                    WristButtonAction::ToggleKeyboardLayout
+                    | WristButtonAction::CycleKeyboardSize => {
                         state.keyboard.release_all_silent(prev_layout, out);
-                        out.push(AppCommand::SetKeyboardLayout(state.config.keyboard.layout));
-                    }
-                    WristButtonAction::CycleKeyboardSize => {
-                        out.push(AppCommand::SetKeyboardLayout(state.config.keyboard.layout));
+                        out.push(AppCommand::SetKeyboardLayout {
+                            kind: state.config.keyboard.layout,
+                            size: state.config.keyboard.size,
+                        });
+                        if state.keyboard_visible {
+                            out.push(AppCommand::SetOverlayWidth {
+                                target: OverlayId::Keyboard,
+                                width_meters: state.effective_keyboard_width(),
+                            });
+                        }
+                        state.sync_keyboard_pose(out);
                     }
                     _ => {}
                 }

@@ -977,7 +977,6 @@ dependencies = [
  "domain",
  "glam",
  "libloading",
- "tiny-skia",
 ]
 
 [[package]]
