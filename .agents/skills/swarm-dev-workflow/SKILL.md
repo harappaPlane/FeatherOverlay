@@ -168,5 +168,5 @@ Stage 1（契約フリーズ）・Stage 4（フレッシュ `auditor`）・Stage
 
 1. `auditor` から `[pass]` を受領し、`scripts/check_quality.ps1` の最終通過とソフト上限（200 行）超過の有無を確認する。
 2. 全ワーカーを `kill` で終了する。
-3. 作業ブランチをコミット・push し、`develop` 宛の PR を作成する（`main` / `develop` への直接 push は引き続き禁止）。
+3. 作業ブランチをコミット・push し、`develop` 宛の PR/MR を **日本語（タイトル・本文とも日本語）** で作成する（`main` / `develop` への直接 push は引き続き禁止）。
 4. ユーザーへ変更概要・テスト結果・監査結果・PR URL・該当する実機スモーク確認項目（`docs/todo.md` の P3-08 参照）を報告する。
