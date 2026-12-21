@@ -76,6 +76,7 @@ impl ConfigWatcher {
             catalog: Mutex::new(initial_catalog),
             reload_count: AtomicU64::new(0),
             save_count: AtomicU64::new(0),
+            save_seq: AtomicU64::new(0),
             theme_reload_count: AtomicU64::new(0),
         });
 
@@ -154,11 +155,7 @@ impl ConfigWatcher {
     /// Immediately updates in-memory config and runtime bundle, then schedules
     /// an asynchronous atomic write-back on the background poller thread.
     pub fn request_save(&self, cfg: AppConfig) {
-        state::publish_config(cfg, &self.store, &self.bundle_store, &self.control);
-        if let Ok(mut guard) = self.control.state.lock() {
-            guard.pending_save = Some(cfg);
-            self.control.wake.notify_one();
-        }
+        state::publish_requested_save(cfg, &self.store, &self.bundle_store, &self.control);
     }
 
     /// Returns the number of successful external config hot-reloads performed so far.

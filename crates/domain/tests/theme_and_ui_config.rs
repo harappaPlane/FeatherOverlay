@@ -36,6 +36,8 @@ fn hex_parser_accepts_rrggbb_and_rrggbbaa_with_trim_and_case() {
     for raw in "|123456|#12345|#1234567|#GGGGGG|#123456789|#".split('|') {
         assert_eq!(Rgba8::parse_hex(raw), None, "raw={raw:?}");
     }
+    assert_eq!(Rgba8::parse_hex("#+1+2+3"), None);
+    assert_eq!(Rgba8::parse_hex("#+1+2+3+4"), None);
 }
 
 #[test]
@@ -97,6 +99,7 @@ fn luminance_threshold_selects_dark_or_light_glass_tokens() {
 #[test]
 fn explicit_theme_spec_overrides_take_precedence_over_auto_derivation() {
     check_override!(
+        surface_hover => "#22334455", surface_pressed => "#66778899",
         laser => "#11223344", charging => "#55667788",
         border_hover => "#AABBCCDD", glass_sheen_top => "#01020304",
         glass_sheen_bottom => "#05060708", glass_edge_top => "#090A0B0C",

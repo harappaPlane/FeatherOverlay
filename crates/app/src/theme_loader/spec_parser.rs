@@ -1,4 +1,4 @@
-use domain::{Rgba8, ThemeSpec};
+use domain::{Rgba8, ThemeName, ThemeSpec};
 use serde::de::{MapAccess, Visitor};
 use serde::{Deserialize, Deserializer};
 
@@ -109,6 +109,10 @@ pub(super) fn parse_themes(content: &str) -> Result<Vec<(String, ThemeSpec)>, to
     let parsed: RawThemesFile = toml::from_str(content)?;
     let mut entries = Vec::new();
     for (name, raw) in parsed.themes.0 {
+        if name.trim().is_empty() || ThemeName::from(&name).is_err() {
+            eprintln!("[theme] skipping theme with invalid name `{name}`");
+            continue;
+        }
         match raw.into_spec() {
             Ok(spec) => entries.push((name, spec)),
             Err(err) => eprintln!("[theme] skipping theme `{name}`: {err}"),

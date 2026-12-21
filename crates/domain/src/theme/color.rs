@@ -43,7 +43,7 @@ impl Rgba8 {
     #[must_use]
     pub fn parse_hex(s: &str) -> Option<Self> {
         let hex = s.trim().strip_prefix('#')?;
-        if (hex.len() != 6 && hex.len() != 8) || !hex.is_ascii() {
+        if (hex.len() != 6 && hex.len() != 8) || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
             return None;
         }
         let byte = |i: usize| u8::from_str_radix(&hex[i..i + 2], 16).ok();

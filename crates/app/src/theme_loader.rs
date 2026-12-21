@@ -19,6 +19,7 @@ const DEFAULT_THEMES_TEMPLATE: &str = include_str!("../../../themes.toml");
 pub enum ThemeLoadError {
     Io(io::Error),
     Parse(toml::de::Error),
+    Empty,
 }
 
 impl fmt::Display for ThemeLoadError {
@@ -26,6 +27,7 @@ impl fmt::Display for ThemeLoadError {
         match self {
             Self::Io(err) => write!(f, "themes I/O error: {err}"),
             Self::Parse(err) => write!(f, "themes TOML parse error: {err}"),
+            Self::Empty => write!(f, "themes file contains no valid themes"),
         }
     }
 }
@@ -129,8 +131,7 @@ impl ThemeCatalog {
 pub fn parse_themes_toml(content: &str) -> Result<ThemeCatalog, ThemeLoadError> {
     let entries = spec_parser::parse_themes(content).map_err(ThemeLoadError::Parse)?;
     if entries.is_empty() {
-        eprintln!("[theme] no valid themes found; falling back to built-in themes");
-        return Ok(ThemeCatalog::builtin());
+        return Err(ThemeLoadError::Empty);
     }
     Ok(ThemeCatalog { entries })
 }

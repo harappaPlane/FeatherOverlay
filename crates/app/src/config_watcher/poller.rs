@@ -7,7 +7,7 @@ use domain::AppConfig;
 
 use super::RuntimeBundle;
 use super::io::{atomic_write_config, atomic_write_text, file_mtime, load_config_file};
-use super::state::{SharedControl, publish_config, publish_themes};
+use super::state::{SharedControl, publish_external_config, publish_themes};
 use crate::theme_loader::load_themes_file;
 
 /// Commented default `config.toml` template written on first launch when missing.
@@ -85,14 +85,21 @@ pub(super) fn poller_loop(
             break;
         }
 
+        let seen_save_seq = control.save_seq.load(Ordering::Acquire);
         let current_mtime = file_mtime(path);
         if current_mtime.is_some() && current_mtime != mtimes.config {
             mtimes.config = current_mtime;
             match load_config_file(path) {
                 Ok(cfg) => {
-                    publish_config(cfg, store, bundle_store, control);
-                    control.reload_count.fetch_add(1, Ordering::Release);
-                    eprintln!("[config] reloaded {}", path.display());
+                    if publish_external_config(cfg, seen_save_seq, store, bundle_store, control) {
+                        control.reload_count.fetch_add(1, Ordering::Release);
+                        eprintln!("[config] reloaded {}", path.display());
+                    } else {
+                        eprintln!(
+                            "[config] stale external reload skipped for {}",
+                            path.display()
+                        );
+                    }
                 }
                 Err(err) => {
                     eprintln!("[config] hot-reload ignored ({err}); keeping previous valid config");
