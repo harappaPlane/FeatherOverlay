@@ -8,13 +8,13 @@ An ultra-lightweight, low-latency SteamVR desktop overlay for Windows, written i
 
 ## Features (Phase 1 MVP)
 
-- **Zero-copy GPU Desktop Capture**: Windows Graphics Capture (WGC) -> Direct3D 11 BGRA8 triple buffer -> OpenVR `IVROverlay` (`EVRSubmitFlags` / `TextureType_DirectX`), with frame-rate throttling (`capture_fps`, default 30 FPS) and automatic pause while hidden.
-- **Ultra-Low-Latency Input Loop**: 90 Hz active / 15 Hz idle high-resolution waitable timer, pure-Rust `domain::AppState::tick` (**~0.16 µs / tick**, **0 heap allocations**), atomic Win32 `SendInput` batching, double-click coordinate snap, and automatic stuck-input release on hide, `VREvent_Quit`, `Ctrl+C`, or panic.
-- **Multi-Monitor & Mixed-DPI Ready**: Per-Monitor DPI Awareness V2 at process startup and PE manifest (`asInvoker`), virtual-desktop coordinate normalization, dynamic resize handling, WGC `Closed` disconnect recovery, and OpenVR DXGI GPU adapter matching for hybrid-GPU laptops.
-- **Desktop Control Bar**: Compact icon bar below the desktop overlay with **Interaction Lock** (pass-through viewing mode so VR games keep full control) and a **Monitor Selector** dropdown.
-- **Wrist Watch UI**: Natural watch-check gaze auto-show/hide on either hand, wall-clock time, up to 8 tracked device batteries (HMD + L/R controllers + up to 5 FBT trackers), quick-settings panel, and atomic `config.toml` write-back.
-- **VR Software Keyboard**: JIS 109 / US 104 layouts with hardware scancode dispatch, Sticky modifiers (`Off -> OneShot -> Locked`), and `半/全` / `Alt+Grave` IME toggle support.
-- **Live Config Hot-Reload**: 1-second background polling of `config.toml` via lock-free `ArcSwap`.
+- **Zero-copy Multi-Window GPU Desktop Capture**: Starts at 0 windows (zero GPU/WGC load on launch). Up to 8 floating desktop windows share a single WGC session + Direct3D 11 BGRA8 triple buffer per `HMONITOR` (`MonitorCaptureHub`), syncing effective capture FPS to the maximum across sharing windows, restoring individual FPS on close, and releasing WGC automatically when the last window closes.
+- **Ultra-Low-Latency Input Loop**: 90 Hz active / 15 Hz idle high-resolution waitable timer, pure-Rust `domain::AppState::tick` (**< 1 µs / tick**, **0 heap allocations**), atomic Win32 `SendInput` batching, double-click coordinate snap, and automatic stuck-input release on hide, `VREvent_Quit`, `Ctrl+C`, or panic.
+- **Multi-Monitor & Mixed-DPI Ready**: Per-Monitor DPI Awareness V2 at process startup and PE manifest (`asInvoker`), virtual-desktop coordinate normalization, dynamic resize handling with 3-frame deferred GPU release, WGC `Closed` disconnect recovery, and OpenVR DXGI GPU adapter matching for hybrid-GPU laptops.
+- **Desktop Control Bar (`640×480` Fixed Canvas)**: Per-window floating bar below each desktop overlay with **Individual Interaction Lock** (pass-through viewing mode so VR games keep full control while unlock/delete stay active), **Window Settings Popover** (monitor selector, 30/60/90 FPS, and 10%–100% 1%-step opacity slider with instant alpha preview and atomic drop-save), and **Delete Window**.
+- **Wrist Watch UI (`512×620` Split Glass Plates)**: Natural watch-check gaze auto-show/hide (`50°`/`65°` hysteresis), minute-granularity partial-diff clock (`Sora` + `IBM Plex Sans JP`), transparent gap pass-through, deferred 6-second low-battery toast (20%/25% hysteresis), up to 8 tracked device batteries, 5-button pill dock (`+ Add`, `Toggle`, `Keyboard`, `Front Reset / 2-Column Gather Picker`, `Quick Settings`), and 5-row Quick Settings.
+- **VR Software Keyboard (3 Sizes)**: JIS / US layouts in `minimum`, `compact` (default), and `full-size` presets with hardware scancode dispatch, Sticky modifiers (`Off -> OneShot -> Locked`), and `半/全` / `Alt+Grave` IME toggle support.
+- **Live Config & Theme Hot-Reload**: 1-second background polling of `config.toml` and `themes.toml` (4 built-in themes: `charcoal`, `paper`, `stone`, `midnight` + `reduce_transparency` and theme-synced laser color) via lock-free `ArcSwap`.
 
 ---
 
@@ -58,13 +58,17 @@ vr-overlay/
 ├── vr-overlay.exe
 ├── openvr_api.dll          # 64-bit OpenVR runtime DLL (required)
 ├── config.toml             # Auto-generated from config.example.toml on first launch
+├── themes.toml             # Auto-generated 4-theme catalog (hot-reloaded every 1s)
 ├── THIRD_PARTY_NOTICES.md
 └── assets/
     ├── manifest.vrmanifest
     ├── actions.json
     ├── bindings_knuckles.json
     ├── bindings_oculus_touch.json
-    └── bindings_vive_controller.json
+    ├── bindings_vive_controller.json
+    └── fonts/
+        ├── OFL-Sora.txt
+        └── OFL-IBMPlexSansJP.txt
 ```
 
 ### Register SteamVR Auto-Launch (Optional)

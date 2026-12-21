@@ -126,6 +126,13 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Generate subsetted OFL fonts for ui-renderer.")
     parser.add_argument("--out-dir", type=pathlib.Path, default=DEFAULT_OUT_DIR)
     parser.add_argument("--cache-dir", type=pathlib.Path, default=DEFAULT_CACHE_DIR)
+    parser.add_argument(
+        "--sora-weight",
+        type=int,
+        choices=(300, 400),
+        default=300,
+        help="Weight instance for Sora clock digits (300=Light default, 400=Regular).",
+    )
     args = parser.parse_args()
 
     char_sets = {
@@ -137,7 +144,9 @@ def main() -> int:
         cache_name = str(spec["cache_name"])
         out_name = str(spec["out_name"])
         urls = list(spec["urls"])  # type: ignore[arg-type]
-        wght = spec["wght"] if isinstance(spec["wght"], int) else None
+        wght = args.sora_weight if spec["chars_key"] == "sora" else (
+            spec["wght"] if isinstance(spec["wght"], int) else None
+        )
         chars = char_sets[str(spec["chars_key"])]
         src = download_font(cache_name, urls, args.cache_dir)
         dst = args.out_dir / out_name
