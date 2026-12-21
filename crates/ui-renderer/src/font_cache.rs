@@ -53,9 +53,17 @@ impl FontCache {
             medium: load_font(IBM_PLEX_MEDIUM_BYTES, "IBMPlexSansJP-Medium"),
             glyphs: HashMap::new(),
         };
-        cache.prewarm(FontRole::ClockLight, 64.0, "0123456789:");
-        cache.prewarm(FontRole::UiRegular, 18.0, "0123456789%");
-        cache.prewarm(FontRole::UiMedium, 16.0, "0123456789%");
+        cache.prewarm(FontRole::ClockLight, 92.0, "0123456789");
+        cache.prewarm(FontRole::ClockLight, 73.6, ":");
+        cache.prewarm(FontRole::UiRegular, 22.0, "0123456789/ ()日月火水木金土");
+        cache.prewarm(FontRole::UiRegular, 18.0, "0123456789%-");
+        cache.prewarm(FontRole::UiRegular, 15.0, "0123456789%");
+        cache.prewarm(
+            FontRole::UiMedium,
+            22.0,
+            "0123456789%バッテリー低下HMD右手左手トラッカー ",
+        );
+        cache.prewarm(FontRole::UiMedium, 18.0, "0123456789%透過度");
         cache
     }
 

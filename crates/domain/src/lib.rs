@@ -30,6 +30,7 @@ pub use desktop_bar::{
     OPACITY_SLIDER_TRACK_PX, alpha_to_opacity_percent, bar_button_px_rect,
     desktop_bar_relative_pose, fps_chip_px_rect, hit_test_desktop_bar, is_desktop_bar_opaque_uv,
     monitor_chip_px_rect, opacity_percent_from_uv, opacity_percent_to_alpha, px_rect_to_uv,
+    quantize_opacity_percent,
 };
 pub use keyboard_layout::{
     KEYBOARD_ASPECT_RATIO, KeyDef, KeyKind, KeyboardLayout, LayoutSpec, ModKey,
@@ -47,8 +48,8 @@ pub use types::{
     DesktopBarPopover, DeviceBattery, DeviceRole, FrameInput, Hand, HapticKind, KeyVisualState,
     KeyboardLayoutKind, KeyboardSize, LASER_WIDTH_METERS, LaserVisual, MAX_DESKTOP_WINDOWS,
     MAX_MONITORS, MAX_OPACITY_PERCENT, MAX_RAY_LENGTH, MAX_TRACKED_DEVICES, MIN_OPACITY_PERCENT,
-    MouseBtn, OverlayId, ToastKind, ToastMessage, WallClockKey, WindowId, WristButtonAction,
-    WristHitTarget, WristToast, WristView,
+    MouseBtn, OPACITY_STEP_PERCENT, OverlayId, ToastKind, ToastMessage, WallClockKey, WindowId,
+    WristButtonAction, WristHitTarget, WristToast, WristView,
 };
 pub use ui_tokens::{
     BORDER_WIDTH_PX, BUTTON_RADIUS_PX, DIRTY_RECT_MARGIN_PX, GLASS_EDGE_BOTTOM_PX,
