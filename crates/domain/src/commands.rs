@@ -69,6 +69,8 @@ pub enum AppCommand {
     RedrawDesktopBar,
     /// Requests asynchronous atomic write-back of `config.toml`.
     SaveConfigAsync,
+    /// Cycles to the next registered theme (handled by `ConfigWatcher`).
+    CycleTheme,
     /// Triggers an OpenVR haptic vibration pulse on the given hand.
     TriggerHaptic { hand: Hand, kind: HapticKind },
 }

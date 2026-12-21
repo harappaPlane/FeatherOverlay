@@ -1,10 +1,10 @@
-use domain::{AppCommand, AppState, HapticKind, OverlayId};
+use domain::{AppCommand, AppState, HapticKind, OverlayId, WallClockKey};
 use platform_win::{CapturedTexture, MonitorSnapshot, WgcCapturer};
+use ui_renderer::WristRenderSnapshot;
 use vr_openvr::{OverlayManager, VrContext, VrInputAdapter};
 
 use crate::config_watcher::ConfigWatcher;
 use crate::desktop_bar_ui::DesktopBarSnapshot;
-use crate::wrist_ui::WristUiSnapshot;
 
 use super::CommandExecutor;
 
@@ -15,7 +15,7 @@ pub(super) struct DispatchCtx<'a> {
     pub monitors: &'a MonitorSnapshot,
     pub config_watcher: &'a ConfigWatcher,
     pub last_desktop_tex: &'a mut Option<CapturedTexture>,
-    pub clock_hms: (u8, u8, u8),
+    pub clock_key: WallClockKey,
     pub vr_input: &'a VrInputAdapter,
     pub vr_ctx: &'a VrContext,
 }
@@ -101,22 +101,9 @@ impl CommandExecutor {
                 );
             }
             AppCommand::RedrawWristUi => {
-                let snap = WristUiSnapshot::from_state(ctx.state, ctx.clock_hms);
-                let (bytes, dirty_opt) = self.wrist_renderer.render_diff(&snap);
-                match dirty_opt {
-                    Some(rect) => {
-                        self.ui_bridge.upload_wrist_rect(
-                            ctx.capturer.d3d(),
-                            ctx.overlays,
-                            bytes,
-                            rect,
-                        );
-                    }
-                    None => {
-                        self.ui_bridge
-                            .upload_wrist_full(ctx.capturer.d3d(), ctx.overlays, bytes);
-                    }
-                }
+                let snap = WristRenderSnapshot::from_state(ctx.state, ctx.clock_key);
+                self.ui_bridge
+                    .render_and_upload_wrist(ctx.capturer.d3d(), ctx.overlays, &snap);
             }
             AppCommand::RedrawDesktopBar => {
                 let snap = DesktopBarSnapshot::from_state(ctx.state);
@@ -128,6 +115,11 @@ impl CommandExecutor {
                 let cfg = *ctx.state.effective_config();
                 ctx.capturer.set_capture_fps(cfg.performance.capture_fps);
                 ctx.config_watcher.request_save(cfg);
+            }
+            AppCommand::CycleTheme => {
+                let _ = ctx
+                    .config_watcher
+                    .cycle_theme(*ctx.state.effective_config());
             }
             AppCommand::TriggerHaptic { hand, kind } => {
                 let (duration, frequency, base_amp) = match kind {

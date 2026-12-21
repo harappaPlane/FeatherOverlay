@@ -2,15 +2,16 @@ use std::time::{Duration, Instant};
 
 use domain::{
     AppConfig, AppState, CommandBuffer, DeviceBattery, MAX_TRACKED_DEVICES, OverlayId,
-    PerformanceConfig,
+    PerformanceConfig, WallClockKey,
 };
 use platform_win::{HighResTimer, MonitorSnapshot};
 
 use crate::latency::{LATENCY_RING_CAPACITY, LatencyTracker};
 
-use super::args::{current_clock_hms, is_active_loop_mode, target_frame_interval};
+use super::args::{current_wall_clock, is_active_loop_mode, target_frame_interval};
 use super::recovery::{self, UiRebuildBackoff};
 use super::session::RuntimeResources;
+use super::toast_queue::{PendingToastQueue, tick_with_polled_input};
 
 const MONITOR_POLL_INTERVAL: Duration = Duration::from_secs(2);
 
@@ -54,53 +55,57 @@ pub(super) struct FramePollInput {
     pub batteries: [DeviceBattery; MAX_TRACKED_DEVICES],
 }
 
+impl FramePollInput {
+    pub(super) const fn new(
+        now_ms: u64,
+        dt_secs: f32,
+        batteries: [DeviceBattery; MAX_TRACKED_DEVICES],
+    ) -> Self {
+        Self {
+            now_ms,
+            dt_secs,
+            batteries,
+        }
+    }
+}
+
 pub(super) fn poll_input_and_tick(
     res: &mut RuntimeResources,
     state: &mut AppState,
     cfg: &AppConfig,
     poll: FramePollInput,
+    pending_toasts: &mut PendingToastQueue,
     input_err_streak: &mut u64,
     cmd_buffer: &mut CommandBuffer,
-) -> Option<(u8, u8, u8)> {
-    let frame_input = match res.vr_input.poll_frame_input(
+) -> Option<WallClockKey> {
+    let polled = res.vr_input.poll_frame_input(
         &res.vr_ctx,
         poll.now_ms,
         poll.dt_secs,
         state.high_priority_hand(),
         state.scroll_action_hand(),
         poll.batteries,
+    );
+    match tick_with_polled_input(
+        state,
+        cfg,
+        polled,
+        pending_toasts,
+        current_wall_clock,
+        cmd_buffer,
     ) {
-        Ok(fi) => {
+        Ok(clock_key) => {
             *input_err_streak = 0;
-            fi
+            Some(clock_key)
         }
         Err(err) => {
             *input_err_streak = input_err_streak.saturating_add(1);
             if *input_err_streak == 1 || input_err_streak.is_multiple_of(90) {
                 eprintln!("[input] poll_frame_input failed: {err}");
             }
-            return None;
+            None
         }
-    };
-
-    let pre_hms = if state.wrist.visible {
-        Some(current_clock_hms())
-    } else {
-        None
-    };
-    let pre_sec = pre_hms.map(|(h, m, s)| u64::from(h) * 3600 + u64::from(m) * 60 + u64::from(s));
-    state.tick_with_clock(&frame_input, cfg, pre_sec, cmd_buffer);
-    let clock_hms = match pre_hms {
-        Some(hms) => hms,
-        None if state.wrist.visible => {
-            let hms = current_clock_hms();
-            state.wrist.last_clock_sec =
-                Some(u64::from(hms.0) * 3600 + u64::from(hms.1) * 60 + u64::from(hms.2));
-            hms
-        }
-        None => (0, 0, 0),
-    };
-    Some(clock_hms)
+    }
 }
 
 pub(super) fn submit_desktop_texture(
@@ -149,11 +154,17 @@ pub(super) fn poll_monitors_and_recover(
     if res.capturer.is_device_lost() {
         recovery::recover_device(monitors, state, res);
         ui_rebuild_backoff.reset();
+        state.wrist.dirty = true;
+        state.desktop_bar.dirty = true;
     } else if res.executor.needs_ui_texture_rebuild() && ui_rebuild_backoff.should_attempt(now_ms) {
         let d3d = res.capturer.d3d();
         let result = res.executor.rebuild_ui_textures(d3d, &res.overlays);
         match result {
-            Ok(()) => ui_rebuild_backoff.reset(),
+            Ok(()) => {
+                ui_rebuild_backoff.reset();
+                state.wrist.dirty = true;
+                state.desktop_bar.dirty = true;
+            }
             Err(err) if ui_rebuild_backoff.record_failure(now_ms) => {
                 eprintln!("[d3d] deferred rebuild_ui_textures failed: {err}");
             }

@@ -2,11 +2,13 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use domain::{OverlayId, ThemePalette};
 use platform_win::D3dContext;
-use ui_renderer::{DirtyRect, RenderOutput};
+use ui_renderer::{DirtyRect, FontCache, RenderOutput, WristRenderer};
 use vr_openvr::OverlayManager;
 use windows::Win32::Graphics::Direct3D11::ID3D11Texture2D;
 
 mod legacy;
+mod upload;
+mod wrist;
 
 static SUBMIT_ERR_COUNT: AtomicU64 = AtomicU64::new(0);
 
@@ -76,6 +78,8 @@ pub struct UiBridge {
     active_palette: ThemePalette,
     last_theme_generation: u64,
     scratch_bgra: Vec<u8>,
+    fonts: FontCache,
+    wrist_renderer: WristRenderer,
     keyboard_texture: Option<ID3D11Texture2D>,
     wrist_texture: Option<ID3D11Texture2D>,
     desktop_bar_texture: Option<ID3D11Texture2D>,
@@ -89,6 +93,8 @@ impl UiBridge {
             active_palette: initial_palette,
             last_theme_generation: initial_generation,
             scratch_bgra: vec![0u8; 1280 * 620 * 4],
+            fonts: FontCache::new(),
+            wrist_renderer: WristRenderer::new(),
             keyboard_texture: None,
             wrist_texture: None,
             desktop_bar_texture: None,
@@ -124,34 +130,7 @@ impl UiBridge {
         tex: &ID3D11Texture2D,
         out: RenderOutput<'_>,
     ) {
-        let Some((x, y, width, height, pitch)) = rgba_pm_to_bgra_region(
-            out.pixels_rgba_pm,
-            out.width,
-            out.height,
-            out.dirty,
-            &mut self.scratch_bgra,
-        ) else {
-            if !out.dirty.is_empty() {
-                eprintln!(
-                    "[overlay] upload_render_output({id:?}) skipped: conversion failed for dirty region {:?} (surface {}x{})",
-                    out.dirty, out.width, out.height
-                );
-            }
-            return;
-        };
-        let len = (width as usize)
-            .saturating_mul(height as usize)
-            .saturating_mul(4)
-            .min(self.scratch_bgra.len());
-        Self::upload_region(
-            d3d,
-            overlays,
-            id,
-            tex,
-            (x, y, width, height),
-            pitch,
-            &self.scratch_bgra[..len],
-        );
+        Self::upload_output(&mut self.scratch_bgra, d3d, overlays, id, tex, out);
     }
 
     /// Submits a D3D11 texture to OpenVR with rate-limited error logging.
@@ -163,25 +142,6 @@ impl UiBridge {
             if count == 0 || count.is_multiple_of(60) {
                 eprintln!("[overlay] submit_d3d11_texture({id:?}) failed: {err}");
             }
-        }
-    }
-
-    pub(super) fn upload_region(
-        d3d: &D3dContext,
-        overlays: &OverlayManager,
-        id: OverlayId,
-        tex: &ID3D11Texture2D,
-        rect: (u32, u32, u32, u32),
-        pitch: u32,
-        data: &[u8],
-    ) {
-        let (x, y, width, height) = rect;
-        match d3d.update_texture_region(tex, x, y, width, height, pitch, data) {
-            Ok(()) => {
-                d3d.flush();
-                Self::submit_texture(overlays, id, tex);
-            }
-            Err(err) => eprintln!("[overlay] update_texture_region({id:?}) failed: {err}"),
         }
     }
 }

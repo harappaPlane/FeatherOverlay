@@ -1,7 +1,7 @@
 use crate::commands::CommandBuffer;
 use crate::config::AppConfig;
 use crate::math;
-use crate::types::{FrameInput, Hand, LaserVisual};
+use crate::types::{FrameInput, Hand, LaserVisual, WallClockKey, WristView};
 
 use super::helpers::hand_idx;
 use super::lifecycle::edges_of;
@@ -24,13 +24,13 @@ impl AppState {
         }
     }
 
-    /// Advances the state machine by one frame using an explicit wall-clock second
-    /// for wrist watch clock redraws.
+    /// Advances the state machine by one frame using an explicit minute-granularity
+    /// wall-clock key for wrist watch clock redraws.
     pub fn tick_with_clock(
         &mut self,
         input: &FrameInput,
         cfg: &AppConfig,
-        wall_clock_sec: Option<u64>,
+        wall_clock: Option<WallClockKey>,
         out: &mut CommandBuffer,
     ) {
         out.clear();
@@ -41,7 +41,7 @@ impl AppState {
         let (cur_trigger_down, trigger_rising) = self.compute_trigger_edges(input);
 
         self.handle_global_edges(input, out);
-        let wrist_hit = wrist_step::update_wrist_and_raycast(self, input, wall_clock_sec, out);
+        let wrist_hit = wrist_step::update_wrist_and_raycast(self, input, wall_clock, out);
         let mut laser = LaserVisual::default();
         let mut wrist_active = false;
 
@@ -66,6 +66,11 @@ impl AppState {
         }
 
         if !wrist_active {
+            if self.wrist.view == WristView::BatteryDetail
+                && (trigger_rising[0] || trigger_rising[1])
+            {
+                self.wrist.close_battery_detail();
+            }
             wrist_step::clear_wrist_interaction(self);
         }
         wrist_step::flush_wrist_redraw(self, out);

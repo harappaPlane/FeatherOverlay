@@ -1,7 +1,7 @@
 use glam::Affine3A;
 
 use crate::commands::{AppCommand, CommandBuffer, emit_haptic};
-use crate::types::{Hand, HapticKind, OverlayId, WristButtonAction};
+use crate::types::{Hand, HapticKind, OverlayId, WristButtonAction, WristView};
 use crate::wrist;
 
 use super::AppState;
@@ -12,14 +12,19 @@ pub(super) fn execute_wrist_action(
     hand: Hand,
     action: WristButtonAction,
     hmd_pose: Affine3A,
+    now_ms: u64,
     out: &mut CommandBuffer,
 ) {
     emit_haptic(state, hand, HapticKind::ButtonConfirm, out);
     match action {
+        WristButtonAction::AddWindow => {
+            if !state.desktop_visible {
+                state.set_desktop_visible(true, out);
+            }
+        }
         WristButtonAction::ToggleDesktop => {
             state.set_desktop_visible(!state.desktop_visible, out);
         }
-        WristButtonAction::SwitchMonitor => state.cycle_monitor(out),
         WristButtonAction::ResetPose => state.reset_pose(hmd_pose, out),
         WristButtonAction::ToggleKeyboard => {
             if state.keyboard_visible {
@@ -28,9 +33,17 @@ pub(super) fn execute_wrist_action(
                 state.set_keyboard_visible(true, out);
             }
         }
-        WristButtonAction::ToggleQuickSettings => {
-            state.wrist.quick_settings_open = !state.wrist.quick_settings_open;
+        WristButtonAction::ToggleQuickSettings => state.wrist.toggle_quick_settings(),
+        WristButtonAction::ToggleBatteryDetail => {
+            if state.wrist.view == WristView::BatteryDetail {
+                state.wrist.close_battery_detail();
+            } else {
+                state.wrist.open_battery_detail(now_ms);
+            }
+        }
+        WristButtonAction::CycleTheme => {
             state.wrist.dirty = true;
+            out.push(AppCommand::CycleTheme);
         }
         _ => {
             let prev_layout = state.config.keyboard.layout;
@@ -48,14 +61,11 @@ pub(super) fn execute_wrist_action(
                         state.sync_keyboard_pose(out);
                         state.sync_desktop_bar_pose(out);
                     }
-                    WristButtonAction::AdjustOpacity(_) => {
-                        out.push(AppCommand::SetOverlayAlpha {
-                            target: OverlayId::Desktop,
-                            alpha: state.config.display.opacity,
-                        });
-                    }
                     WristButtonAction::ToggleKeyboardLayout => {
                         state.keyboard.release_all_silent(prev_layout, out);
+                        out.push(AppCommand::SetKeyboardLayout(state.config.keyboard.layout));
+                    }
+                    WristButtonAction::CycleKeyboardSize => {
                         out.push(AppCommand::SetKeyboardLayout(state.config.keyboard.layout));
                     }
                     _ => {}

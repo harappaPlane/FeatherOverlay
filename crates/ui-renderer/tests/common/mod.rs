@@ -1,3 +1,7 @@
+#![allow(dead_code)]
+
+pub mod wrist_support;
+
 use domain::{PANEL_RADIUS_PX, ThemePalette, UiConfig};
 use ui_renderer::{DirtyRect, GlassSurface, IconId, PathCmd, RectF};
 

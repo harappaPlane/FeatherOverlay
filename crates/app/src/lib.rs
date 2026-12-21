@@ -5,7 +5,6 @@ pub mod latency;
 pub mod runtime;
 pub mod theme_loader;
 pub mod ui_bridge;
-pub mod wrist_ui;
 
 pub use command_executor::CommandExecutor;
 pub use config_watcher::{
@@ -17,14 +16,12 @@ pub use desktop_bar_ui::{
 };
 pub use latency::{LATENCY_RING_CAPACITY, LatencySummary, LatencyTracker};
 pub use runtime::{
-    AppError, CliOptions, CtrlHandlerGuard, clamp_hms, cli_usage, cli_version, current_clock_hms,
-    install_ctrl_handler, is_active_loop_mode, is_shutdown_complete, is_stop_requested,
-    mark_shutdown_complete, parse_cli_args, request_stop, reset_stop_flag, resolve_path_with_bases,
-    resolve_runtime_path, run, should_refresh_monitors, should_restart_wgc, strip_verbatim_prefix,
-    sync_monitor_topology, target_frame_interval, wait_for_shutdown_complete,
+    AppError, CliOptions, CtrlHandlerGuard, PendingToastQueue, clamp_wall_clock, cli_usage,
+    cli_version, current_wall_clock, install_ctrl_handler, is_active_loop_mode,
+    is_shutdown_complete, is_stop_requested, mark_shutdown_complete, parse_cli_args, request_stop,
+    reset_stop_flag, resolve_path_with_bases, resolve_runtime_path, run, should_refresh_monitors,
+    should_restart_wgc, strip_verbatim_prefix, sync_monitor_topology, target_frame_interval,
+    tick_with_polled_input, wait_for_shutdown_complete,
 };
 pub use theme_loader::{ThemeCatalog, ThemeLoadError, load_themes_file, parse_themes_toml};
 pub use ui_bridge::{UiBridge, rgba_pm_to_bgra_region, subregion_byte_offset, subregion_row_pitch};
-pub use wrist_ui::{
-    WRIST_CLOCK_RECT, WRIST_TEX_HEIGHT, WRIST_TEX_WIDTH, WristUiRenderer, WristUiSnapshot,
-};

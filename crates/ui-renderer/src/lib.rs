@@ -6,10 +6,12 @@
 pub mod font_cache;
 pub mod glass;
 pub mod icons;
+pub mod wrist;
 
 pub use font_cache::{FontCache, FontRole};
 pub use glass::{GlassSurface, RectF, copy_rect_raw};
 pub use icons::{ALL_ICONS, IconId, PathCmd, icon_commands};
+pub use wrist::{WristRenderSnapshot, WristRenderer};
 
 /// Unsigned pixel rectangle used for differential texture uploads.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -32,10 +34,40 @@ impl DirtyRect {
         }
     }
 
+    /// Creates a dirty rectangle from a `(x, y, width, height)` pixel tuple.
+    #[must_use]
+    pub const fn from_tuple((x, y, width, height): (u32, u32, u32, u32)) -> Self {
+        Self::new(x, y, width, height)
+    }
+
     /// Creates a full-surface dirty rectangle covering `width x height`.
     #[must_use]
     pub const fn full(width: u32, height: u32) -> Self {
         Self::new(0, 0, width, height)
+    }
+
+    /// Returns the bounding-box union of two dirty rectangles.
+    #[must_use]
+    pub const fn union(self, other: Self) -> Self {
+        if self.is_empty() {
+            return other;
+        }
+        if other.is_empty() {
+            return self;
+        }
+        let x0 = if self.x < other.x { self.x } else { other.x };
+        let y0 = if self.y < other.y { self.y } else { other.y };
+        let s_right = self.x.saturating_add(self.width);
+        let o_right = other.x.saturating_add(other.width);
+        let x1 = if s_right > o_right { s_right } else { o_right };
+        let s_bottom = self.y.saturating_add(self.height);
+        let o_bottom = other.y.saturating_add(other.height);
+        let y1 = if s_bottom > o_bottom {
+            s_bottom
+        } else {
+            o_bottom
+        };
+        Self::new(x0, y0, x1.saturating_sub(x0), y1.saturating_sub(y0))
     }
 
     /// Returns `true` when the rectangle covers zero pixels.

@@ -7,7 +7,7 @@ use tiny_skia::{Color, Pixmap};
 
 use super::DesktopBarSnapshot;
 use super::draw::{H, W, fill_rect, rect_px, stroke_rect};
-use crate::wrist_ui::glyphs::draw_text;
+use super::glyphs::draw_text;
 
 pub(super) fn draw_picker(pixmap: &mut Pixmap, snapshot: &DesktopBarSnapshot) {
     let count = snapshot.monitor_count.min(MAX_MONITORS);

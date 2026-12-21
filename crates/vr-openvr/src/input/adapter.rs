@@ -135,6 +135,7 @@ impl VrInputAdapter {
             left,
             right,
             batteries,
+            incoming_toast: None,
         })
     }
 

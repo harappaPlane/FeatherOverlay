@@ -1,6 +1,9 @@
 use app::{UiBridge, rgba_pm_to_bgra_region, subregion_byte_offset, subregion_row_pitch};
-use domain::{ThemePalette, UiConfig};
-use ui_renderer::DirtyRect;
+use domain::{
+    AppConfig, AppState, MonitorLayout, MonitorRect, ThemeName, ThemePalette, UiConfig,
+    WRIST_CLOCK_DIRTY_RECT, WRIST_TEX_HEIGHT, WRIST_TEX_WIDTH, WallClockKey,
+};
+use ui_renderer::{DirtyRect, WristRenderSnapshot};
 
 const SRC_W: u32 = 6;
 const SRC_H: u32 = 4;
@@ -128,4 +131,61 @@ fn ui_bridge_sync_theme_tracks_generation_and_palette() {
     assert_eq!(bridge.active_palette(), paper);
     assert_eq!(bridge.last_theme_generation(), 2);
     assert!(!bridge.sync_theme(paper, 2));
+}
+
+#[test]
+fn render_wrist_output_full_then_empty_then_clock_partial_then_theme_full() {
+    let layout = MonitorLayout::from_monitors(&[MonitorRect {
+        left: 0,
+        top: 0,
+        width: 1920,
+        height: 1080,
+        is_primary: true,
+    }]);
+    let state = AppState::new(AppConfig::default(), layout);
+    let clock = WallClockKey::new(12, 21, 1, 12, 34);
+    let mut snap = WristRenderSnapshot::from_state(&state, clock);
+    let ui = UiConfig::default();
+    let charcoal = ThemePalette::builtin("charcoal", &ui).expect("charcoal");
+    let paper = ThemePalette::builtin("paper", &ui).expect("paper");
+    let mut bridge = UiBridge::new(charcoal, 0);
+
+    let full = {
+        let out = bridge.render_wrist_output(&snap);
+        assert_eq!((out.width, out.height), (WRIST_TEX_WIDTH, WRIST_TEX_HEIGHT));
+        assert_eq!(
+            out.pixels_rgba_pm.len(),
+            (WRIST_TEX_WIDTH * WRIST_TEX_HEIGHT * 4) as usize
+        );
+        out.dirty
+    };
+    assert_eq!(full, DirtyRect::full(WRIST_TEX_WIDTH, WRIST_TEX_HEIGHT));
+
+    let same = {
+        let out = bridge.render_wrist_output(&snap);
+        out.dirty
+    };
+    assert!(same.is_empty());
+
+    snap.clock = WallClockKey::new(12, 21, 1, 12, 35);
+    let partial = {
+        let out = bridge.render_wrist_output(&snap);
+        out.dirty
+    };
+    assert_eq!(partial, DirtyRect::from_tuple(WRIST_CLOCK_DIRTY_RECT));
+
+    assert!(bridge.sync_theme(paper, 1));
+    snap.theme_name = ThemeName::from("paper").expect("paper");
+    let themed = {
+        let out = bridge.render_wrist_output(&snap);
+        out.dirty
+    };
+    assert_eq!(themed, DirtyRect::full(WRIST_TEX_WIDTH, WRIST_TEX_HEIGHT));
+
+    assert!(!bridge.sync_theme(paper, 1));
+    let cached = {
+        let out = bridge.render_wrist_output(&snap);
+        out.dirty
+    };
+    assert!(cached.is_empty());
 }

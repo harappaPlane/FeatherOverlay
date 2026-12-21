@@ -1,4 +1,5 @@
 pub mod draw;
+mod glyphs;
 mod icons;
 mod picker;
 

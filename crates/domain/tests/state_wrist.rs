@@ -1,71 +1,31 @@
 mod common;
 
-use common::{aim_at_wrist_button, single_monitor};
+use common::{
+    aim_at_wrist_button, single_monitor, tap_wrist_button, wrist_cfg_zero_offset, wrist_frame,
+    wrist_left_facing_hmd,
+};
 use domain::wrist::wrist_world_transform;
 use domain::{
-    AppCommand, AppConfig, AppState, ControllerSample, DeviceBattery, FrameInput, Hand,
-    InteractionMode, KeyboardLayoutKind, OverlayId, WristButtonAction, new_command_buffer,
+    AppCommand, AppState, DeviceBattery, Hand, InteractionMode, KeyboardLayoutKind, KeyboardSize,
+    OverlayId, WristButtonAction, WristView, new_command_buffer,
 };
-use glam::{Affine3A, Vec3};
-
-fn tap_wrist(
-    state: &mut AppState,
-    cfg: &AppConfig,
-    left: ControllerSample,
-    action: WristButtonAction,
-    t: &mut u64,
-    cmds: &mut domain::CommandBuffer,
-) {
-    let wrist_world = wrist_world_transform(left.pose, &cfg.wrist);
-    let mut right = aim_at_wrist_button(wrist_world, cfg, action, state.wrist.quick_settings_open);
-    for trig in [0.9, 0.0] {
-        right.trigger_value = trig;
-        *t += 20;
-        let input = FrameInput {
-            now_ms: *t,
-            dt_secs: 0.011,
-            left,
-            right,
-            ..Default::default()
-        };
-        state.tick(&input, cfg, cmds);
-    }
-}
 
 #[test]
 fn wrist_priority_raycast_os_isolation_and_diff_redraws() {
-    let mut cfg = AppConfig::default();
-    cfg.input.pointer_smoothing = 0.0;
-    cfg.wrist.offset_x = 0.0;
-    cfg.wrist.offset_y = 0.0;
-    cfg.wrist.offset_z = 0.0;
-    cfg.wrist.rotation_x_deg = 0.0;
+    let cfg = wrist_cfg_zero_offset();
     let mut state = AppState::new(cfg, single_monitor());
     let mut cmds = new_command_buffer();
-    let left = ControllerSample {
-        valid: true,
-        pose: Affine3A::from_translation(Vec3::new(0.0, 0.0, -0.4)),
-        ..Default::default()
-    };
+    let left = wrist_left_facing_hmd();
     let wrist_world = wrist_world_transform(left.pose, &cfg.wrist);
     let right = aim_at_wrist_button(
         wrist_world,
         &cfg,
         WristButtonAction::ToggleQuickSettings,
-        false,
+        WristView::Home,
     );
-    // Wrist raycast beats Desktop behind it and isolates OS mouse commands
-    state.tick(
-        &FrameInput {
-            now_ms: 100,
-            dt_secs: 0.011,
-            left,
-            right,
-            ..Default::default()
-        },
-        &cfg,
-        &mut cmds,
-    );
+
+    // Wrist raycast beats Desktop behind it and isolates OS mouse commands.
+    state.tick(&wrist_frame(100, left, right), &cfg, &mut cmds);
     assert!(state.wrist.visible);
     assert!(matches!(
         state.mode,
@@ -79,55 +39,32 @@ fn wrist_priority_raycast_os_isolation_and_diff_redraws() {
         AppCommand::MoveMouseAbs { .. } | AppCommand::MouseButton { .. }
     )));
     assert!(cmds.contains(&AppCommand::RedrawWristUi));
-    // Stationary tick -> no RedrawWristUi
-    state.tick(
-        &FrameInput {
-            now_ms: 200,
-            dt_secs: 0.011,
-            left,
-            right,
-            ..Default::default()
-        },
-        &cfg,
-        &mut cmds,
-    );
+
+    // Stationary tick and 1-second boundary within the same minute: no redraw.
+    state.tick(&wrist_frame(200, left, right), &cfg, &mut cmds);
     assert!(!cmds.contains(&AppCommand::RedrawWristUi));
-    // Crossing 1s boundary -> RedrawWristUi
-    state.tick(
-        &FrameInput {
-            now_ms: 1000,
-            dt_secs: 0.011,
-            left,
-            right,
-            ..Default::default()
-        },
-        &cfg,
-        &mut cmds,
-    );
+    state.tick(&wrist_frame(1_000, left, right), &cfg, &mut cmds);
+    assert!(!cmds.contains(&AppCommand::RedrawWristUi));
+
+    // 60-second minute rollover MUST redraw.
+    state.tick(&wrist_frame(60_000, left, right), &cfg, &mut cmds);
     assert!(cmds.contains(&AppCommand::RedrawWristUi));
-    // Battery change -> RedrawWristUi
+
+    // Battery change -> RedrawWristUi.
     let mut batteries = [DeviceBattery::default(); 8];
     batteries[0] = DeviceBattery {
         present: true,
         level: 0.75,
         is_charging: false,
     };
-    state.tick(
-        &FrameInput {
-            now_ms: 1020,
-            dt_secs: 0.011,
-            left,
-            right,
-            batteries,
-            ..Default::default()
-        },
-        &cfg,
-        &mut cmds,
-    );
+    let mut battery_frame = wrist_frame(60_020, left, right);
+    battery_frame.batteries = batteries;
+    state.tick(&battery_frame, &cfg, &mut cmds);
     assert!(cmds.contains(&AppCommand::RedrawWristUi));
-    // Open quick settings and mutate FPS, diagonal, opacity, layout
-    let mut t = 1040_u64;
-    tap_wrist(
+
+    // Open the 5-row QuickSettings view.
+    let mut t = 60_040_u64;
+    tap_wrist_button(
         &mut state,
         &cfg,
         left,
@@ -135,18 +72,31 @@ fn wrist_priority_raycast_os_isolation_and_diff_redraws() {
         &mut t,
         &mut cmds,
     );
-    assert!(state.wrist.quick_settings_open);
-    tap_wrist(
+    assert_eq!(state.wrist.view, WristView::QuickSettings);
+
+    let theme_cmds = tap_wrist_button(
         &mut state,
         &cfg,
         left,
-        WristButtonAction::CycleCaptureFps,
+        WristButtonAction::CycleTheme,
         &mut t,
         &mut cmds,
     );
-    assert_eq!(state.effective_config().performance.capture_fps, 60);
-    assert!(cmds.contains(&AppCommand::SaveConfigAsync));
-    tap_wrist(
+    assert!(theme_cmds.contains(&AppCommand::CycleTheme));
+
+    let reduce_cmds = tap_wrist_button(
+        &mut state,
+        &cfg,
+        left,
+        WristButtonAction::ToggleReduceTransparency,
+        &mut t,
+        &mut cmds,
+    );
+    assert!(state.effective_config().ui.reduce_transparency);
+    assert!(reduce_cmds.contains(&AppCommand::SaveConfigAsync));
+
+    let before_diag = state.effective_config().display.diagonal_meters;
+    let diag_cmds = tap_wrist_button(
         &mut state,
         &cfg,
         left,
@@ -154,29 +104,17 @@ fn wrist_priority_raycast_os_isolation_and_diff_redraws() {
         &mut t,
         &mut cmds,
     );
-    assert!(cmds.iter().any(|x| matches!(
+    assert!((state.effective_config().display.diagonal_meters - (before_diag + 0.1)).abs() < 1e-4);
+    assert!(diag_cmds.iter().any(|x| matches!(
         x,
         AppCommand::SetOverlayWidth {
             target: OverlayId::Desktop,
             ..
         }
     )));
-    tap_wrist(
-        &mut state,
-        &cfg,
-        left,
-        WristButtonAction::AdjustOpacity(-1),
-        &mut t,
-        &mut cmds,
-    );
-    assert!(cmds.iter().any(|x| matches!(
-        x,
-        AppCommand::SetOverlayAlpha {
-            target: OverlayId::Desktop,
-            ..
-        }
-    )));
-    tap_wrist(
+    assert!(diag_cmds.contains(&AppCommand::SaveConfigAsync));
+
+    let layout_cmds = tap_wrist_button(
         &mut state,
         &cfg,
         left,
@@ -188,5 +126,37 @@ fn wrist_priority_raycast_os_isolation_and_diff_redraws() {
         state.effective_config().keyboard.layout,
         KeyboardLayoutKind::Us
     );
-    assert!(cmds.contains(&AppCommand::SetKeyboardLayout(KeyboardLayoutKind::Us)));
+    assert!(layout_cmds.contains(&AppCommand::SetKeyboardLayout(KeyboardLayoutKind::Us)));
+    assert!(layout_cmds.contains(&AppCommand::SaveConfigAsync));
+
+    let before_size = state.effective_config().keyboard.size;
+    let size_cmds = tap_wrist_button(
+        &mut state,
+        &cfg,
+        left,
+        WristButtonAction::CycleKeyboardSize,
+        &mut t,
+        &mut cmds,
+    );
+    assert_ne!(state.effective_config().keyboard.size, before_size);
+    assert!(matches!(
+        state.effective_config().keyboard.size,
+        KeyboardSize::Minimum | KeyboardSize::Compact | KeyboardSize::FullSize
+    ));
+    assert!(size_cmds.contains(&AppCommand::SaveConfigAsync));
+    assert!(size_cmds.contains(&AppCommand::SetKeyboardLayout(KeyboardLayoutKind::Us)));
+
+    tap_wrist_button(
+        &mut state,
+        &cfg,
+        left,
+        WristButtonAction::ToggleWristHand,
+        &mut t,
+        &mut cmds,
+    );
+    assert_eq!(state.effective_config().wrist.hand, Hand::Right);
+    assert!(!matches!(
+        state.mode,
+        InteractionMode::WristInteracting { .. }
+    ));
 }

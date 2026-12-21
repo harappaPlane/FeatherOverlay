@@ -3,7 +3,7 @@ use glam::Vec3;
 use crate::commands::{AppCommand, CommandBuffer};
 use crate::keyboard_layout::KeyboardLayout;
 use crate::math::{self, RayHit};
-use crate::types::{DeviceRole, FrameInput, Hand, LaserVisual, OverlayId};
+use crate::types::{DeviceRole, FrameInput, Hand, LaserVisual, OverlayId, WallClockKey};
 use crate::wrist::{self, WRIST_ASPECT_RATIO};
 
 use super::wrist_interact;
@@ -20,7 +20,7 @@ pub(super) fn hand_role(hand: Hand) -> DeviceRole {
 pub(super) fn update_wrist_and_raycast(
     state: &mut AppState,
     input: &FrameInput,
-    wall_clock_sec: Option<u64>,
+    wall_clock: Option<WallClockKey>,
     out: &mut CommandBuffer,
 ) -> Option<(Hand, RayHit)> {
     let wrist_hand = state.config.wrist.hand;
@@ -56,6 +56,7 @@ pub(super) fn update_wrist_and_raycast(
             state.wrist.dirty = true;
             state.wrist.last_rel_transform = None;
             state.wrist.last_width_meters = None;
+            state.wrist.on_became_visible(input.now_ms);
         } else {
             state.wrist.pending_show = false;
             state.wrist.hovered_btn = None;
@@ -66,6 +67,10 @@ pub(super) fn update_wrist_and_raycast(
             });
         }
     }
+    if let Some(toast) = input.incoming_toast {
+        state.wrist.push_toast(toast, input.now_ms);
+    }
+    state.wrist.tick_timers(input.now_ms);
 
     if !next_visible {
         return None;
@@ -96,10 +101,10 @@ pub(super) fn update_wrist_and_raycast(
         });
     }
 
-    if let Some(sec) = wall_clock_sec
-        && state.wrist.last_clock_sec != Some(sec)
+    if let Some(clock) = wall_clock
+        && state.wrist.last_clock_key != Some(clock)
     {
-        state.wrist.last_clock_sec = Some(sec);
+        state.wrist.last_clock_key = Some(clock);
         state.wrist.dirty = true;
     }
     if wrist::batteries_changed(&state.wrist.last_batteries, &input.batteries) {
@@ -116,7 +121,11 @@ pub(super) fn update_wrist_and_raycast(
     let (origin, dir) = state.controller_ray_for(opp_hand, opp);
     let w = state.config.wrist.width_meters;
     let h = w / WRIST_ASPECT_RATIO;
-    math::ray_intersect_overlay(origin, dir, world, w, h).map(|hit| (opp_hand, hit))
+    let hit = math::ray_intersect_overlay(origin, dir, world, w, h)?;
+    if !wrist::is_wrist_opaque_uv(hit.uv, state.wrist.view) {
+        return None;
+    }
+    Some((opp_hand, hit))
 }
 
 /// Handles a wrist hit tick: clears keyboard hover, steps wrist interaction, and computes laser.
@@ -143,6 +152,7 @@ pub(super) fn step_wrist_hit(
         &opp,
         trigger_rising,
         input.hmd_pose,
+        input.now_ms,
         out,
     );
     if hand_switched {

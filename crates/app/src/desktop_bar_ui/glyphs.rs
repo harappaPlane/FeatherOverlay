@@ -53,27 +53,6 @@ pub fn draw_text(pixmap: &mut Pixmap, text: &str, x: f32, y: f32, scale: f32, co
     }
 }
 
-/// Draws `text` centered inside `(rx, ry, rw, rh)`.
-pub fn draw_centered_text(
-    pixmap: &mut Pixmap,
-    text: &str,
-    bounds: (f32, f32, f32, f32),
-    scale: f32,
-    color: Color,
-) {
-    let (rx, ry, rw, rh) = bounds;
-    let char_count = text.chars().count();
-    if char_count == 0 || !scale.is_finite() || scale <= 0.0 {
-        return;
-    }
-    let s = scale.round().clamp(1.0, 256.0);
-    let text_w = (char_count as f32 * 6.0 - 1.0) * s;
-    let text_h = 7.0 * s;
-    let x = rx + (rw - text_w) * 0.5;
-    let y = ry + (rh - text_h) * 0.5;
-    draw_text(pixmap, text, x, y, s, color);
-}
-
 fn blend_pixel(data: &mut [u8], off: usize, src: [u8; 4]) {
     let alpha = src[3];
     if alpha == 0 {

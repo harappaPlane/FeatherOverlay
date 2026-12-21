@@ -23,7 +23,10 @@ use crate::config::AppConfig;
 use crate::desktop_bar::{DesktopBarState, desktop_bar_relative_pose};
 use crate::monitor::MonitorLayout;
 use crate::pointer_filter::PointerFilter;
-use crate::types::{DesktopBarAction, FrameInput, Hand, MouseBtn, OverlayId, WristButtonAction};
+use crate::types::{
+    DesktopBarAction, FrameInput, Hand, MouseBtn, OverlayId, WallClockKey, WristButtonAction,
+    WristToast,
+};
 use crate::wrist::WristState;
 
 use self::keyboard::KeyboardState;
@@ -169,6 +172,11 @@ impl AppState {
         self.desktop_size
     }
 
+    /// Injects a wrist toast event at `now_ms` (0 allocations, `Copy` payload).
+    pub fn push_toast(&mut self, toast: WristToast, now_ms: u64) {
+        self.wrist.push_toast(toast, now_ms);
+    }
+
     /// Advances the state machine by one frame with zero heap allocations.
     pub fn tick(
         &mut self,
@@ -176,6 +184,8 @@ impl AppState {
         cfg: &AppConfig,
         out: &mut crate::commands::CommandBuffer,
     ) {
-        self.tick_with_clock(input, cfg, Some(input.now_ms / 1000), out);
+        let mins = input.now_ms / 60_000;
+        let clock = WallClockKey::new(1, 1, 0, ((mins / 60) % 24) as u8, (mins % 60) as u8);
+        self.tick_with_clock(input, cfg, Some(clock), out);
     }
 }
