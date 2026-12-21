@@ -1,8 +1,36 @@
 use arrayvec::ArrayString;
 
-use crate::types::DeviceRole;
+use crate::types::{DeviceRole, WindowId};
 
 pub type ToastMessage = ArrayString<64>;
+
+/// Selectable per-window WGC capture FPS presets in the desktop bar popover.
+pub const DESKTOP_FPS_PRESETS: [u32; 3] = [30, 60, 90];
+
+/// Minimum selectable window opacity percentage (`10%`).
+pub const MIN_OPACITY_PERCENT: u8 = 10;
+
+/// Maximum selectable window opacity percentage (`100%`).
+pub const MAX_OPACITY_PERCENT: u8 = 100;
+
+/// Exclusive popover state across all desktop window control bars.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum DesktopBarPopover {
+    #[default]
+    None,
+    WindowSettings(WindowId),
+}
+
+/// Interactive element on a desktop window's bottom-center control bar and settings popover.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum DesktopBarAction {
+    ToggleLock,
+    ToggleSettings,
+    DeleteWindow,
+    SelectMonitor(usize),
+    SetFps(u32),
+    SetOpacityPercent(u8),
+}
 
 /// 1分単位のローカル壁時計キー（秒は含めない）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]

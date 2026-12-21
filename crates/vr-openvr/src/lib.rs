@@ -18,4 +18,7 @@ pub use input::{
     validate_manifest_path,
 };
 pub use openvr_capi::VR_OVERLAY_APP_KEY;
-pub use overlay::OverlayManager;
+pub use overlay::{
+    CONTENT_OVERLAY_COUNT, LASER_DOT_SLOT_INDEX, LASER_SLOT_INDEX, OVERLAY_SLOT_COUNT,
+    OverlayManager, content_overlay_ids, is_premultiplied_overlay, overlay_slot_index,
+};

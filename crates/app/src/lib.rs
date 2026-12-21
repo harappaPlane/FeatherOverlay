@@ -1,6 +1,5 @@
 pub mod command_executor;
 pub mod config_watcher;
-pub mod desktop_bar_ui;
 pub mod latency;
 pub mod runtime;
 pub mod theme_loader;
@@ -10,9 +9,6 @@ pub use command_executor::CommandExecutor;
 pub use config_watcher::{
     ConfigLoadError, ConfigWatcher, DEFAULT_POLL_INTERVAL, RuntimeBundle, atomic_write_config,
     file_mtime, load_config_file,
-};
-pub use desktop_bar_ui::{
-    DESKTOP_BAR_TEX_HEIGHT, DESKTOP_BAR_TEX_WIDTH, DesktopBarRenderer, DesktopBarSnapshot,
 };
 pub use latency::{LATENCY_RING_CAPACITY, LatencySummary, LatencyTracker};
 pub use runtime::{

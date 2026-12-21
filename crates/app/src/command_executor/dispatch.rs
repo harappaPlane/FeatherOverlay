@@ -1,20 +1,19 @@
-use domain::{AppCommand, AppState, HapticKind, OverlayId, WallClockKey};
-use platform_win::{CapturedTexture, MonitorSnapshot, WgcCapturer};
-use ui_renderer::WristRenderSnapshot;
+use domain::{AppCommand, AppState, HapticKind, MAX_DESKTOP_WINDOWS, OverlayId, WallClockKey};
+use platform_win::{CapturedTexture, MonitorCaptureHub, MonitorSnapshot};
+use ui_renderer::{DesktopBarRenderSnapshot, WristRenderSnapshot};
 use vr_openvr::{OverlayManager, VrContext, VrInputAdapter};
 
 use crate::config_watcher::ConfigWatcher;
-use crate::desktop_bar_ui::DesktopBarSnapshot;
 
 use super::CommandExecutor;
 
 pub(super) struct DispatchCtx<'a> {
     pub state: &'a AppState,
-    pub capturer: &'a mut WgcCapturer,
+    pub capture_hub: &'a mut MonitorCaptureHub,
     pub overlays: &'a OverlayManager,
     pub monitors: &'a MonitorSnapshot,
     pub config_watcher: &'a ConfigWatcher,
-    pub last_desktop_tex: &'a mut Option<CapturedTexture>,
+    pub last_desktop_texs: &'a mut [Option<CapturedTexture>; MAX_DESKTOP_WINDOWS],
     pub clock_key: WallClockKey,
     pub frame_index: u64,
     pub vr_input: &'a VrInputAdapter,
@@ -70,21 +69,51 @@ impl CommandExecutor {
                 let _ = ctx.overlays.update_laser_with_beam(&visual, show_beam);
             }
             AppCommand::SetHighPriorityActionSet { .. } => {}
-            AppCommand::SwitchMonitor { index } => {
-                if let Ok(hmon) = ctx.monitors.hmonitor_at(index) {
-                    let _ = ctx.overlays.clear_texture(OverlayId::Desktop);
-                    *ctx.last_desktop_tex = None;
-                    if let Err(err) = ctx.capturer.switch_monitor(hmon) {
-                        eprintln!("[capture] switch_monitor({index}) failed: {err}");
+            AppCommand::AttachWindowMonitor {
+                window_id,
+                monitor_idx,
+                fps,
+            } => {
+                let wid = usize::from(window_id);
+                if wid >= MAX_DESKTOP_WINDOWS {
+                    return;
+                }
+                let _ = ctx.overlays.clear_texture(OverlayId::Desktop(window_id));
+                ctx.last_desktop_texs[wid] = None;
+                match ctx.monitors.hmonitor_at(monitor_idx) {
+                    Ok(hmon) => {
+                        if let Err(err) = ctx.capture_hub.attach_window(window_id, hmon, fps) {
+                            eprintln!(
+                                "[capture] attach_window({window_id}, mon={monitor_idx}, fps={fps}) failed: {err}"
+                            );
+                        }
+                    }
+                    Err(err) => {
+                        eprintln!(
+                            "[capture] hmonitor_at({monitor_idx}) for window {window_id} failed: {err}"
+                        );
+                        ctx.capture_hub.detach_window(window_id);
                     }
                 }
+            }
+            AppCommand::DetachWindow { window_id } => {
+                let _ = ctx.overlays.clear_texture(OverlayId::Desktop(window_id));
+                if let Some(slot) = ctx.last_desktop_texs.get_mut(usize::from(window_id)) {
+                    *slot = None;
+                }
+                ctx.capture_hub.detach_window(window_id);
+                let _ = ctx.overlays.clear_texture(OverlayId::DesktopBar(window_id));
+                self.ui_bridge.release_desktop_bar_texture(window_id);
+            }
+            AppCommand::SetWindowFps { window_id, fps } => {
+                ctx.capture_hub.set_window_fps(window_id, fps);
             }
             AppCommand::RedrawKeyboardKey {
                 key_idx,
                 state: key_state,
             } => {
                 self.ui_bridge.redraw_keyboard_key(
-                    ctx.capturer.d3d(),
+                    ctx.capture_hub.d3d(),
                     ctx.overlays,
                     key_idx,
                     key_state,
@@ -92,7 +121,7 @@ impl CommandExecutor {
             }
             AppCommand::SetKeyboardLayout { kind, size } => {
                 self.ui_bridge.set_keyboard_layout(
-                    ctx.capturer.d3d(),
+                    ctx.capture_hub.d3d(),
                     ctx.overlays,
                     kind,
                     size,
@@ -102,17 +131,20 @@ impl CommandExecutor {
             AppCommand::RedrawWristUi => {
                 let snap = WristRenderSnapshot::from_state(ctx.state, ctx.clock_key);
                 self.ui_bridge
-                    .render_and_upload_wrist(ctx.capturer.d3d(), ctx.overlays, &snap);
+                    .render_and_upload_wrist(ctx.capture_hub.d3d(), ctx.overlays, &snap);
             }
-            AppCommand::RedrawDesktopBar => {
-                let snap = DesktopBarSnapshot::from_state(ctx.state);
-                let bytes = self.desktop_bar_renderer.render(&snap);
-                self.ui_bridge
-                    .upload_desktop_bar_full(ctx.capturer.d3d(), ctx.overlays, bytes);
+            AppCommand::RedrawDesktopBar(window_id) => {
+                if let Some(snap) = DesktopBarRenderSnapshot::from_state(ctx.state, window_id) {
+                    self.ui_bridge.render_and_upload_desktop_bar(
+                        window_id,
+                        ctx.capture_hub.d3d(),
+                        ctx.overlays,
+                        &snap,
+                    );
+                }
             }
             AppCommand::SaveConfigAsync => {
                 let cfg = *ctx.state.effective_config();
-                ctx.capturer.set_capture_fps(cfg.performance.capture_fps);
                 ctx.config_watcher.request_save(cfg);
             }
             AppCommand::CycleTheme => {

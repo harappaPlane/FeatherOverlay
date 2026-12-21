@@ -5,7 +5,7 @@ use common::{
     ray_missing_all as miss, single_monitor, tap_wrist_button as tap, wrist_cfg_zero_offset,
     wrist_frame, wrist_left_facing_hmd,
 };
-use domain::AppCommand::{self, MouseButton, MoveMouseAbs, SwitchMonitor};
+use domain::AppCommand::{self, AttachWindowMonitor, MouseButton, MoveMouseAbs};
 use domain::InteractionMode::{ClickingOrDragging, Grabbing, Hidden, WristInteracting};
 use domain::KeyboardLayoutKind::Jis;
 use domain::MouseBtn::{self, Left};
@@ -22,6 +22,7 @@ fn setup(layout: MonitorLayout) -> (AppConfig, AppState, CommandBuffer) {
     (cfg.wrist.enabled, cfg.input.pointer_smoothing) = (false, 0.0);
     let mut state = AppState::new(cfg, layout);
     let mut cmds = new_command_buffer();
+    common::ensure_window_zero(&mut state, &mut cmds);
     state.tick(&frame(0, ControllerSample::default()), &cfg, &mut cmds);
     (cfg, state, cmds)
 }
@@ -69,9 +70,9 @@ fn click_snap_drag_and_history_regressions() {
     hover.trigger_value = 0.9;
     state.tick(&frame(100, hover), &cfg, &mut cmds);
     assert!(cmds.contains(&btn(Left, true)) && mv(&cmds) == Some(first_abs));
-    assert_eq!(click_state(&state), Some((Desktop, false)));
+    assert_eq!(click_state(&state), Some((Desktop(0), false)));
     state.tick(&frame(111, hover), &cfg, &mut cmds);
-    assert!(mv(&cmds).is_none() && click_state(&state) == Some((Desktop, false)));
+    assert!(mv(&cmds).is_none() && click_state(&state) == Some((Desktop(0), false)));
     hover.trigger_value = 0.0;
     state.tick(&frame(122, hover), &cfg, &mut cmds);
     assert!(cmds.contains(&btn(Left, false)) && click_state(&state).is_none());
@@ -80,7 +81,7 @@ fn click_snap_drag_and_history_regressions() {
     state.tick(&frame(50, drag), &cfg, &mut cmds);
     drag = trig(aim(&state, Vec2::new(0.3 + 24.0 / 1919.0, 0.3)), 0.9);
     state.tick(&frame(61, drag), &cfg, &mut cmds);
-    assert!(click_state(&state) == Some((Desktop, true)) && mv(&cmds).is_some());
+    assert!(click_state(&state) == Some((Desktop(0), true)) && mv(&cmds).is_some());
     let (_, mut state, mut cmds) = setup(single_monitor());
     let mut c = trig(aim(&state, Vec2::new(0.5, 0.5)), 0.9);
     state.tick(&frame(500, c), &cfg, &mut cmds);
@@ -114,7 +115,10 @@ fn click_snap_drag_and_history_regressions() {
         ..Default::default()
     };
     state.tick(&frame(72, switch), &cfg, &mut cmds);
-    assert!(cmds.contains(&SwitchMonitor { index: 1 }));
+    assert!(
+        cmds.iter()
+            .any(|c| matches!(c, AttachWindowMonitor { monitor_idx: 1, .. }))
+    );
     assert_eq!(state.pointer.last_left_click_ms, None);
     assert_eq!(state.pointer.last_left_click_px, None);
 }
@@ -134,10 +138,10 @@ fn global_actions_cancel_active_grab_and_desktop_click() {
     assert!(matches!(state.mode, Grabbing { .. }));
     grab.pose = Affine3A::from_translation(Vec3::new(0.5, 0.2, 0.1));
     state.tick(&frame(21, grab), &cfg, &mut cmds);
-    assert_ne!(state.desktop_pose, expected);
+    assert_ne!(state.window(0).unwrap().pose, expected);
     grab.reset_overlay_pose = true;
     state.tick(&frame(32, grab), &cfg, &mut cmds);
-    assert!(!matches!(state.mode, Grabbing { .. }) && state.desktop_pose == expected);
+    assert!(!matches!(state.mode, Grabbing { .. }) && state.window(0).unwrap().pose == expected);
     for reset in [false, true] {
         let (_, mut state, mut cmds) = setup(dual_monitors());
         let mut click = trig(aim(&state, Vec2::new(0.5, 0.5)), 0.9);
@@ -170,26 +174,20 @@ fn wrist_actions_and_grab_override_safety_regressions() {
     let (cfg, mut state, mut cmds) = setup(single_monitor());
     let mut c = trig(aim(&state, Vec2::new(0.5, 0.5)), 0.9);
     state.tick(&frame(50, c), &cfg, &mut cmds);
-    assert_eq!(click_state(&state), Some((Desktop, false)));
+    assert_eq!(click_state(&state), Some((Desktop(0), false)));
     c.grab_pressed = true;
     state.tick(&frame(61, c), &cfg, &mut cmds);
-    assert!(cmds.contains(&btn(Left, false)));
-    assert_eq!(state.pointer.last_left_click_ms, None);
+    assert!(cmds.contains(&btn(Left, false)) && state.pointer.last_left_click_ms.is_none());
     assert_eq!(state.pointer.last_left_click_px, None);
     let (_, mut state, mut cmds) = setup(single_monitor());
-    let toggle = ControllerSample {
-        valid: true,
-        toggle_keyboard: true,
-        ..Default::default()
-    };
+    let mut toggle = miss();
+    toggle.toggle_keyboard = true;
     state.tick(&frame(10, toggle), &cfg, &mut cmds);
     state.tick(&frame(20, ControllerSample::default()), &cfg, &mut cmds);
-    let mut key = aim_at_keyboard_key(&state, Jis, "a");
-    key.trigger_value = 0.9;
+    let mut key = trig(aim_at_keyboard_key(&state, Jis, "a"), 0.9);
     state.tick(&frame(30, key), &cfg, &mut cmds);
     assert_eq!(click_state(&state), Some((Keyboard, false)));
-    key.toggle_keyboard = true;
-    key.grab_pressed = true;
+    (key.toggle_keyboard, key.grab_pressed) = (true, true);
     state.tick(&frame(41, key), &cfg, &mut cmds);
     assert!(!state.keyboard_visible && state.keyboard.hovered_key.is_none());
     if let Grabbing { target, .. } = state.mode {

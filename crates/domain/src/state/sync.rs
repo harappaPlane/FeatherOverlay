@@ -1,62 +1,78 @@
 use crate::commands::{AppCommand, CommandBuffer};
 use crate::config::AppConfig;
-use crate::desktop_bar::{DESKTOP_BAR_WIDTH_METERS, desktop_bar_relative_pose};
-use crate::math;
-use crate::types::{DEFAULT_OVERLAY_DISTANCE, FrameInput, OverlayId};
+use crate::desktop_bar::desktop_bar_relative_pose;
+use crate::monitor::MonitorLayout;
+use crate::types::{MAX_DESKTOP_WINDOWS, OverlayId};
 
 use super::AppState;
+use super::lifecycle::{emit_pose, emit_width};
+use super::windows::size_for_monitor;
 
 impl AppState {
-    pub(super) fn ensure_desktop_placed_and_sized(
+    /// Updates the OS monitor layout and remaps each window's monitor index via `remapped`,
+    /// recomputing window physical sizes and bar poses in-place.
+    pub fn remap_window_monitors(
         &mut self,
-        input: &FrameInput,
-        out: &mut CommandBuffer,
+        layout: MonitorLayout,
+        remapped: [Option<usize>; MAX_DESKTOP_WINDOWS],
     ) {
-        if !self.has_placed_desktop {
-            self.has_placed_desktop = true;
-            self.desktop_width_dirty = false;
-            self.desktop_pose = math::hmd_front_pose(input.hmd_pose, DEFAULT_OVERLAY_DISTANCE);
-            self.keyboard_pose = self.compute_keyboard_pose();
-            out.push(AppCommand::SetOverlayTransform {
-                target: OverlayId::Desktop,
-                transform: self.desktop_pose,
-            });
-            out.push(AppCommand::SetOverlayWidth {
-                target: OverlayId::Desktop,
-                width_meters: self.desktop_size.0,
-            });
-            out.push(AppCommand::SetOverlayAlpha {
-                target: OverlayId::Desktop,
-                alpha: self.config.display.opacity,
-            });
-            out.push(AppCommand::SetOverlayVisible {
-                target: OverlayId::Desktop,
-                visible: self.desktop_visible,
-            });
-            self.desktop_bar_pose =
-                desktop_bar_relative_pose(self.desktop_pose, self.desktop_size.1);
-            out.push(AppCommand::SetOverlayTransform {
-                target: OverlayId::DesktopBar,
-                transform: self.desktop_bar_pose,
-            });
-            out.push(AppCommand::SetOverlayWidth {
-                target: OverlayId::DesktopBar,
-                width_meters: DESKTOP_BAR_WIDTH_METERS,
-            });
-            out.push(AppCommand::SetOverlayVisible {
-                target: OverlayId::DesktopBar,
-                visible: self.desktop_visible,
-            });
-            self.desktop_bar.dirty = true;
-        } else if self.desktop_width_dirty {
-            self.desktop_width_dirty = false;
-            out.push(AppCommand::SetOverlayWidth {
-                target: OverlayId::Desktop,
-                width_meters: self.desktop_size.0,
-            });
-            self.sync_keyboard_pose(out);
-            self.sync_desktop_bar_pose(out);
+        self.monitor_layout = layout;
+        let count = self.monitor_layout.monitors.len();
+        let primary = self.monitor_layout.primary_index();
+        let diag = self.config.display.diagonal_meters;
+        for (slot_idx, slot) in self.windows.iter_mut().enumerate() {
+            let Some(win) = slot else { continue };
+            let next_idx = if count == 0 {
+                0
+            } else if let Some(mapped) = remapped[slot_idx] {
+                mapped.min(count - 1)
+            } else if win.monitor_idx < count {
+                win.monitor_idx
+            } else {
+                primary.min(count - 1)
+            };
+            win.monitor_idx = next_idx;
+            win.size = size_for_monitor(&self.monitor_layout, next_idx, diag);
+            win.bar_pose = desktop_bar_relative_pose(win.pose, win.size.1);
+            win.bar.dirty = true;
         }
+        self.windows_layout_dirty = true;
+        self.pointer.reset_hover();
+        self.wrist.dirty = true;
+    }
+
+    /// Updates the OS monitor layout while keeping each window's current index (clamped).
+    pub fn set_monitor_layout(&mut self, layout: MonitorLayout) {
+        self.remap_window_monitors(layout, [None; MAX_DESKTOP_WINDOWS]);
+    }
+
+    pub(super) fn recompute_all_window_sizes(&mut self, out: &mut CommandBuffer) {
+        let diag = self.config.display.diagonal_meters;
+        let visible = self.desktop_visible;
+        for slot in &mut self.windows {
+            let Some(win) = slot else { continue };
+            win.size = size_for_monitor(&self.monitor_layout, win.monitor_idx, diag);
+            win.bar_pose = desktop_bar_relative_pose(win.pose, win.size.1);
+            if visible {
+                emit_width(OverlayId::Desktop(win.id), win.size.0, out);
+                emit_pose(OverlayId::DesktopBar(win.id), win.bar_pose, out);
+            }
+        }
+    }
+
+    pub(super) fn flush_dirty_window_layouts(&mut self, out: &mut CommandBuffer) {
+        if !self.windows_layout_dirty {
+            return;
+        }
+        self.windows_layout_dirty = false;
+        if !self.desktop_visible {
+            return;
+        }
+        for win in self.windows.iter().flatten() {
+            emit_width(OverlayId::Desktop(win.id), win.size.0, out);
+            emit_pose(OverlayId::DesktopBar(win.id), win.bar_pose, out);
+        }
+        self.sync_keyboard_pose(out);
     }
 
     pub(super) fn sync_external_config(&mut self, cfg: &AppConfig, out: &mut CommandBuffer) {
@@ -69,6 +85,7 @@ impl AppState {
         }
         let prev = self.config;
         self.config = *cfg;
+
         let kb_preset_changed =
             prev.keyboard.layout != cfg.keyboard.layout || prev.keyboard.size != cfg.keyboard.size;
         if kb_preset_changed {
@@ -80,13 +97,8 @@ impl AppState {
         }
         let mut keyboard_pose_dirty = kb_preset_changed;
         if (prev.display.diagonal_meters - cfg.display.diagonal_meters).abs() > 1e-5 {
-            self.recompute_desktop_size();
-            self.desktop_width_dirty = false;
-            out.push(AppCommand::SetOverlayWidth {
-                target: OverlayId::Desktop,
-                width_meters: self.desktop_size.0,
-            });
-            self.sync_desktop_bar_pose(out);
+            self.windows_layout_dirty = false;
+            self.recompute_all_window_sizes(out);
             keyboard_pose_dirty = true;
         }
         if prev.keyboard.size != cfg.keyboard.size
@@ -105,12 +117,6 @@ impl AppState {
         }
         if keyboard_pose_dirty {
             self.sync_keyboard_pose(out);
-        }
-        if (prev.display.opacity - cfg.display.opacity).abs() > 1e-5 {
-            out.push(AppCommand::SetOverlayAlpha {
-                target: OverlayId::Desktop,
-                alpha: cfg.display.opacity,
-            });
         }
         self.wrist.dirty = true;
     }

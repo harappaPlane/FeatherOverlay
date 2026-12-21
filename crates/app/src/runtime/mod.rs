@@ -1,11 +1,13 @@
 pub mod args;
 pub mod backoff;
 pub mod ctrl_c;
+mod device_recovery;
 mod loop_helpers;
 pub mod paths;
 pub mod recovery;
 mod session;
 mod toast_queue;
+mod windows_submit;
 
 use std::sync::Arc;
 use std::time::Instant;
@@ -28,7 +30,7 @@ pub use self::ctrl_c::{
 };
 use self::loop_helpers::{
     FramePollInput, poll_input_and_tick, poll_monitors_and_recover, record_and_log_latency,
-    sleep_for_remaining, submit_desktop_texture,
+    sleep_for_remaining, sync_theme_if_changed,
 };
 pub use self::paths::{resolve_path_with_bases, resolve_runtime_path, strip_verbatim_prefix};
 pub use self::recovery::{
@@ -37,6 +39,7 @@ pub use self::recovery::{
 };
 use self::session::RuntimeResources;
 pub use self::toast_queue::{PendingToastQueue, tick_with_polled_input};
+use self::windows_submit::submit_desktop_textures;
 
 /// Runs the Phase 1 MVP VR desktop overlay application until SteamVR or a console signal requests quit.
 pub fn run(opts: CliOptions) -> Result<(), AppError> {
@@ -125,19 +128,15 @@ pub fn run(opts: CliOptions) -> Result<(), AppError> {
         if res.vr_ctx.poll_events() == VrEventAction::Quit {
             break;
         }
-        if res
-            .executor
-            .sync_theme(bundle.palette, bundle.theme_generation)
-        {
-            state.wrist.dirty = true;
-            state.desktop_bar.dirty = true;
-            res.executor
-                .redraw_keyboard_for_theme(res.capturer.d3d(), &res.overlays);
-        }
+        sync_theme_if_changed(
+            &mut res,
+            &mut state,
+            bundle.palette,
+            bundle.theme_generation,
+        );
 
-        res.capturer.recycle_delayed_releases(frame_index);
+        res.capture_hub.recycle_delayed_releases(frame_index);
         res.executor.recycle_delayed_releases(frame_index);
-        res.capturer.set_capture_fps(cfg.performance.capture_fps);
         battery_poller.set_interval_secs(cfg.wrist.battery_poll_sec as u32);
         let polled = battery_poller.should_poll(now_ms);
         battery_poller.poll(&res.vr_ctx, now_ms);
@@ -161,19 +160,20 @@ pub fn run(opts: CliOptions) -> Result<(), AppError> {
         res.executor.execute(
             &cmd_buffer,
             &state,
-            &mut res.capturer,
+            &mut res.capture_hub,
             &res.overlays,
             &monitors,
             &config_watcher,
-            &mut res.last_desktop_tex,
+            &mut res.last_desktop_texs,
             clock_key,
             frame_index,
             &res.vr_input,
             &res.vr_ctx,
         );
 
-        res.capturer.set_paused(!state.is_desktop_visible());
-        submit_desktop_texture(&mut res, &mut monitors, &mut state);
+        res.capture_hub
+            .set_all_paused(state.visible_window_count() == 0);
+        submit_desktop_textures(&mut res, &mut monitors, &mut state);
         poll_monitors_and_recover(
             &mut res,
             &mut monitors,

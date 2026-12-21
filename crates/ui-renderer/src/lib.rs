@@ -3,12 +3,14 @@
 //! This crate has no Windows, OpenVR, or I/O dependencies so UI rendering can be
 //! tested offscreen without a GPU or SteamVR runtime.
 
+pub mod desktop_bar;
 pub mod font_cache;
 pub mod glass;
 pub mod icons;
 pub mod keyboard;
 pub mod wrist;
 
+pub use desktop_bar::{DesktopBarRenderSnapshot, DesktopBarRenderer};
 pub use font_cache::{FontCache, FontRole};
 pub use glass::{GlassSurface, RectF, copy_rect_raw};
 pub use icons::{ALL_ICONS, IconId, PathCmd, icon_commands};

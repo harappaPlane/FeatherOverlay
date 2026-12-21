@@ -91,6 +91,7 @@ fn wrist_first_show_orders_setup_before_visible_and_single_monitor_cycle_noops()
     cfg.wrist.enabled = false;
     let mut state = AppState::new(cfg, single_monitor());
     let mut cmds = new_command_buffer();
+    common::ensure_window_zero(&mut state, &mut cmds);
     state.tick(
         &wrist_frame(0, ControllerSample::default(), ControllerSample::default()),
         &cfg,
@@ -109,9 +110,9 @@ fn wrist_first_show_orders_setup_before_visible_and_single_monitor_cycle_noops()
     assert!(
         !cmds
             .iter()
-            .any(|c| matches!(c, AppCommand::SwitchMonitor { .. }))
+            .any(|c| matches!(c, AppCommand::AttachWindowMonitor { .. }))
     );
-    assert_eq!(state.current_monitor_idx, 0);
+    assert_eq!(state.window(0).unwrap().monitor_idx, 0);
 }
 
 #[test]

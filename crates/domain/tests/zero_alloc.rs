@@ -15,6 +15,7 @@ fn hot_path_zero_allocations_over_10000_ticks() {
     cfg.keyboard.layout = Us;
     let mut state = AppState::new(cfg, dual_monitors());
     let mut cmds = new_command_buffer();
+    common::ensure_window_zero(&mut state, &mut cmds);
     state.tick(&FrameInput::default(), &cfg, &mut cmds);
     let _profiler = dhat::Profiler::builder().testing().build();
 

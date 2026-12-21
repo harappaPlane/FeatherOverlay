@@ -10,6 +10,7 @@ use crate::d3d::D3dContext;
 ///
 /// Holds an [`Arc<TripleBufferSlot>`] alive so the underlying COM texture cannot
 /// be freed while being submitted to OpenVR.
+#[derive(Clone)]
 pub struct CapturedTexture {
     slot: Arc<TripleBufferSlot>,
     texture_index: usize,

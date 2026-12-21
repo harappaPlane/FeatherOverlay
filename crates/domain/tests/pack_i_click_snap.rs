@@ -22,6 +22,7 @@ fn right_click_between_left_clicks_prevents_double_click_snap() {
     let layout = single_monitor();
     let mut state = AppState::new(cfg, layout.clone());
     let mut cmds = new_command_buffer();
+    common::ensure_window_zero(&mut state, &mut cmds);
     state.tick(&frame(0, ControllerSample::default()), &cfg, &mut cmds);
 
     let uv_first = Vec2::new(0.5, 0.5);

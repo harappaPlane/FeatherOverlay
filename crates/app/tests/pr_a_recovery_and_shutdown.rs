@@ -25,21 +25,17 @@ impl Drop for ResetStopOnDrop {
 }
 
 #[test]
-fn should_refresh_monitors_retries_when_capture_missing_despite_unchanged_hash() {
-    // P0-10 core regression: transient switch_monitor failure left capture inactive
-    // while monitors exist and layout_hash is unchanged. Must retry!
-    assert!(should_refresh_monitors(false, false, true, false));
+fn should_refresh_monitors_retries_for_missing_referenced_monitor_and_skips_zero_window_idle() {
+    // Referenced window exists without an active capture session -> must retry!
+    assert!(should_refresh_monitors(false, false, true));
 
-    // Steady state: monitors exist, active capture running, no close/layout change -> no-op.
-    assert!(!should_refresh_monitors(false, false, true, true));
-
-    // No monitors connected and no close/layout change -> nothing to capture.
-    assert!(!should_refresh_monitors(false, false, false, false));
+    // Steady state or 0-window idle (no missing referenced monitor, no close/layout change) -> false.
+    assert!(!should_refresh_monitors(false, false, false));
 
     // Monitor closed or layout changed always triggers refresh.
-    assert!(should_refresh_monitors(true, false, true, true));
-    assert!(should_refresh_monitors(false, true, true, true));
-    assert!(should_refresh_monitors(true, true, false, false));
+    assert!(should_refresh_monitors(true, false, false));
+    assert!(should_refresh_monitors(false, true, false));
+    assert!(should_refresh_monitors(true, true, true));
 }
 
 #[test]

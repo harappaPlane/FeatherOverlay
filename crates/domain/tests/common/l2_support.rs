@@ -25,6 +25,7 @@ pub fn run_wrist_grab(hide_desktop: bool, mut cfg: AppConfig) {
     cfg.input.grab_smoothing = 0.0;
     let mut state = AppState::new(cfg, single_monitor());
     let mut cmds = new_command_buffer();
+    super::common::ensure_window_zero(&mut state, &mut cmds);
     let left = left_holder();
     state.tick(
         &wrist_frame(100, left, ControllerSample::default()),

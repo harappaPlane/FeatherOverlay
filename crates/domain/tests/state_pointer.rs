@@ -14,6 +14,7 @@ fn trigger_hysteresis_right_click_persistence_and_hover_dedup() {
     cfg.wrist.enabled = false;
     let mut state = AppState::new(cfg, single_monitor());
     let mut cmds = new_command_buffer();
+    common::ensure_window_zero(&mut state, &mut cmds);
     state.tick(&frame(0, ControllerSample::default()), &cfg, &mut cmds);
 
     // 0.799 stays Hovering and emits MoveMouseAbs; second identical tick deduplicates
@@ -84,6 +85,7 @@ fn double_click_snap_scroll_deadzone_and_hand_switch() {
     cfg.wrist.enabled = false;
     let mut state = AppState::new(cfg, single_monitor());
     let mut cmds = new_command_buffer();
+    common::ensure_window_zero(&mut state, &mut cmds);
     state.tick(&frame(0, ControllerSample::default()), &cfg, &mut cmds);
 
     // Click 1 at exact pixel (960, 540)

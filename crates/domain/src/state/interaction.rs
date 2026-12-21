@@ -8,13 +8,6 @@ use super::helpers::hand_idx;
 use super::interaction_choice::{HitChoice, best_choice};
 use super::{AppState, HAND_SWITCH_GRACE_MS, InteractionMode, bar_step};
 
-fn close_picker_on_click(state: &mut AppState, trigger_rising: bool) {
-    if trigger_rising && state.desktop_bar.picker_open {
-        state.desktop_bar.picker_open = false;
-        state.desktop_bar.dirty = true;
-    }
-}
-
 impl AppState {
     pub(super) fn step_idle_or_hover(
         &mut self,
@@ -23,14 +16,23 @@ impl AppState {
         out: &mut CommandBuffer,
     ) -> LaserVisual {
         let kb_layout = self.keyboard_layout();
-        if !self.desktop_bar.locked {
-            for hand in [self.active_hand, self.active_hand.other()] {
-                let ctrl = *self.controller(input, hand);
-                if ctrl.valid
-                    && ctrl.grab_pressed
-                    && !self.prev_edges(hand)[0]
-                    && let Some((target, _)) = self.raycast_best(hand, &ctrl)
-                {
+        for hand in [self.active_hand, self.active_hand.other()] {
+            let ctrl = *self.controller(input, hand);
+            if ctrl.valid
+                && ctrl.grab_pressed
+                && !self.prev_edges(hand)[0]
+                && let Some((target, overlay_hit)) = self.raycast_best(hand, &ctrl)
+            {
+                let bar_blocks =
+                    self.raycast_desktop_bar_opaque(hand, &ctrl)
+                        .is_some_and(|(wid, bar_hit)| {
+                            target == OverlayId::Desktop(wid)
+                                || bar_hit.distance <= overlay_hit.distance
+                        });
+                if !bar_blocks {
+                    if let OverlayId::Desktop(wid) = target {
+                        self.commit_gather(wid, out);
+                    }
                     self.active_hand = hand;
                     self.last_active_hit_ms = Some(input.now_ms);
                     self.pointer.scroll_accum = 0.0;
@@ -73,11 +75,12 @@ impl AppState {
         };
 
         match choice {
-            HitChoice::Bar(hit) => {
+            HitChoice::Bar(window_id, hit) => {
                 self.pointer.scroll_accum = 0.0;
                 self.keyboard.update_hover(kb_layout, None, out);
                 bar_step::step_bar_hit(
                     self,
+                    window_id,
                     hand,
                     &ctrl,
                     hit,
@@ -86,14 +89,20 @@ impl AppState {
                     out,
                 )
             }
-            HitChoice::Overlay(OverlayId::Desktop, hit) => {
-                close_picker_on_click(self, trigger_rising[hand_idx(hand)]);
+            HitChoice::Overlay(OverlayId::Desktop(window_id), hit) => {
+                let rising = trigger_rising[hand_idx(hand)];
+                if rising {
+                    self.close_popover();
+                    self.commit_gather(window_id, out);
+                    self.focused_window = Some(window_id);
+                }
                 self.keyboard.update_hover(kb_layout, None, out);
-                if trigger_rising[hand_idx(hand)] {
+                let mon_idx = self.window(window_id).map_or(0, |w| w.monitor_idx);
+                if rising {
                     let click = self.pointer.begin_click(
                         input.now_ms,
                         ctrl.right_click_mod,
-                        (&self.monitor_layout, self.current_monitor_idx),
+                        (&self.monitor_layout, mon_idx),
                         hit.uv,
                         &self.config.input,
                         out,
@@ -101,7 +110,7 @@ impl AppState {
                     emit_haptic(self, hand, HapticKind::ButtonConfirm, out);
                     self.mode = InteractionMode::ClickingOrDragging {
                         hand,
-                        target: OverlayId::Desktop,
+                        target: OverlayId::Desktop(window_id),
                         button: click.button,
                         press_screen_px: click.press_px,
                         raw_press_px: click.raw_press_px,
@@ -109,17 +118,13 @@ impl AppState {
                         is_dragging: false,
                     };
                 } else {
-                    self.pointer.emit_hover_move(
-                        &self.monitor_layout,
-                        self.current_monitor_idx,
-                        hit.uv,
-                        out,
-                    );
+                    self.pointer
+                        .emit_hover_move(&self.monitor_layout, mon_idx, hit.uv, out);
                     self.pointer
                         .step_scroll(ctrl.stick.y, input.dt_secs, &self.config.input, out);
                     self.mode = InteractionMode::Hovering {
                         hand,
-                        target: OverlayId::Desktop,
+                        target: OverlayId::Desktop(window_id),
                         uv: hit.uv,
                     };
                 }
@@ -133,7 +138,9 @@ impl AppState {
             }
             HitChoice::Overlay(target, hit) => {
                 self.pointer.scroll_accum = 0.0;
-                close_picker_on_click(self, trigger_rising[hand_idx(hand)]);
+                if trigger_rising[hand_idx(hand)] {
+                    self.close_popover();
+                }
                 let prev_hovered = self.keyboard.hovered_key;
                 self.keyboard.update_hover(kb_layout, Some(hit.uv), out);
                 if prev_hovered != self.keyboard.hovered_key && self.keyboard.hovered_key.is_some()

@@ -50,7 +50,7 @@ fn grab_smoothing_zero_matches_target_pose_immediately() {
     let c = cfg(0.0);
     let start = rt(Vec3::ZERO, Quat::from_rotation_y(0.2));
     let overlay = rt(Vec3::new(0.1, 0.2, -1.5), Quat::from_rotation_x(-0.15));
-    let mut anchor = begin_grab(start, overlay, OverlayId::Desktop, &c);
+    let mut anchor = begin_grab(start, overlay, OverlayId::Desktop(0), &c);
     let moved_rot = Quat::from_rotation_y(0.2) * Quat::from_rotation_z(0.1);
     let moved = rt(Vec3::new(0.35, -0.2, 0.15), moved_rot);
     let sample = ControllerSample {
@@ -66,7 +66,7 @@ fn grab_smoothing_first_tick_is_partial_then_monotonically_converges() {
     let c = cfg(0.65);
     let overlay = Affine3A::from_translation(OV);
     let start = ctrl(Vec3::ZERO, Quat::IDENTITY);
-    let mut anchor = begin_grab(start.pose, overlay, OverlayId::Desktop, &c);
+    let mut anchor = begin_grab(start.pose, overlay, OverlayId::Desktop(0), &c);
     let sample = ctrl(Vec3::new(1.0, 0.0, 0.0), Quat::IDENTITY);
     let target = OV + Vec3::X;
     let first = step_grab(&mut anchor, &sample, DT, &c);
@@ -90,7 +90,7 @@ fn grab_smoothing_attenuates_90hz_jitter() {
     let overlay = Affine3A::from_translation(OV);
     let base = ctrl(Vec3::ZERO, Quat::IDENTITY).pose;
     let p2p = |c: &InputConfig| -> f32 {
-        let mut a = begin_grab(base, overlay, OverlayId::Desktop, c);
+        let mut a = begin_grab(base, overlay, OverlayId::Desktop(0), c);
         let (mut lo, mut hi) = (f32::INFINITY, f32::NEG_INFINITY);
         for i in 0..80 {
             let s = if i % 2 == 0 { 0.05 } else { -0.05 };
@@ -114,7 +114,7 @@ fn grab_rotation_smooths_and_handles_antipodal_quaternion_sign() {
     let c = cfg(0.65);
     let overlay = Affine3A::from_translation(OV);
     let start = ctrl(Vec3::ZERO, Quat::IDENTITY).pose;
-    let mut a = begin_grab(start, overlay, OverlayId::Desktop, &c);
+    let mut a = begin_grab(start, overlay, OverlayId::Desktop(0), &c);
     let target = std::f32::consts::FRAC_PI_2;
     let sample = ctrl(Vec3::ZERO, Quat::from_rotation_y(target));
     let first = angle_of(step_grab(&mut a, &sample, DT, &c));
@@ -127,7 +127,7 @@ fn grab_rotation_smooths_and_handles_antipodal_quaternion_sign() {
     }
     assert!((prev - target).abs() < 5e-3, "prev={prev}");
 
-    let mut a = begin_grab(start, overlay, OverlayId::Desktop, &c);
+    let mut a = begin_grab(start, overlay, OverlayId::Desktop(0), &c);
     a.local_rot = -a.local_rot;
     let small = 30.0_f32.to_radians();
     let sample = ctrl(Vec3::ZERO, Quat::from_rotation_y(small));
@@ -144,13 +144,13 @@ fn grab_smoothing_non_finite_inputs_never_produce_nan_or_panic() {
     let start = ctrl(Vec3::ZERO, Quat::IDENTITY).pose;
     let moved = ctrl(Vec3::new(0.4, -0.2, 0.1), Quat::from_rotation_z(0.5));
     for dt in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
-        let mut a = begin_grab(start, overlay, OverlayId::Desktop, &c);
+        let mut a = begin_grab(start, overlay, OverlayId::Desktop(0), &c);
         assert!(step_grab(&mut a, &moved, dt, &c).is_finite(), "dt={dt}");
         assert!(step_grab(&mut a, &moved, DT, &c).is_finite());
     }
     for s in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
         let sc = cfg(s);
-        let mut a = begin_grab(start, overlay, OverlayId::Desktop, &sc);
+        let mut a = begin_grab(start, overlay, OverlayId::Desktop(0), &sc);
         for _ in 0..5 {
             assert!(step_grab(&mut a, &moved, DT, &sc).is_finite(), "s={s}");
         }

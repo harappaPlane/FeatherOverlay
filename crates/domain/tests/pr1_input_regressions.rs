@@ -16,6 +16,7 @@ fn held_trigger_entry_prevents_misfire_on_desktop_and_keyboard() {
     cfg.wrist.enabled = false;
     let mut state = AppState::new(cfg, single_monitor());
     let mut cmds = new_command_buffer();
+    common::ensure_window_zero(&mut state, &mut cmds);
     state.tick(&frame(0, ControllerSample::default()), &cfg, &mut cmds);
 
     // Pull trigger in empty space, then aim at desktop while still held -> no click
@@ -29,7 +30,7 @@ fn held_trigger_entry_prevents_misfire_on_desktop_and_keyboard() {
     assert!(matches!(
         state.mode,
         InteractionMode::Hovering {
-            target: OverlayId::Desktop,
+            target: OverlayId::Desktop(0),
             ..
         }
     ));
@@ -151,6 +152,7 @@ fn toggle_keyboard_layout_jis_to_us_releases_ime_toggle() {
     cfg.wrist.enabled = false;
     cfg.keyboard.layout = KeyboardLayoutKind::Jis;
     let mut s2 = AppState::new(cfg, single_monitor());
+    common::ensure_window_zero(&mut s2, &mut cmds);
     let show_kb = ControllerSample {
         valid: true,
         toggle_keyboard: true,

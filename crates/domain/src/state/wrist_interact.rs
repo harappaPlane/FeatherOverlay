@@ -1,4 +1,4 @@
-use glam::Affine3A;
+use glam::{Affine3A, Vec2};
 
 use crate::commands::{CommandBuffer, emit_haptic};
 use crate::math::RayHit;
@@ -7,6 +7,14 @@ use crate::wrist;
 
 use super::wrist_actions::execute_wrist_action;
 use super::{AppState, InteractionMode};
+
+fn effective_wrist_hit(state: &AppState, uv: Vec2) -> Option<WristButtonAction> {
+    let hit = wrist::hit_test_wrist(uv, state.wrist.view)?;
+    if hit == WristButtonAction::AddWindow && !state.can_add_window() {
+        return None;
+    }
+    Some(hit)
+}
 
 /// Processes pointer hover/click on the wrist watch overlay while isolating OS input.
 /// Returns `true` when `ToggleWristHand` switched the active wrist hand this tick.
@@ -22,7 +30,7 @@ pub(super) fn step_wrist_interaction(
     out: &mut CommandBuffer,
 ) -> bool {
     let prev_hovered = state.wrist.hovered_btn;
-    let mut hovered = wrist::hit_test_wrist(hit.uv, state.wrist.view);
+    let mut hovered = effective_wrist_hit(state, hit.uv);
     let mut pressed = match state.mode {
         InteractionMode::WristInteracting { pressed_btn, .. } => pressed_btn,
         _ => None,
@@ -46,14 +54,14 @@ pub(super) fn step_wrist_interaction(
             state.wrist.hovered_btn = None;
             state.wrist.pressed_btn = None;
             state.wrist.dirty = true;
-            state.mode = if state.desktop_visible {
+            state.mode = if state.is_desktop_visible() {
                 InteractionMode::Idle
             } else {
                 InteractionMode::Hidden
             };
             return hand_switched;
         }
-        hovered = wrist::hit_test_wrist(hit.uv, state.wrist.view);
+        hovered = effective_wrist_hit(state, hit.uv);
     }
 
     if !confirmed && prev_hovered != hovered && hovered.is_some() {

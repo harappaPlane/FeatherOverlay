@@ -15,21 +15,22 @@ pub(super) fn execute_wrist_action(
     now_ms: u64,
     out: &mut CommandBuffer,
 ) {
+    if action == WristButtonAction::AddWindow && !state.can_add_window() {
+        return;
+    }
     emit_haptic(state, hand, HapticKind::ButtonConfirm, out);
     match action {
         WristButtonAction::AddWindow => {
-            if !state.desktop_visible {
-                state.set_desktop_visible(true, out);
-            }
+            state.add_window(hmd_pose, out);
         }
         WristButtonAction::ToggleDesktop => {
-            state.set_desktop_visible(!state.desktop_visible, out);
+            state.toggle_desktop(hmd_pose, out);
         }
         WristButtonAction::ResetPose => state.reset_pose(hmd_pose, out),
         WristButtonAction::ToggleKeyboard => {
             if state.keyboard_visible {
                 state.set_keyboard_visible(false, out);
-            } else if state.desktop_visible {
+            } else if state.is_desktop_visible() {
                 state.set_keyboard_visible(true, out);
             }
         }
@@ -52,14 +53,8 @@ pub(super) fn execute_wrist_action(
                 out.push(AppCommand::SaveConfigAsync);
                 match action {
                     WristButtonAction::AdjustDiagonal(_) => {
-                        state.recompute_desktop_size();
-                        state.desktop_width_dirty = false;
-                        out.push(AppCommand::SetOverlayWidth {
-                            target: OverlayId::Desktop,
-                            width_meters: state.desktop_size.0,
-                        });
+                        state.recompute_all_window_sizes(out);
                         state.sync_keyboard_pose(out);
-                        state.sync_desktop_bar_pose(out);
                     }
                     WristButtonAction::ToggleKeyboardLayout
                     | WristButtonAction::CycleKeyboardSize => {

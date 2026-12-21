@@ -9,68 +9,84 @@ use std::cell::Cell;
 use std::ffi::c_void;
 use std::sync::Arc;
 
-use domain::{DeviceRole, LaserVisual, OverlayId};
+use domain::{DeviceRole, LaserVisual, OverlayId, Rgba8};
 use glam::Affine3A;
 
 use crate::context::VrContext;
 use crate::error::{VrError, VrResult};
-use crate::openvr_capi::{TrackedDeviceIndex_t, VROverlayHandle_t};
+use crate::openvr_capi::{INVALID_OVERLAY_HANDLE, TrackedDeviceIndex_t, VROverlayHandle_t};
 use crate::overlay::laser::LaserVisibilityCache;
 use crate::overlay::texture::{clear_overlay_texture, submit_d3d11_texture};
 
-/// Manages the lifecycle, transforms, visibility, and textures of flat OpenVR overlays.
+pub use lifecycle::{
+    CONTENT_OVERLAY_COUNT, LASER_DOT_SLOT_INDEX, LASER_SLOT_INDEX, OVERLAY_SLOT_COUNT,
+    content_overlay_ids, is_premultiplied_overlay, overlay_slot_index,
+};
+
+/// Manages the lifecycle, transforms, visibility, and textures of up to 20 flat OpenVR overlays.
 ///
 /// Holds an [`Arc<VrContext>`] so [`OverlayManager::drop`] always destroys all overlays
 /// before [`VrContext::drop`] invokes `VR_ShutdownInternal` and unloads `openvr_api.dll`.
 /// Strictly flat planes in MVP (never configures curvature).
 pub struct OverlayManager {
     ctx: Arc<VrContext>,
-    handles: [VROverlayHandle_t; 6],
+    handles: [VROverlayHandle_t; OVERLAY_SLOT_COUNT],
     laser_vis: Cell<LaserVisibilityCache>,
 }
 
 impl OverlayManager {
-    /// Returns the OpenVR handle for a logical [`OverlayId`].
+    /// Returns the OpenVR handle for a logical [`OverlayId`], or `Err(VrError::InvalidArgument)`
+    /// when `WindowId >= MAX_DESKTOP_WINDOWS`.
+    pub fn try_handle(&self, id: OverlayId) -> VrResult<VROverlayHandle_t> {
+        let idx = overlay_slot_index(id)
+            .ok_or(VrError::InvalidArgument("overlay window_id out of range"))?;
+        Ok(self.handles[idx])
+    }
+
+    /// Returns the OpenVR handle for a logical [`OverlayId`], or [`INVALID_OVERLAY_HANDLE`]
+    /// when `WindowId >= MAX_DESKTOP_WINDOWS`.
     #[must_use]
     pub const fn handle(&self, id: OverlayId) -> VROverlayHandle_t {
-        match id {
-            OverlayId::Desktop => self.handles[0],
-            OverlayId::DesktopBar => self.handles[1],
-            OverlayId::Keyboard => self.handles[2],
-            OverlayId::Wrist => self.handles[3],
+        match overlay_slot_index(id) {
+            Some(idx) => self.handles[idx],
+            None => INVALID_OVERLAY_HANDLE,
         }
     }
 
     /// Returns the OpenVR handle for the laser beam overlay.
     #[must_use]
     pub const fn laser_handle(&self) -> VROverlayHandle_t {
-        self.handles[4]
+        self.handles[LASER_SLOT_INDEX]
     }
 
     /// Returns the OpenVR handle for the laser hit-point indicator dot overlay.
     #[must_use]
     pub const fn laser_dot_handle(&self) -> VROverlayHandle_t {
-        self.handles[5]
+        self.handles[LASER_DOT_SLOT_INDEX]
     }
 
     /// Shows or hides an overlay.
     pub fn set_visible(&self, id: OverlayId, visible: bool) -> VrResult<()> {
-        unsafe { raw::set_visible(self.ctx.overlay_fn(), self.handle(id), visible) }
+        let handle = self.try_handle(id)?;
+        unsafe { raw::set_visible(self.ctx.overlay_fn(), handle, visible) }
     }
 
     /// Sets an overlay's physical width in meters (flat aspect-preserving quad).
     pub fn set_width_meters(&self, id: OverlayId, width_meters: f32) -> VrResult<()> {
-        unsafe { raw::set_width(self.ctx.overlay_fn(), self.handle(id), width_meters) }
+        let handle = self.try_handle(id)?;
+        unsafe { raw::set_width(self.ctx.overlay_fn(), handle, width_meters) }
     }
 
     /// Sets an overlay's alpha opacity (`0.0..=1.0`).
     pub fn set_alpha(&self, id: OverlayId, alpha: f32) -> VrResult<()> {
-        unsafe { raw::set_alpha(self.ctx.overlay_fn(), self.handle(id), alpha) }
+        let handle = self.try_handle(id)?;
+        unsafe { raw::set_alpha(self.ctx.overlay_fn(), handle, alpha) }
     }
 
     /// Sets an overlay's world-space standing transform.
     pub fn set_transform_absolute(&self, id: OverlayId, transform: Affine3A) -> VrResult<()> {
-        unsafe { raw::set_transform_absolute(self.ctx.overlay_fn(), self.handle(id), transform) }
+        let handle = self.try_handle(id)?;
+        unsafe { raw::set_transform_absolute(self.ctx.overlay_fn(), handle, transform) }
     }
 
     /// Attaches an overlay relative to a specific OpenVR tracked device index.
@@ -80,10 +96,11 @@ impl OverlayManager {
         device_index: TrackedDeviceIndex_t,
         transform: Affine3A,
     ) -> VrResult<()> {
+        let handle = self.try_handle(id)?;
         unsafe {
             raw::set_transform_tracked_device(
                 self.ctx.overlay_fn(),
-                self.handle(id),
+                handle,
                 device_index,
                 transform,
             )
@@ -97,6 +114,7 @@ impl OverlayManager {
         role: DeviceRole,
         transform: Affine3A,
     ) -> VrResult<()> {
+        let _ = self.try_handle(id)?;
         let idx = unsafe { raw::resolve_device_index(self.ctx.system_fn(), role) }
             .ok_or(VrError::InvalidArgument("tracked device role unavailable"))?;
         self.set_transform_tracked_device(id, idx, transform)
@@ -107,23 +125,21 @@ impl OverlayManager {
     /// # Safety
     /// `raw_ptr` must be a valid `ID3D11Texture2D*` kept alive until OpenVR releases it.
     pub unsafe fn submit_d3d11_texture(&self, id: OverlayId, raw_ptr: *mut c_void) -> VrResult<()> {
-        unsafe { submit_d3d11_texture(self.ctx.overlay_fn(), self.handle(id), raw_ptr, None) }
+        let handle = self.try_handle(id)?;
+        unsafe { submit_d3d11_texture(self.ctx.overlay_fn(), handle, raw_ptr, None) }
     }
 
     /// Clears the bound texture on an overlay (use before releasing resized GPU textures).
     pub fn clear_texture(&self, id: OverlayId) -> VrResult<()> {
-        unsafe { clear_overlay_texture(self.ctx.overlay_fn(), self.handle(id)) }
+        let handle = self.try_handle(id)?;
+        unsafe { clear_overlay_texture(self.ctx.overlay_fn(), handle) }
     }
 
-    /// Clears bound textures on Desktop, DesktopBar, Keyboard, and Wrist overlays for safe shutdown or reset.
+    /// Clears bound textures on all 18 content overlays (`Desktop(0..8)`, `DesktopBar(0..8)`,
+    /// `Keyboard`, `Wrist`) for safe shutdown or reset.
     pub fn clear_all_textures(&self) -> VrResult<()> {
         let mut first_err = None;
-        for id in [
-            OverlayId::Desktop,
-            OverlayId::DesktopBar,
-            OverlayId::Keyboard,
-            OverlayId::Wrist,
-        ] {
+        for id in content_overlay_ids() {
             if let Err(err) = self.clear_texture(id)
                 && first_err.is_none()
             {
@@ -133,6 +149,18 @@ impl OverlayManager {
         match first_err {
             Some(err) => Err(err),
             None => Ok(()),
+        }
+    }
+
+    /// Replaces both laser beam and hit-dot overlay textures with `color` via `SetOverlayRaw`.
+    pub fn set_laser_color(&self, color: Rgba8) -> VrResult<()> {
+        unsafe {
+            crate::overlay::laser::set_laser_color_textures(
+                self.ctx.overlay_fn(),
+                self.laser_handle(),
+                self.laser_dot_handle(),
+                color,
+            )
         }
     }
 

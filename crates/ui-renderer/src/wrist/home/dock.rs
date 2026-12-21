@@ -25,8 +25,9 @@ pub(in super::super) fn draw_dock_button(
     let (fx, fy, fw, fh) = (x as f32, y as f32, w as f32, h as f32);
     let cx = fx + fw * 0.5;
     let cy = fy + fh * 0.5 - 4.0;
-    let hovered = snap.hovered == Some(def.action);
-    let pressed = snap.pressed == Some(def.action);
+    let disabled = def.action == WristButtonAction::AddWindow && !snap.can_add_window;
+    let hovered = !disabled && snap.hovered == Some(def.action);
+    let pressed = !disabled && snap.pressed == Some(def.action);
     if hovered || pressed {
         let fill = if pressed {
             palette.surface_pressed
@@ -42,8 +43,11 @@ pub(in super::super) fn draw_dock_button(
     };
     let color = if active {
         palette.accent
-    } else if def.action == WristButtonAction::AddWindow && !snap.can_add_window {
-        palette.text_secondary
+    } else if disabled {
+        let alpha = (f32::from(palette.text_secondary.a()) * 0.45)
+            .round()
+            .clamp(0.0, 255.0) as u8;
+        palette.text_secondary.with_alpha(alpha)
     } else {
         palette.text_primary
     };

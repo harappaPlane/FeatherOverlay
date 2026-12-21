@@ -1,78 +1,45 @@
+mod bar_drag;
 pub mod bar_step;
 mod click;
+mod gather;
 pub mod grab;
+mod grab_step;
 mod helpers;
 mod interaction;
 mod interaction_choice;
 pub mod keyboard;
 mod keyboard_mods;
 mod lifecycle;
+mod mode;
 pub mod pointer;
 mod pointer_scroll;
+mod raycast;
 mod sync;
 mod tick;
 mod visibility;
+mod window_actions;
+mod windows;
 mod wrist_actions;
 mod wrist_grab;
 mod wrist_interact;
 mod wrist_step;
 
-use glam::{Affine3A, Vec2, Vec3};
+use glam::{Affine3A, Vec3};
 
 use crate::config::AppConfig;
-use crate::desktop_bar::{DesktopBarState, desktop_bar_relative_pose};
 use crate::monitor::MonitorLayout;
 use crate::pointer_filter::PointerFilter;
 use crate::types::{
-    DesktopBarAction, FrameInput, Hand, MouseBtn, OverlayId, WallClockKey, WristButtonAction,
-    WristToast,
+    DesktopBarPopover, FrameInput, Hand, MAX_DESKTOP_WINDOWS, WallClockKey, WindowId, WristToast,
 };
 use crate::wrist::WristState;
 
-use self::keyboard::KeyboardState;
-use self::pointer::PointerState;
+pub use self::keyboard::KeyboardState;
+pub use self::mode::{DesktopWindowState, InteractionMode};
+pub use self::pointer::PointerState;
 
 /// Minimum time without an active-hand hit before the cursor may switch hands.
 pub const HAND_SWITCH_GRACE_MS: u64 = 300;
-
-/// Active interaction state of the overlay state machine.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub enum InteractionMode {
-    Hidden,
-    Idle,
-    Hovering {
-        hand: Hand,
-        target: OverlayId,
-        uv: Vec2,
-    },
-    ClickingOrDragging {
-        hand: Hand,
-        target: OverlayId,
-        button: MouseBtn,
-        press_screen_px: (i32, i32),
-        raw_press_px: (i32, i32),
-        press_abs: Option<(i32, i32)>,
-        is_dragging: bool,
-    },
-    Grabbing {
-        hand: Hand,
-        target: OverlayId,
-        local_dir: Vec3,
-        local_rot: glam::Quat,
-        current_dist: f32,
-        smoothed_pose: Affine3A,
-    },
-    WristInteracting {
-        hand: Hand,
-        hovered_btn: Option<WristButtonAction>,
-        pressed_btn: Option<WristButtonAction>,
-    },
-    BarInteracting {
-        hand: Hand,
-        hovered: Option<DesktopBarAction>,
-        pressed: Option<DesktopBarAction>,
-    },
-}
 
 /// Pure deterministic core state updated once per frame via [`AppState::tick`].
 #[derive(Debug, Clone, PartialEq)]
@@ -80,17 +47,15 @@ pub struct AppState {
     pub config: AppConfig,
     last_external_config: AppConfig,
     pub monitor_layout: MonitorLayout,
-    pub current_monitor_idx: usize,
+    pub windows: [Option<DesktopWindowState>; MAX_DESKTOP_WINDOWS],
+    pub popover: DesktopBarPopover,
+    pub gather_active: bool,
+    pub focused_window: Option<WindowId>,
     pub mode: InteractionMode,
     pub desktop_visible: bool,
     pub keyboard_visible: bool,
-    pub desktop_pose: Affine3A,
-    pub desktop_bar_pose: Affine3A,
     pub keyboard_pose: Affine3A,
-    pub desktop_bar: DesktopBarState,
-    has_placed_desktop: bool,
-    desktop_width_dirty: bool,
-    desktop_size: (f32, f32),
+    windows_layout_dirty: bool,
     pub active_hand: Hand,
     prev_left: [bool; 5],
     prev_right: [bool; 5],
@@ -106,29 +71,22 @@ pub struct AppState {
 }
 
 impl AppState {
-    /// Creates a new [`AppState`] with initial configuration and monitor layout.
+    /// Creates a new [`AppState`] starting with zero desktop windows (XSOverlay-style idle start).
     #[must_use]
     pub fn new(config: AppConfig, monitor_layout: MonitorLayout) -> Self {
-        let initial_idx = if config.display.initial_monitor >= monitor_layout.monitors.len() {
-            monitor_layout.primary_index()
-        } else {
-            config.display.initial_monitor
-        };
-        let mut state = Self {
+        Self {
             config,
             last_external_config: config,
             monitor_layout,
-            current_monitor_idx: initial_idx,
-            mode: InteractionMode::Idle,
-            desktop_visible: true,
+            windows: [None; MAX_DESKTOP_WINDOWS],
+            popover: DesktopBarPopover::None,
+            gather_active: false,
+            focused_window: None,
+            mode: InteractionMode::Hidden,
+            desktop_visible: false,
             keyboard_visible: false,
-            desktop_pose: Affine3A::IDENTITY,
-            desktop_bar_pose: Affine3A::IDENTITY,
             keyboard_pose: Affine3A::IDENTITY,
-            desktop_bar: DesktopBarState::default(),
-            has_placed_desktop: false,
-            desktop_width_dirty: false,
-            desktop_size: (1.2, 0.675),
+            windows_layout_dirty: false,
             active_hand: Hand::Right,
             prev_left: [false; 5],
             prev_right: [false; 5],
@@ -141,11 +99,7 @@ impl AppState {
             filtered_rays: [None; 2],
             last_high_priority: false,
             last_laser_visible: false,
-        };
-        state.recompute_desktop_size();
-        state.desktop_bar_pose =
-            desktop_bar_relative_pose(state.desktop_pose, state.desktop_size.1);
-        state
+        }
     }
 
     /// Returns the effective runtime configuration (including wrist quick-settings edits).
@@ -154,22 +108,56 @@ impl AppState {
         &self.config
     }
 
-    /// Returns `true` when the desktop control bar is locked.
+    /// Returns the total number of currently created desktop windows (`0..=8`).
     #[must_use]
-    pub const fn is_interaction_locked(&self) -> bool {
-        self.desktop_bar.locked
+    pub fn window_count(&self) -> usize {
+        self.windows.iter().filter(|w| w.is_some()).count()
     }
 
-    /// Returns whether the desktop overlay is currently visible.
+    /// Returns the number of currently visible desktop windows (`0` when desktop is hidden).
     #[must_use]
-    pub const fn is_desktop_visible(&self) -> bool {
-        self.desktop_visible
+    pub fn visible_window_count(&self) -> usize {
+        if self.desktop_visible {
+            self.window_count()
+        } else {
+            0
+        }
     }
 
-    /// Returns the current desktop overlay physical dimensions `(width_m, height_m)`.
+    /// Returns `true` when another desktop window can be added (`window_count() < 8`).
     #[must_use]
-    pub const fn desktop_dimensions(&self) -> (f32, f32) {
-        self.desktop_size
+    pub fn can_add_window(&self) -> bool {
+        self.window_count() < MAX_DESKTOP_WINDOWS
+    }
+
+    /// Returns a reference to the desktop window with `id`, if present.
+    #[must_use]
+    pub fn window(&self, id: WindowId) -> Option<&DesktopWindowState> {
+        self.windows.get(id as usize).and_then(Option::as_ref)
+    }
+
+    /// Returns a mutable reference to the desktop window with `id`, if present.
+    #[must_use]
+    pub fn window_mut(&mut self, id: WindowId) -> Option<&mut DesktopWindowState> {
+        self.windows.get_mut(id as usize).and_then(Option::as_mut)
+    }
+
+    /// Returns `true` when at least one desktop window is visible.
+    #[must_use]
+    pub fn is_desktop_visible(&self) -> bool {
+        self.visible_window_count() > 0
+    }
+
+    /// Returns `true` when the settings popover is currently open for `id`.
+    #[must_use]
+    pub fn is_settings_open(&self, id: WindowId) -> bool {
+        self.popover == DesktopBarPopover::WindowSettings(id)
+    }
+
+    /// Returns `true` when window `id` exists and is individually locked.
+    #[must_use]
+    pub fn is_window_locked(&self, id: WindowId) -> bool {
+        self.window(id).is_some_and(|w| w.locked)
     }
 
     /// Injects a wrist toast event at `now_ms` (0 allocations, `Copy` payload).

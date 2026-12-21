@@ -60,7 +60,7 @@ pub(super) fn step_active_wrist_grab(
     let attached = *state.controller(input, wrist_hand);
     if !ctrl.valid || !ctrl.grab_pressed || !attached.valid || !state.config.wrist.enabled {
         out.push(AppCommand::SaveConfigAsync);
-        state.mode = if state.desktop_visible {
+        state.mode = if state.is_desktop_visible() {
             InteractionMode::Idle
         } else {
             InteractionMode::Hidden

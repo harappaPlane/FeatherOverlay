@@ -22,6 +22,7 @@ fn idle_hover_grab_and_lock_scope_hands() {
     let cfg = no_wrist_cfg();
     let mut state = AppState::new(cfg, single_monitor());
     let mut cmds = new_command_buffer();
+    common::ensure_window_zero(&mut state, &mut cmds);
     state.tick(&frame(0, ControllerSample::default()), &cfg, &mut cmds);
     assert_eq!(state.mode, InteractionMode::Idle);
     assert_eq!(state.high_priority_hand(), None);
@@ -47,6 +48,7 @@ fn idle_hover_grab_and_lock_scope_hands() {
 
     // Grabbing desktop with Left hand scopes both action sets to Left.
     let mut state = AppState::new(cfg, single_monitor());
+    common::ensure_window_zero(&mut state, &mut cmds);
     state.tick(&frame(0, ControllerSample::default()), &cfg, &mut cmds);
     let mut left = ray_aimed_at_desktop(&state, Vec2::new(0.5, 0.5));
     left.grab_pressed = true;
@@ -61,7 +63,7 @@ fn idle_hover_grab_and_lock_scope_hands() {
         state.mode,
         InteractionMode::Grabbing {
             hand: Hand::Left,
-            target: OverlayId::Desktop,
+            target: OverlayId::Desktop(0),
             ..
         }
     ));
@@ -80,8 +82,9 @@ fn idle_hover_grab_and_lock_scope_hands() {
 
     // Locked mode suppresses hover, high-priority, scroll, and OS input.
     let mut state = AppState::new(cfg, single_monitor());
+    common::ensure_window_zero(&mut state, &mut cmds);
     state.tick(&frame(0, ControllerSample::default()), &cfg, &mut cmds);
-    state.desktop_bar.locked = true;
+    state.window_mut(0).unwrap().locked = true;
     hover.right_click_mod = true;
     hover.stick = Vec2::new(0.0, 1.0);
     for i in 0..20_u64 {
@@ -101,6 +104,7 @@ fn hand_switch_waits_for_grace_unless_other_trigger_rises() {
     let cfg = no_wrist_cfg();
     let mut state = AppState::new(cfg, single_monitor());
     let mut cmds = new_command_buffer();
+    common::ensure_window_zero(&mut state, &mut cmds);
     state.tick(&frame(0, ControllerSample::default()), &cfg, &mut cmds);
     let right_hit = ray_aimed_at_desktop(&state, Vec2::new(0.5, 0.5));
     let left_hit = ray_aimed_at_desktop(&state, Vec2::new(0.35, 0.5));
@@ -144,6 +148,7 @@ fn hand_switch_waits_for_grace_unless_other_trigger_rises() {
 
     // Fresh state: trigger rising on left while right still hits switches immediately.
     let mut state = AppState::new(cfg, single_monitor());
+    common::ensure_window_zero(&mut state, &mut cmds);
     state.tick(&frame(0, ControllerSample::default()), &cfg, &mut cmds);
     let right_hit = ray_aimed_at_desktop(&state, Vec2::new(0.5, 0.5));
     let mut left_trigger = ray_aimed_at_desktop(&state, Vec2::new(0.35, 0.5));

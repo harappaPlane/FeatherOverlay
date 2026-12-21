@@ -28,13 +28,12 @@ fn show_keyboard(
 #[test]
 fn external_config_size_change_emits_layout_width_and_releases_held_key() {
     let mut cfg = AppConfig::default();
-    cfg.wrist.enabled = false;
-    cfg.input.pointer_smoothing = 0.0;
-    cfg.keyboard.layout = KeyboardLayoutKind::Jis;
-    cfg.keyboard.size = KeyboardSize::Compact;
+    (cfg.wrist.enabled, cfg.input.pointer_smoothing) = (false, 0.0);
+    (cfg.keyboard.layout, cfg.keyboard.size) = (KeyboardLayoutKind::Jis, KeyboardSize::Compact);
 
     let mut state = AppState::new(cfg, single_monitor());
     let mut cmds = new_command_buffer();
+    common::ensure_window_zero(&mut state, &mut cmds);
     let mut t = 0_u64;
     show_keyboard(&mut state, &cfg, &mut t, &mut cmds);
 
@@ -96,6 +95,7 @@ fn wrist_cycle_keyboard_size_updates_width_and_cycles_all_three_sizes() {
 
     let mut state = AppState::new(cfg, single_monitor());
     let mut cmds = new_command_buffer();
+    common::ensure_window_zero(&mut state, &mut cmds);
     let left = wrist_left_facing_hmd();
     let mut t = 100_u64;
 
@@ -170,6 +170,7 @@ fn raycast_uses_active_size_aspect_ratio_and_width_for_all_presets() {
             cfg.keyboard.size = size;
             let mut state = AppState::new(cfg, single_monitor());
             let mut cmds = new_command_buffer();
+            common::ensure_window_zero(&mut state, &mut cmds);
             let mut t = 0_u64;
             show_keyboard(&mut state, &cfg, &mut t, &mut cmds);
 

@@ -1,7 +1,6 @@
 use glam::Vec3;
 
 use crate::commands::{AppCommand, CommandBuffer};
-use crate::keyboard_layout::KeyboardLayout;
 use crate::math::{self, RayHit};
 use crate::types::{DeviceRole, FrameInput, Hand, LaserVisual, OverlayId, WallClockKey};
 use crate::wrist::{self, WRIST_ASPECT_RATIO};
@@ -143,7 +142,7 @@ pub(super) fn step_wrist_hit(
         wrist_grab::start_wrist_grab(state, opp_hand, &opp, input, out);
         return LaserVisual::default();
     }
-    let kb_layout = KeyboardLayout::for_kind(state.config.keyboard.layout);
+    let kb_layout = state.keyboard_layout();
     state.keyboard.update_hover(kb_layout, None, out);
     let hand_switched = wrist_interact::step_wrist_interaction(
         state,

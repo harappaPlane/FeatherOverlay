@@ -28,23 +28,23 @@ fn should_restart_wgc_matches_frozen_contract_cases() {
 fn layout_only_change_refreshes_topology_without_restarting_healthy_wgc() {
     // In-place resolution change or secondary hotplug: layout hash changed, so topology
     // must be re-synced, but the active target monitor is unchanged.
-    assert!(should_refresh_monitors(false, true, true, true));
+    assert!(should_refresh_monitors(false, true, false));
     assert!(!should_restart_wgc(false, Some(10), Some(10), Some(10)));
 
     // Closed event or target monitor change requires both topology refresh and restart.
-    assert!(should_refresh_monitors(true, true, true, true));
+    assert!(should_refresh_monitors(true, true, false));
     assert!(should_restart_wgc(true, Some(10), Some(10), Some(10)));
     assert!(should_restart_wgc(false, Some(10), Some(20), Some(10)));
 }
 
 #[test]
 fn transient_capture_start_failure_retries_on_next_tick_then_stabilizes() {
-    // Tick N: switch_monitor/start_monitor failed -> no active capture on target.
-    assert!(should_refresh_monitors(false, false, true, false));
+    // Tick N: referenced monitor is missing an active capture session -> retry!
+    assert!(should_refresh_monitors(false, false, true));
     assert!(should_restart_wgc(false, Some(10), Some(10), None));
 
-    // Tick N+1: retry succeeded and capture now tracks the same target -> stable.
-    assert!(!should_refresh_monitors(false, false, true, true));
+    // Tick N+1: retry succeeded (or 0-window idle) -> no missing referenced monitor -> stable.
+    assert!(!should_refresh_monitors(false, false, false));
     assert!(!should_restart_wgc(false, Some(10), Some(10), Some(10)));
 
     // Tick N+2: monitor switch succeeded after active capture changed.

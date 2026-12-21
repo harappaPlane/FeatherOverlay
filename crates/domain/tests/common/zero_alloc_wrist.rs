@@ -106,7 +106,7 @@ pub(super) fn run_wrist_scenarios(
     tick_at(state, cfg, cmds, wrist_left, right, now_ms, clock1, None);
     assert!(!cmds.contains(&RedrawWristUi));
 
-    for _ in 0..4_993 {
+    for _ in 0..2_993 {
         let right = ray_missing_all();
         tick_at(state, cfg, cmds, wrist_left, right, now_ms, clock1, None);
     }

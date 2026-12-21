@@ -62,15 +62,19 @@ fn domain_click_then_desktop_hide_delivers_left_up_to_os() {
     let mut cmds = new_command_buffer();
     let mut sender = WinInputSender::new();
 
-    // Tick 0: initial placement.
+    // Initial window 0 placement.
+    state
+        .add_window(Affine3A::IDENTITY, &mut cmds)
+        .expect("spawn window 0");
     state.tick(&FrameInput::default(), &cfg, &mut cmds);
 
     // Tick 1: aim at desktop center and press trigger -> LeftDown flushed to OS.
-    let (w, h) = state.desktop_dimensions();
+    let win0 = state.window(0).expect("window 0");
+    let (w, h) = win0.size;
     let local = Vec3::new((0.5 - 0.5) * w, (0.5 - 0.5) * h, 1.0);
     let mut right = ControllerSample {
         valid: true,
-        pose: Affine3A::from_translation(state.desktop_pose.transform_point3(local)),
+        pose: Affine3A::from_translation(win0.pose.transform_point3(local)),
         trigger_value: 0.9,
         ..Default::default()
     };

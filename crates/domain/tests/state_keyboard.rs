@@ -22,6 +22,7 @@ fn sticky_modifiers_oneshot_locked_and_safe_release() {
     cfg.wrist.enabled = false;
     let mut state = AppState::new(cfg, single_monitor());
     let mut cmds = new_command_buffer();
+    common::ensure_window_zero(&mut state, &mut cmds);
     let mut t = 0_u64;
 
     let mut toggle = ControllerSample {
@@ -124,6 +125,7 @@ fn win_key_is_oneshot_modifier_and_second_tap_fires_win() {
     cfg.wrist.enabled = false;
     let mut state = AppState::new(cfg, single_monitor());
     let mut cmds = new_command_buffer();
+    common::ensure_window_zero(&mut state, &mut cmds);
     let mut t = 0_u64;
 
     let mut toggle = ControllerSample {

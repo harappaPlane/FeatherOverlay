@@ -118,6 +118,7 @@ fn one_euro_filter_handles_non_finite_and_zero_dt_without_nan() {
 fn keyboard_hover_press_and_desktop_click_emit_haptics() {
     let cfg = base_cfg();
     let (mut state, mut cmds) = (AppState::new(cfg, single_monitor()), new_command_buffer());
+    common::ensure_window_zero(&mut state, &mut cmds);
     open_keyboard(&mut state, &cfg, &mut cmds);
     let mut on_a = aim_key(&state);
     state.tick(&frame(20, on_a), &cfg, &mut cmds);
@@ -130,6 +131,7 @@ fn keyboard_hover_press_and_desktop_click_emit_haptics() {
     assert!(has_haptic(&cmds, HapticKind::KeyPress), "keypress missing");
 
     let (mut state, mut cmds) = (AppState::new(cfg, single_monitor()), new_command_buffer());
+    common::ensure_window_zero(&mut state, &mut cmds);
     state.tick(&frame(0, ControllerSample::default()), &cfg, &mut cmds);
     let mut click = ray_aimed_at_desktop(&state, Vec2::new(0.5, 0.5));
     click.trigger_value = 0.9;
@@ -148,6 +150,7 @@ fn haptics_disabled_or_zero_intensity_suppresses_all_trigger_haptic() {
         cfg.input.haptics_enabled = enabled;
         cfg.input.haptics_intensity = intensity;
         let (mut state, mut cmds) = (AppState::new(cfg, single_monitor()), new_command_buffer());
+        common::ensure_window_zero(&mut state, &mut cmds);
         open_keyboard(&mut state, &cfg, &mut cmds);
         let mut on_a = aim_key(&state);
         state.tick(&frame(20, on_a), &cfg, &mut cmds);
@@ -168,6 +171,7 @@ fn haptics_disabled_or_zero_intensity_suppresses_all_trigger_haptic() {
         assert!(!any_haptic(&cmds));
 
         let (mut state, mut cmds) = (AppState::new(cfg, single_monitor()), new_command_buffer());
+        common::ensure_window_zero(&mut state, &mut cmds);
         state.tick(&frame(0, ControllerSample::default()), &cfg, &mut cmds);
         let mut click = ray_aimed_at_desktop(&state, Vec2::new(0.5, 0.5));
         click.trigger_value = 0.9;

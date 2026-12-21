@@ -1,8 +1,8 @@
 use std::time::{Duration, Instant};
 
 use domain::{
-    AppConfig, AppState, CommandBuffer, DeviceBattery, MAX_TRACKED_DEVICES, OverlayId,
-    PerformanceConfig, WallClockKey,
+    AppConfig, AppState, CommandBuffer, DeviceBattery, MAX_TRACKED_DEVICES, PerformanceConfig,
+    ThemePalette, WallClockKey,
 };
 use platform_win::{HighResTimer, MonitorSnapshot};
 
@@ -15,6 +15,22 @@ use super::toast_queue::{PendingToastQueue, tick_with_polled_input};
 
 const MONITOR_POLL_INTERVAL: Duration = Duration::from_secs(2);
 
+pub(super) fn sync_theme_if_changed(
+    res: &mut RuntimeResources,
+    state: &mut AppState,
+    palette: ThemePalette,
+    generation: u64,
+) {
+    if res.executor.sync_theme(palette, generation) {
+        res.executor.set_laser_color(&res.overlays, palette.laser);
+        state.wrist.dirty = true;
+        res.executor
+            .redraw_keyboard_for_theme(res.capture_hub.d3d(), &res.overlays);
+        res.executor
+            .redraw_all_desktop_bars(res.capture_hub.d3d(), &res.overlays, state);
+    }
+}
+
 pub(super) fn sleep_for_remaining(
     timer: &HighResTimer,
     tick_start: Instant,
@@ -22,7 +38,7 @@ pub(super) fn sleep_for_remaining(
     perf: &PerformanceConfig,
 ) {
     let active = is_active_loop_mode(
-        state.is_desktop_visible(),
+        state.visible_window_count(),
         state.keyboard_visible,
         state.wrist.visible,
     );
@@ -108,36 +124,6 @@ pub(super) fn poll_input_and_tick(
     }
 }
 
-pub(super) fn submit_desktop_texture(
-    res: &mut RuntimeResources,
-    monitors: &mut MonitorSnapshot,
-    state: &mut AppState,
-) {
-    if state.is_desktop_visible()
-        && let Some(tex) = res.capturer.try_acquire_latest_texture()
-    {
-        let last_size = res.last_desktop_tex.as_ref().map(|p| p.size());
-        let resized = recovery::frame_size_changed(last_size, monitors, state, tex.size());
-        // SAFETY: `tex` holds an `Arc<TripleBufferSlot>` kept alive in `res.last_desktop_tex` on success.
-        match unsafe {
-            res.overlays
-                .submit_d3d11_texture(OverlayId::Desktop, tex.raw_ptr())
-        } {
-            Ok(()) => {
-                res.last_desktop_tex = Some(tex);
-                if resized {
-                    recovery::sync_monitors_on_resize(monitors, state);
-                }
-            }
-            Err(err) => {
-                eprintln!("[overlay] submit_d3d11_texture(Desktop) failed: {err}");
-                let _ = res.overlays.clear_texture(OverlayId::Desktop);
-                res.last_desktop_tex = None;
-            }
-        }
-    }
-}
-
 pub(super) fn poll_monitors_and_recover(
     res: &mut RuntimeResources,
     monitors: &mut MonitorSnapshot,
@@ -146,24 +132,25 @@ pub(super) fn poll_monitors_and_recover(
     last_monitor_check: &mut Instant,
     now_ms: u64,
 ) {
-    if res.capturer.is_monitor_closed() || last_monitor_check.elapsed() >= MONITOR_POLL_INTERVAL {
+    if res.capture_hub.has_closed_monitor() || last_monitor_check.elapsed() >= MONITOR_POLL_INTERVAL
+    {
         *last_monitor_check = Instant::now();
         recovery::refresh_monitors(monitors, state, res);
     }
 
-    if res.capturer.is_device_lost() {
+    if res.capture_hub.is_device_lost() {
         recovery::recover_device(monitors, state, res);
         ui_rebuild_backoff.reset();
-        state.wrist.dirty = true;
-        state.desktop_bar.dirty = true;
     } else if res.executor.needs_ui_texture_rebuild() && ui_rebuild_backoff.should_attempt(now_ms) {
-        let d3d = res.capturer.d3d();
+        let d3d = res.capture_hub.d3d();
         let result = res.executor.rebuild_ui_textures(d3d, &res.overlays);
         match result {
             Ok(()) => {
                 ui_rebuild_backoff.reset();
+                let laser = res.executor.active_palette().laser;
+                res.executor.set_laser_color(&res.overlays, laser);
                 state.wrist.dirty = true;
-                state.desktop_bar.dirty = true;
+                recovery::mark_all_bars_dirty(state);
             }
             Err(err) if ui_rebuild_backoff.record_failure(now_ms) => {
                 eprintln!("[d3d] deferred rebuild_ui_textures failed: {err}");

@@ -4,6 +4,7 @@ pub mod bar_sim;
 pub mod l1_support;
 pub mod sim;
 pub mod zero_alloc_base;
+pub mod zero_alloc_pack5;
 pub mod zero_alloc_sim;
 pub mod zero_alloc_wrist;
 
@@ -14,33 +15,22 @@ use domain::{
 };
 use glam::{Affine3A, Vec2, Vec3};
 
-pub fn single_monitor() -> MonitorLayout {
-    MonitorLayout::from_monitors(&[MonitorRect {
-        left: 0,
+fn rect(left: i32, width: i32, height: i32, is_primary: bool) -> MonitorRect {
+    MonitorRect {
+        left,
         top: 0,
-        width: 1920,
-        height: 1080,
-        is_primary: true,
-    }])
+        width,
+        height,
+        is_primary,
+    }
+}
+
+pub fn single_monitor() -> MonitorLayout {
+    MonitorLayout::from_monitors(&[rect(0, 1920, 1080, true)])
 }
 
 pub fn dual_monitors() -> MonitorLayout {
-    MonitorLayout::from_monitors(&[
-        MonitorRect {
-            left: 0,
-            top: 0,
-            width: 1920,
-            height: 1080,
-            is_primary: true,
-        },
-        MonitorRect {
-            left: 1920,
-            top: 0,
-            width: 1080,
-            height: 1920,
-            is_primary: false,
-        },
-    ])
+    MonitorLayout::from_monitors(&[rect(0, 1920, 1080, true), rect(1920, 1080, 1920, false)])
 }
 
 pub fn frame(now_ms: u64, right: ControllerSample) -> FrameInput {
@@ -64,12 +54,22 @@ pub fn wrist_frame(now_ms: u64, left: ControllerSample, right: ControllerSample)
     }
 }
 
+pub fn ensure_window_zero(state: &mut AppState, cmds: &mut domain::CommandBuffer) -> u8 {
+    if let Some(w) = state.window(0) {
+        return w.id;
+    }
+    state
+        .add_window(Affine3A::IDENTITY, cmds)
+        .expect("spawn window 0")
+}
+
 pub fn ray_aimed_at_desktop(state: &AppState, uv: Vec2) -> ControllerSample {
-    let (w, h) = state.desktop_dimensions();
+    let win = state.window(0).expect("window 0 must exist");
+    let (w, h) = win.size;
     let local = Vec3::new((uv.x - 0.5) * w, (0.5 - uv.y) * h, 1.0);
     ControllerSample {
         valid: true,
-        pose: Affine3A::from_translation(state.desktop_pose.transform_point3(local)),
+        pose: Affine3A::from_translation(win.pose.transform_point3(local)),
         ..Default::default()
     }
 }
@@ -104,9 +104,7 @@ pub fn aim_at_keyboard_key(
 pub fn wrist_cfg_zero_offset() -> AppConfig {
     let mut cfg = AppConfig::default();
     cfg.input.pointer_smoothing = 0.0;
-    cfg.wrist.offset_x = 0.0;
-    cfg.wrist.offset_y = 0.0;
-    cfg.wrist.offset_z = 0.0;
+    (cfg.wrist.offset_x, cfg.wrist.offset_y, cfg.wrist.offset_z) = (0.0, 0.0, 0.0);
     cfg.wrist.rotation_x_deg = 0.0;
     cfg
 }

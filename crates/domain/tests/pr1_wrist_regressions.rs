@@ -61,6 +61,7 @@ fn wrist_toggle_keyboard_ignored_while_desktop_hidden() {
     let cfg = wrist_cfg_zero_offset();
     let mut state = AppState::new(cfg, single_monitor());
     let mut cmds = new_command_buffer();
+    common::ensure_window_zero(&mut state, &mut cmds);
     let left = wrist_left_facing_hmd();
     let mut t = 100_u64;
 

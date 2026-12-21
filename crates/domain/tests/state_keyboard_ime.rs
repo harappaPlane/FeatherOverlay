@@ -14,6 +14,7 @@ fn us_ime_toggle_expansion_and_overlay_hide_releases_all() {
     cfg.keyboard.layout = KeyboardLayoutKind::Us;
     let mut state = AppState::new(cfg, single_monitor());
     let mut cmds = new_command_buffer();
+    common::ensure_window_zero(&mut state, &mut cmds);
     let mut t = 0_u64;
 
     state.tick(
