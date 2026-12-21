@@ -1,0 +1,158 @@
+use std::collections::HashMap;
+
+use domain::Rgba8;
+use fontdue::{Font, FontSettings};
+use tiny_skia::Pixmap;
+
+mod glyph;
+
+use self::glyph::{CachedGlyph, composite_glyph};
+
+const SORA_LIGHT_BYTES: &[u8] = include_bytes!("../../../assets/fonts/Sora-Light.ttf");
+const IBM_PLEX_REGULAR_BYTES: &[u8] =
+    include_bytes!("../../../assets/fonts/IBMPlexSansJP-Regular.ttf");
+const IBM_PLEX_MEDIUM_BYTES: &[u8] =
+    include_bytes!("../../../assets/fonts/IBMPlexSansJP-Medium.ttf");
+
+/// Font role mapped to one of the three embedded OFL subsets.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum FontRole {
+    ClockLight,
+    UiRegular,
+    UiMedium,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+struct GlyphKey {
+    role: FontRole,
+    px_bits: u32,
+    ch: char,
+}
+
+/// Embedded font parser with a per-(role, size, glyph) raster cache.
+pub struct FontCache {
+    clock: Font,
+    regular: Font,
+    medium: Font,
+    glyphs: HashMap<GlyphKey, CachedGlyph>,
+}
+
+impl Default for FontCache {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl FontCache {
+    /// Parses all embedded fonts and prewarms common clock and UI glyphs.
+    #[must_use]
+    pub fn new() -> Self {
+        let mut cache = Self {
+            clock: load_font(SORA_LIGHT_BYTES, "Sora-Light"),
+            regular: load_font(IBM_PLEX_REGULAR_BYTES, "IBMPlexSansJP-Regular"),
+            medium: load_font(IBM_PLEX_MEDIUM_BYTES, "IBMPlexSansJP-Medium"),
+            glyphs: HashMap::new(),
+        };
+        cache.prewarm(FontRole::ClockLight, 64.0, "0123456789:");
+        cache.prewarm(FontRole::UiRegular, 18.0, "0123456789%");
+        cache.prewarm(FontRole::UiMedium, 16.0, "0123456789%");
+        cache
+    }
+
+    fn prewarm(&mut self, role: FontRole, px: f32, text: &str) {
+        for ch in text.chars() {
+            self.ensure_glyph(role, px, ch);
+        }
+    }
+
+    fn font_for(&self, role: FontRole) -> &Font {
+        match role {
+            FontRole::ClockLight => &self.clock,
+            FontRole::UiRegular => &self.regular,
+            FontRole::UiMedium => &self.medium,
+        }
+    }
+
+    fn key(role: FontRole, px: f32, ch: char) -> GlyphKey {
+        GlyphKey {
+            role,
+            px_bits: px.to_bits(),
+            ch,
+        }
+    }
+
+    fn ensure_glyph(&mut self, role: FontRole, px: f32, ch: char) {
+        let key = Self::key(role, px, ch);
+        if self.glyphs.contains_key(&key) {
+            return;
+        }
+        let (metrics, bitmap) = self.font_for(role).rasterize(ch, px);
+        self.glyphs.insert(key, CachedGlyph { metrics, bitmap });
+    }
+
+    /// Measures the horizontal advance of `text` in pixels.
+    #[must_use]
+    pub fn measure_text(&mut self, role: FontRole, px: f32, text: &str) -> f32 {
+        if !px.is_finite() || px <= 0.0 {
+            return 0.0;
+        }
+        let mut advance = 0.0;
+        for ch in text.chars() {
+            self.ensure_glyph(role, px, ch);
+            if let Some(glyph) = self.glyphs.get(&Self::key(role, px, ch)) {
+                advance += glyph.metrics.advance_width;
+            }
+        }
+        advance
+    }
+
+    /// Returns the number of cached glyph raster entries.
+    #[must_use]
+    pub fn cached_glyph_count(&self) -> usize {
+        self.glyphs.len()
+    }
+
+    /// Draws `text` onto `pixmap` with premultiplied `SourceOver` compositing.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn draw_text_on(
+        &mut self,
+        pixmap: &mut Pixmap,
+        role: FontRole,
+        px: f32,
+        text: &str,
+        x: f32,
+        baseline_y: f32,
+        color: Rgba8,
+        shadow: Option<Rgba8>,
+    ) -> f32 {
+        if !px.is_finite() || px <= 0.0 || !x.is_finite() || !baseline_y.is_finite() {
+            return 0.0;
+        }
+        if let Some(sh) = shadow
+            && sh.a() > 0
+        {
+            let mut pen = x;
+            for ch in text.chars() {
+                self.ensure_glyph(role, px, ch);
+                if let Some(glyph) = self.glyphs.get(&Self::key(role, px, ch)) {
+                    composite_glyph(pixmap, glyph, pen, baseline_y + 1.0, sh);
+                    pen += glyph.metrics.advance_width;
+                }
+            }
+        }
+        let mut pen = x;
+        for ch in text.chars() {
+            self.ensure_glyph(role, px, ch);
+            if let Some(glyph) = self.glyphs.get(&Self::key(role, px, ch)) {
+                composite_glyph(pixmap, glyph, pen, baseline_y, color);
+                pen += glyph.metrics.advance_width;
+            }
+        }
+        pen - x
+    }
+}
+
+fn load_font(bytes: &'static [u8], name: &str) -> Font {
+    Font::from_bytes(bytes, FontSettings::default())
+        .unwrap_or_else(|err| panic!("failed to parse embedded {name} font: {err}"))
+}

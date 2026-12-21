@@ -6,7 +6,7 @@ use crate::config_watcher::ConfigWatcher;
 use crate::desktop_bar_ui::DesktopBarSnapshot;
 use crate::wrist_ui::WristUiSnapshot;
 
-use super::{CommandExecutor, textures};
+use super::CommandExecutor;
 
 pub(super) struct DispatchCtx<'a> {
     pub state: &'a AppState,
@@ -82,13 +82,10 @@ impl CommandExecutor {
                 key_idx,
                 state: key_state,
             } => {
-                if let Some(dirty) = self.keyboard_renderer.redraw_key(key_idx, key_state)
-                    && let Some(tex) = self.keyboard_texture.as_ref()
-                {
-                    textures::upload_keyboard_rect(
+                if let Some(dirty) = self.keyboard_renderer.redraw_key(key_idx, key_state) {
+                    self.ui_bridge.upload_keyboard_rect(
                         ctx.capturer.d3d(),
                         ctx.overlays,
-                        tex,
                         &self.keyboard_renderer,
                         dirty,
                     );
@@ -96,45 +93,36 @@ impl CommandExecutor {
             }
             AppCommand::SetKeyboardLayout(kind) => {
                 let dirty = self.keyboard_renderer.set_layout(kind);
-                if let Some(tex) = self.keyboard_texture.as_ref() {
-                    textures::upload_keyboard_rect(
-                        ctx.capturer.d3d(),
-                        ctx.overlays,
-                        tex,
-                        &self.keyboard_renderer,
-                        dirty,
-                    );
-                }
+                self.ui_bridge.upload_keyboard_rect(
+                    ctx.capturer.d3d(),
+                    ctx.overlays,
+                    &self.keyboard_renderer,
+                    dirty,
+                );
             }
             AppCommand::RedrawWristUi => {
                 let snap = WristUiSnapshot::from_state(ctx.state, ctx.clock_hms);
                 let (bytes, dirty_opt) = self.wrist_renderer.render_diff(&snap);
-                if let Some(tex) = self.wrist_texture.as_ref() {
-                    match dirty_opt {
-                        Some(rect) => textures::upload_wrist_rect(
+                match dirty_opt {
+                    Some(rect) => {
+                        self.ui_bridge.upload_wrist_rect(
                             ctx.capturer.d3d(),
                             ctx.overlays,
-                            tex,
                             bytes,
                             rect,
-                        ),
-                        None => {
-                            textures::upload_wrist_full(
-                                ctx.capturer.d3d(),
-                                ctx.overlays,
-                                tex,
-                                bytes,
-                            );
-                        }
+                        );
+                    }
+                    None => {
+                        self.ui_bridge
+                            .upload_wrist_full(ctx.capturer.d3d(), ctx.overlays, bytes);
                     }
                 }
             }
             AppCommand::RedrawDesktopBar => {
                 let snap = DesktopBarSnapshot::from_state(ctx.state);
                 let bytes = self.desktop_bar_renderer.render(&snap);
-                if let Some(tex) = self.desktop_bar_texture.as_ref() {
-                    textures::upload_desktop_bar_full(ctx.capturer.d3d(), ctx.overlays, tex, bytes);
-                }
+                self.ui_bridge
+                    .upload_desktop_bar_full(ctx.capturer.d3d(), ctx.overlays, bytes);
             }
             AppCommand::SaveConfigAsync => {
                 let cfg = *ctx.state.effective_config();

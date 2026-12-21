@@ -4,9 +4,10 @@ pub mod desktop_bar_ui;
 pub mod latency;
 pub mod runtime;
 pub mod theme_loader;
+pub mod ui_bridge;
 pub mod wrist_ui;
 
-pub use command_executor::{CommandExecutor, subregion_byte_offset, subregion_row_pitch};
+pub use command_executor::CommandExecutor;
 pub use config_watcher::{
     ConfigLoadError, ConfigWatcher, DEFAULT_POLL_INTERVAL, RuntimeBundle, atomic_write_config,
     file_mtime, load_config_file,
@@ -23,6 +24,7 @@ pub use runtime::{
     sync_monitor_topology, target_frame_interval, wait_for_shutdown_complete,
 };
 pub use theme_loader::{ThemeCatalog, ThemeLoadError, load_themes_file, parse_themes_toml};
+pub use ui_bridge::{UiBridge, rgba_pm_to_bgra_region, subregion_byte_offset, subregion_row_pitch};
 pub use wrist_ui::{
     WRIST_CLOCK_RECT, WRIST_TEX_HEIGHT, WRIST_TEX_WIDTH, WristUiRenderer, WristUiSnapshot,
 };

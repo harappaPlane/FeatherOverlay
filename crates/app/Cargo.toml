@@ -12,6 +12,7 @@ path = "src/main.rs"
 domain = { path = "../domain" }
 platform-win = { path = "../platform-win" }
 vr-openvr = { path = "../vr-openvr" }
+ui-renderer = { path = "../ui-renderer" }
 arc-swap.workspace = true
 serde.workspace = true
 tiny-skia.workspace = true

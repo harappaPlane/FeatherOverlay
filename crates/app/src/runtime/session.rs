@@ -1,7 +1,7 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use domain::{AppConfig, AppState};
+use domain::{AppConfig, AppState, ThemePalette};
 use platform_win::{CapturedTexture, D3dContext, MonitorSnapshot, WgcCapturer, enumerate_monitors};
 use vr_openvr::{OverlayManager, VrContext, VrInputAdapter};
 
@@ -38,6 +38,8 @@ impl RuntimeResources {
         vr_ctx: Arc<VrContext>,
         actions_path: &Path,
         initial_cfg: AppConfig,
+        initial_palette: ThemePalette,
+        initial_generation: u64,
     ) -> Result<(Self, MonitorSnapshot, AppState), AppError> {
         let overlays = OverlayManager::new(Arc::clone(&vr_ctx))?;
         let vr_input = VrInputAdapter::new(&vr_ctx, actions_path)?;
@@ -62,8 +64,13 @@ impl RuntimeResources {
             capturer.start_monitor(hmon)?;
         }
 
-        let executor =
-            CommandExecutor::new(capturer.d3d(), &overlays, initial_cfg.keyboard.layout)?;
+        let executor = CommandExecutor::new(
+            capturer.d3d(),
+            &overlays,
+            initial_cfg.keyboard.layout,
+            initial_palette,
+            initial_generation,
+        )?;
         let resources = Self {
             overlays,
             last_desktop_tex: None,
