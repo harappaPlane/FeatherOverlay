@@ -28,8 +28,16 @@ haptics_intensity = 0.60         # Haptic amplitude multiplier [0.0 ..= 1.0]
 
 [keyboard]
 layout = "jis"                   # "jis" | "us"
+size = "compact"                 # "minimum" | "compact" | "full-size"
 width_meters = 0.8               # Keyboard width (m) [0.3 ..= 2.0]
 tilt_degrees = 25.0              # Upward tilt angle (deg) [0.0 ..= 60.0]
+
+[ui]
+theme = "charcoal"               # Theme name from themes.toml (fallback: "charcoal")
+reduce_transparency = false      # Raise panel_bg alpha to >= 224 and halve glass sheen
+panel_opacity = 1.0              # Panel alpha multiplier [0.3 ..= 1.0]
+border_strength = 1.0            # Border alpha multiplier [0.0 ..= 2.0] (0.0 = borderless)
+show_opacity_button = true       # Show opacity control in desktop window settings
 
 [wrist]
 enabled = true                   # Enable wrist watch UI

@@ -81,6 +81,16 @@ pub enum KeyboardLayoutKind {
     Us,
 }
 
+/// Virtual keyboard size preset.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum KeyboardSize {
+    Minimum,
+    #[default]
+    Compact,
+    FullSize,
+}
+
 /// Low-frequency battery status for a tracked device.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct DeviceBattery {

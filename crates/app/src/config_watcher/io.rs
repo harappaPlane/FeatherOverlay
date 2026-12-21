@@ -32,31 +32,26 @@ impl fmt::Display for ConfigLoadError {
 
 impl std::error::Error for ConfigLoadError {}
 
-/// Reads, parses, and validates `config.toml` with brief retries for transient file locks.
-pub fn load_config_file(path: &Path) -> Result<AppConfig, ConfigLoadError> {
-    let mut last_io_err = None;
-    let mut raw = None;
-
+/// Reads a UTF-8 text file with brief retries for transient file locks.
+pub(crate) fn read_text_with_retry(path: &Path) -> io::Result<String> {
+    let mut last_err = None;
     for attempt in 0..READ_RETRY_ATTEMPTS {
         match fs::read_to_string(path) {
-            Ok(content) => {
-                raw = Some(content);
-                break;
-            }
+            Ok(content) => return Ok(content),
             Err(err) => {
-                last_io_err = Some(err);
+                last_err = Some(err);
                 if attempt + 1 < READ_RETRY_ATTEMPTS {
                     thread::sleep(READ_RETRY_DELAY);
                 }
             }
         }
     }
+    Err(last_err.unwrap_or_else(|| io::Error::other("read retry exhausted")))
+}
 
-    let content = match raw {
-        Some(c) => c,
-        None => return Err(ConfigLoadError::Io(last_io_err.unwrap())),
-    };
-
+/// Reads, parses, and validates `config.toml` with brief retries for transient file locks.
+pub fn load_config_file(path: &Path) -> Result<AppConfig, ConfigLoadError> {
+    let content = read_text_with_retry(path).map_err(ConfigLoadError::Io)?;
     let parsed: AppConfig = toml::from_str(&content).map_err(ConfigLoadError::Parse)?;
     parsed.validate().map_err(ConfigLoadError::Validation)?;
     Ok(parsed)

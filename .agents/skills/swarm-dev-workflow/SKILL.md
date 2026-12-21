@@ -39,8 +39,10 @@ Stage 1（契約フリーズ）・Stage 4（フレッシュ `auditor`）・Stage
 
 `opencode` モードでは **Stage 2〜3 で `swarm add` しない**（`auditor` のみ Stage 4 でフレッシュ起動する）。
 
-1. **タスクファイル書き出し（Stage 1 末尾）**:
+1. **タスクファイル書き出しとクリーン状態の確認（Stage 1 末尾）**:
    - `.tasks/<id>-impl.md` と `.tasks/<id>-test.md`（`.gitignore` 対象）を作成し、Stage 1 の確定契約・所有権・必須異常系を記載する。
+   - **並列実行（`-Action parallel`）を原則とし、初回から `-Action run` で直列実行しない**（`-Action run` は片方のみ失敗した際の再実行や Stage 3 の差し戻し修正に限定する）。
+   - 未追跡・未コミットの前提ファイル（設計書やルート配置ファイル `themes.toml` 等）が作業ツリーにあると `-Action parallel` のクリーンチェックで停止し worktree 側からも参照できないため、Stage 2 着工前に作業ブランチへ事前コミットしてクリーン状態にしてから `-Action parallel` を起動する。
 2. **Stage 2（並列実行 ∥ 自動回収）**:
    - **必ず `BypassSandbox: true`** で以下を実行する（OpenCode のログ出力・API 通信のため）：
      ```powershell
@@ -166,4 +168,5 @@ Stage 1（契約フリーズ）・Stage 4（フレッシュ `auditor`）・Stage
 
 1. `auditor` から `[pass]` を受領し、`scripts/check_quality.ps1` の最終通過とソフト上限（200 行）超過の有無を確認する。
 2. 全ワーカーを `kill` で終了する。
-3. ユーザーへ変更概要・テスト結果・監査結果・該当する実機スモーク確認項目（`docs/todo.md` の P3-08 参照）を報告する。
+3. 作業ブランチをコミット・push し、`develop` 宛の PR を作成する（`main` / `develop` への直接 push は引き続き禁止）。
+4. ユーザーへ変更概要・テスト結果・監査結果・PR URL・該当する実機スモーク確認項目（`docs/todo.md` の P3-08 参照）を報告する。

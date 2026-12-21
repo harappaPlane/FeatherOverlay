@@ -1,5 +1,6 @@
 pub mod io;
 mod poller;
+mod state;
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -13,36 +14,26 @@ use domain::AppConfig;
 pub use self::io::{
     ConfigLoadError, atomic_write_config, file_mtime, load_config_file, retry_io_op,
 };
+pub use self::state::RuntimeBundle;
+
+use crate::theme_loader::ThemeCatalog;
 
 /// Default background polling interval for `config.toml` hot-reload (`1s` per design doc 7.4).
 pub const DEFAULT_POLL_INTERVAL: Duration = Duration::from_secs(1);
 
-pub(super) struct ControlState {
-    pub(super) stop: bool,
-    pub(super) pending_save: Option<AppConfig>,
-}
-
-pub(super) struct SharedControl {
-    pub(super) state: Mutex<ControlState>,
-    pub(super) wake: Condvar,
-    pub(super) reload_count: AtomicU64,
-    pub(super) save_count: AtomicU64,
-}
-
-/// Lock-free `config.toml` holder with a 1-second background polling thread,
+/// Lock-free `config.toml`/`themes.toml` holder with a background polling thread,
 /// atomic write-back for `SaveConfigAsync`, and self-reload mtime suppression.
 pub struct ConfigWatcher {
     path: PathBuf,
+    themes_path: PathBuf,
     store: Arc<ArcSwap<AppConfig>>,
-    control: Arc<SharedControl>,
+    bundle_store: Arc<ArcSwap<RuntimeBundle>>,
+    control: Arc<state::SharedControl>,
     worker: Option<JoinHandle<()>>,
 }
 
 impl ConfigWatcher {
-    /// Starts watching `path` with [`DEFAULT_POLL_INTERVAL`] (1 second).
-    ///
-    /// If `path` does not exist yet, attempts to write a default `config.toml`.
-    /// If `path` exists but has syntax/validation errors, falls back to [`AppConfig::default`].
+    /// Starts watching `path` (and sibling `themes.toml`) with [`DEFAULT_POLL_INTERVAL`].
     #[must_use]
     pub fn start(path: impl Into<PathBuf>) -> Self {
         Self::with_poll_interval(path, DEFAULT_POLL_INTERVAL)
@@ -52,20 +43,46 @@ impl ConfigWatcher {
     #[must_use]
     pub fn with_poll_interval(path: impl Into<PathBuf>, poll_interval: Duration) -> Self {
         let path = path.into();
+        let themes_path = sibling_themes_path(&path);
+        Self::with_paths(path, themes_path, poll_interval)
+    }
+
+    /// Starts watching explicit `config_path` and `themes_path` files.
+    #[must_use]
+    pub fn with_paths(
+        config_path: impl Into<PathBuf>,
+        themes_path: impl Into<PathBuf>,
+        poll_interval: Duration,
+    ) -> Self {
+        let path = config_path.into();
+        let themes_path = themes_path.into();
         let (initial_cfg, initial_mtime) = poller::load_or_init(&path);
+        let (initial_catalog, initial_themes_mtime) = ThemeCatalog::load_or_init(&themes_path);
+        let initial_palette = initial_catalog.resolve(&initial_cfg.ui);
+        let initial_bundle = RuntimeBundle {
+            config: initial_cfg,
+            palette: initial_palette,
+            theme_names: initial_catalog.theme_names(),
+            theme_generation: 0,
+        };
         let store = Arc::new(ArcSwap::from_pointee(initial_cfg));
-        let control = Arc::new(SharedControl {
-            state: Mutex::new(ControlState {
+        let bundle_store = Arc::new(ArcSwap::from_pointee(initial_bundle));
+        let control = Arc::new(state::SharedControl {
+            state: Mutex::new(state::ControlState {
                 stop: false,
                 pending_save: None,
             }),
             wake: Condvar::new(),
+            catalog: Mutex::new(initial_catalog),
             reload_count: AtomicU64::new(0),
             save_count: AtomicU64::new(0),
+            theme_reload_count: AtomicU64::new(0),
         });
 
         let worker_path = path.clone();
+        let worker_themes_path = themes_path.clone();
         let worker_store = Arc::clone(&store);
+        let worker_bundle = Arc::clone(&bundle_store);
         let worker_ctrl = Arc::clone(&control);
         let effective_interval = poll_interval.max(Duration::from_millis(10));
 
@@ -74,10 +91,15 @@ impl ConfigWatcher {
             .spawn(move || {
                 poller::poller_loop(
                     &worker_path,
+                    &worker_themes_path,
                     &worker_store,
+                    &worker_bundle,
                     &worker_ctrl,
                     effective_interval,
-                    initial_mtime,
+                    poller::WatchMtimes {
+                        config: initial_mtime,
+                        themes: initial_themes_mtime,
+                    },
                 );
             }) {
             Ok(handle) => Some(handle),
@@ -91,7 +113,9 @@ impl ConfigWatcher {
 
         Self {
             path,
+            themes_path,
             store,
+            bundle_store,
             control,
             worker: handle,
         }
@@ -101,6 +125,12 @@ impl ConfigWatcher {
     #[must_use]
     pub fn load(&self) -> Guard<Arc<AppConfig>> {
         self.store.load()
+    }
+
+    /// Returns a lock-free guard to the resolved [`RuntimeBundle`].
+    #[must_use]
+    pub fn load_bundle(&self) -> Guard<Arc<RuntimeBundle>> {
+        self.bundle_store.load()
     }
 
     /// Returns a shared reference to the underlying [`ArcSwap<AppConfig>`].
@@ -115,17 +145,23 @@ impl ConfigWatcher {
         &self.path
     }
 
-    /// Immediately updates the in-memory `ArcSwap<AppConfig>` and schedules an
-    /// asynchronous atomic write-back on the background poller thread.
+    /// Returns the watched `themes.toml` path.
+    #[must_use]
+    pub fn themes_path(&self) -> &Path {
+        &self.themes_path
+    }
+
+    /// Immediately updates in-memory config and runtime bundle, then schedules
+    /// an asynchronous atomic write-back on the background poller thread.
     pub fn request_save(&self, cfg: AppConfig) {
-        self.store.store(Arc::new(cfg));
+        state::publish_config(cfg, &self.store, &self.bundle_store, &self.control);
         if let Ok(mut guard) = self.control.state.lock() {
             guard.pending_save = Some(cfg);
             self.control.wake.notify_one();
         }
     }
 
-    /// Returns the number of successful external hot-reloads performed so far.
+    /// Returns the number of successful external config hot-reloads performed so far.
     #[must_use]
     pub fn reload_count(&self) -> u64 {
         self.control.reload_count.load(Ordering::Acquire)
@@ -135,6 +171,19 @@ impl ConfigWatcher {
     #[must_use]
     pub fn save_count(&self) -> u64 {
         self.control.save_count.load(Ordering::Acquire)
+    }
+
+    /// Returns the number of successful external theme hot-reloads performed so far.
+    #[must_use]
+    pub fn theme_reload_count(&self) -> u64 {
+        self.control.theme_reload_count.load(Ordering::Acquire)
+    }
+}
+
+fn sibling_themes_path(config_path: &Path) -> PathBuf {
+    match config_path.parent() {
+        Some(parent) if !parent.as_os_str().is_empty() => parent.join("themes.toml"),
+        _ => PathBuf::from("themes.toml"),
     }
 }
 

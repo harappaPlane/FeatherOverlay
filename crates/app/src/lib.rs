@@ -3,12 +3,13 @@ pub mod config_watcher;
 pub mod desktop_bar_ui;
 pub mod latency;
 pub mod runtime;
+pub mod theme_loader;
 pub mod wrist_ui;
 
 pub use command_executor::{CommandExecutor, subregion_byte_offset, subregion_row_pitch};
 pub use config_watcher::{
-    ConfigLoadError, ConfigWatcher, DEFAULT_POLL_INTERVAL, atomic_write_config, file_mtime,
-    load_config_file,
+    ConfigLoadError, ConfigWatcher, DEFAULT_POLL_INTERVAL, RuntimeBundle, atomic_write_config,
+    file_mtime, load_config_file,
 };
 pub use desktop_bar_ui::{
     DESKTOP_BAR_TEX_HEIGHT, DESKTOP_BAR_TEX_WIDTH, DesktopBarRenderer, DesktopBarSnapshot,
@@ -21,6 +22,7 @@ pub use runtime::{
     resolve_runtime_path, run, should_refresh_monitors, should_restart_wgc, strip_verbatim_prefix,
     sync_monitor_topology, target_frame_interval, wait_for_shutdown_complete,
 };
+pub use theme_loader::{ThemeCatalog, ThemeLoadError, load_themes_file, parse_themes_toml};
 pub use wrist_ui::{
     WRIST_CLOCK_RECT, WRIST_TEX_HEIGHT, WRIST_TEX_WIDTH, WristUiRenderer, WristUiSnapshot,
 };
