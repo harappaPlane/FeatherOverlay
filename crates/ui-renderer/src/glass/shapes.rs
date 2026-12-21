@@ -1,0 +1,138 @@
+use domain::{Rgba8, ThemePalette};
+use tiny_skia::{FillRule, LineCap, LineJoin, Paint, PathBuilder, Stroke, Transform};
+
+use super::{GlassSurface, RectF, rounded_rect_path, to_color};
+use crate::{FontCache, FontRole, IconId};
+
+impl GlassSurface {
+    /// Draws a filled rounded rectangle with optional stroke into the work buffer.
+    pub fn draw_rounded_rect(
+        &mut self,
+        rect: RectF,
+        radius: f32,
+        fill: Rgba8,
+        stroke: Option<(Rgba8, f32)>,
+    ) {
+        if !rect.is_valid() || !radius.is_finite() {
+            return;
+        }
+        let Some(sk_rect) = rect.to_skia() else {
+            return;
+        };
+        let Some(path) = rounded_rect_path(sk_rect, radius.max(0.0)) else {
+            return;
+        };
+        let mut paint = Paint {
+            anti_alias: true,
+            ..Paint::default()
+        };
+        paint.set_color(to_color(fill));
+        self.work.fill_path(
+            &path,
+            &paint,
+            FillRule::Winding,
+            Transform::identity(),
+            None,
+        );
+        if let Some((color, width)) = stroke
+            && width.is_finite()
+            && width > 0.0
+        {
+            paint.set_color(to_color(color));
+            let stroke = Stroke {
+                width,
+                line_cap: LineCap::Round,
+                line_join: LineJoin::Round,
+                ..Stroke::default()
+            };
+            self.work
+                .stroke_path(&path, &paint, &stroke, Transform::identity(), None);
+        }
+    }
+
+    /// Draws a pill (fully rounded capsule) with optional stroke.
+    pub fn draw_pill(&mut self, rect: RectF, fill: Rgba8, stroke: Option<(Rgba8, f32)>) {
+        if !rect.is_valid() {
+            return;
+        }
+        let radius = rect.width.min(rect.height) * 0.5;
+        self.draw_rounded_rect(rect, radius, fill, stroke);
+    }
+
+    /// Draws a filled circle into the work buffer.
+    pub fn draw_circle(&mut self, cx: f32, cy: f32, radius: f32, fill: Rgba8) {
+        if !cx.is_finite() || !cy.is_finite() || !radius.is_finite() || radius <= 0.0 {
+            return;
+        }
+        let mut pb = PathBuilder::new();
+        pb.push_circle(cx, cy, radius);
+        if let Some(path) = pb.finish() {
+            let mut paint = Paint {
+                anti_alias: true,
+                ..Paint::default()
+            };
+            paint.set_color(to_color(fill));
+            self.work.fill_path(
+                &path,
+                &paint,
+                FillRule::Winding,
+                Transform::identity(),
+                None,
+            );
+        }
+    }
+
+    /// Draws a slider track, active fill, and circular knob.
+    pub fn draw_slider(&mut self, rect: RectF, ratio: f32, palette: &ThemePalette) {
+        if !rect.is_valid() {
+            return;
+        }
+        let ratio = if ratio.is_finite() {
+            ratio.clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        self.draw_pill(rect, palette.surface_muted, None);
+        let active_w = rect.width * ratio;
+        if active_w > 0.0 {
+            self.draw_pill(
+                RectF::new(rect.x, rect.y, active_w, rect.height),
+                palette.accent,
+                None,
+            );
+        }
+        let cx = rect.x + rect.width * ratio;
+        let cy = rect.y + rect.height * 0.5;
+        let knob_r = (rect.height * 0.75).max(2.0);
+        self.draw_circle(cx, cy, knob_r, palette.text_primary);
+    }
+
+    /// Draws a bundled vector icon into the work buffer.
+    pub fn draw_icon(
+        &mut self,
+        icon: IconId,
+        x: f32,
+        y: f32,
+        size: f32,
+        stroke_width: f32,
+        color: Rgba8,
+    ) {
+        crate::icons::draw_icon_on(&mut self.work, icon, x, y, size, stroke_width, color);
+    }
+
+    /// Draws a single line of text into the work buffer and returns its advance.
+    #[allow(clippy::too_many_arguments)]
+    pub fn draw_text(
+        &mut self,
+        fonts: &mut FontCache,
+        role: FontRole,
+        px: f32,
+        text: &str,
+        x: f32,
+        baseline_y: f32,
+        color: Rgba8,
+        shadow: Option<Rgba8>,
+    ) -> f32 {
+        fonts.draw_text_on(&mut self.work, role, px, text, x, baseline_y, color, shadow)
+    }
+}

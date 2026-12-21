@@ -83,10 +83,18 @@ pub fn run(opts: CliOptions) -> Result<(), AppError> {
     }
 
     let config_watcher = ConfigWatcher::start(&config_path);
-    let initial_cfg = **config_watcher.load();
+    let (initial_cfg, initial_palette, initial_generation) = {
+        let bundle = config_watcher.load_bundle();
+        (bundle.config, bundle.palette, bundle.theme_generation)
+    };
     let timer = HighResTimer::new()?;
-    let (mut res, mut monitors, mut state) =
-        RuntimeResources::init(vr_ctx, &actions_path, initial_cfg)?;
+    let (mut res, mut monitors, mut state) = RuntimeResources::init(
+        vr_ctx,
+        &actions_path,
+        initial_cfg,
+        initial_palette,
+        initial_generation,
+    )?;
 
     let mut battery_poller = BatteryPoller::new(initial_cfg.wrist.battery_poll_sec as u32);
     let mut cmd_buffer = new_command_buffer();
@@ -112,9 +120,17 @@ pub fn run(opts: CliOptions) -> Result<(), AppError> {
         last_tick = tick_start;
         frame_index = frame_index.wrapping_add(1);
 
-        let cfg = config_watcher.load();
+        let bundle = config_watcher.load_bundle();
+        let cfg = &bundle.config;
         if res.vr_ctx.poll_events() == VrEventAction::Quit {
             break;
+        }
+        if res
+            .executor
+            .sync_theme(bundle.palette, bundle.theme_generation)
+        {
+            state.wrist.dirty = true;
+            state.desktop_bar.dirty = true;
         }
 
         res.capturer.recycle_delayed_releases(frame_index);
@@ -126,7 +142,7 @@ pub fn run(opts: CliOptions) -> Result<(), AppError> {
         let Some(clock_hms) = poll_input_and_tick(
             &mut res,
             &mut state,
-            &cfg,
+            cfg,
             FramePollInput {
                 now_ms,
                 dt_secs,

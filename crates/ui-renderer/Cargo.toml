@@ -1,0 +1,10 @@
+[package]
+name = "ui-renderer"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+domain = { path = "../domain" }
+tiny-skia.workspace = true
+fontdue.workspace = true

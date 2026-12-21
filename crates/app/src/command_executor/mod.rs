@@ -1,19 +1,18 @@
 mod dispatch;
-mod textures;
 
-use domain::{AppCommand, AppState, KeyboardLayoutKind};
+use domain::{AppCommand, AppState, KeyboardLayoutKind, ThemePalette};
 use platform_win::{
     CapturedTexture, D3dContext, MonitorSnapshot, PlatformResult, WgcCapturer, WinInputSender,
 };
 use vr_openvr::{KeyboardRenderer, OverlayManager, VrContext, VrInputAdapter};
-use windows::Win32::Graphics::Direct3D11::ID3D11Texture2D;
 
 use crate::config_watcher::ConfigWatcher;
 use crate::desktop_bar_ui::DesktopBarRenderer;
+use crate::ui_bridge::UiBridge;
 use crate::wrist_ui::WristUiRenderer;
 
 use self::dispatch::DispatchCtx;
-pub use self::textures::{subregion_byte_offset, subregion_row_pitch};
+pub use crate::ui_bridge::{subregion_byte_offset, subregion_row_pitch};
 
 /// Concrete imperative-shell dispatcher translating [`AppCommand`] slices directly
 /// to `platform-win`, `vr-openvr`, `WristUiRenderer`, and `ConfigWatcher`.
@@ -22,22 +21,23 @@ pub struct CommandExecutor {
     keyboard_renderer: KeyboardRenderer,
     wrist_renderer: WristUiRenderer,
     desktop_bar_renderer: DesktopBarRenderer,
-    keyboard_texture: Option<ID3D11Texture2D>,
-    wrist_texture: Option<ID3D11Texture2D>,
-    desktop_bar_texture: Option<ID3D11Texture2D>,
+    ui_bridge: UiBridge,
 }
 
 impl CommandExecutor {
-    /// Initializes UI renderers and allocates initial D3D11 BGRA8 textures.
+    /// Initializes UI renderers, theme state, and initial D3D11 BGRA8 textures.
     pub fn new(
         d3d: &D3dContext,
         overlays: &OverlayManager,
         layout: KeyboardLayoutKind,
+        initial_palette: ThemePalette,
+        initial_generation: u64,
     ) -> PlatformResult<Self> {
         let keyboard_renderer = KeyboardRenderer::new(layout);
         let wrist_renderer = WristUiRenderer::new();
         let desktop_bar_renderer = DesktopBarRenderer::new();
-        let (keyboard_texture, wrist_texture, desktop_bar_texture) = textures::create_ui_textures(
+        let mut ui_bridge = UiBridge::new(initial_palette, initial_generation);
+        ui_bridge.init_legacy_textures(
             d3d,
             overlays,
             &keyboard_renderer,
@@ -50,10 +50,13 @@ impl CommandExecutor {
             keyboard_renderer,
             wrist_renderer,
             desktop_bar_renderer,
-            keyboard_texture: Some(keyboard_texture),
-            wrist_texture: Some(wrist_texture),
-            desktop_bar_texture: Some(desktop_bar_texture),
+            ui_bridge,
         })
+    }
+
+    /// Synchronizes the active theme palette/generation and reports whether UI redraw is needed.
+    pub fn sync_theme(&mut self, palette: ThemePalette, generation: u64) -> bool {
+        self.ui_bridge.sync_theme(palette, generation)
     }
 
     /// Releases any held mouse buttons or keyboard scancodes immediately.
@@ -63,17 +66,13 @@ impl CommandExecutor {
 
     /// Releases keyboard, wrist, and desktop bar D3D11 textures (must run before recreating the D3D11 device).
     pub fn release_ui_textures(&mut self) {
-        self.keyboard_texture = None;
-        self.wrist_texture = None;
-        self.desktop_bar_texture = None;
+        self.ui_bridge.release_textures();
     }
 
     /// Returns `true` when UI D3D11 textures were released and need rebuilding on the current device.
     #[must_use]
-    pub const fn needs_ui_texture_rebuild(&self) -> bool {
-        self.keyboard_texture.is_none()
-            || self.wrist_texture.is_none()
-            || self.desktop_bar_texture.is_none()
+    pub fn needs_ui_texture_rebuild(&self) -> bool {
+        self.ui_bridge.needs_rebuild()
     }
 
     /// Recreates keyboard, wrist, and desktop bar D3D11 textures after a D3D11 device-lost recovery.
@@ -82,17 +81,13 @@ impl CommandExecutor {
         d3d: &D3dContext,
         overlays: &OverlayManager,
     ) -> PlatformResult<()> {
-        let (kb_tex, wrist_tex, bar_tex) = textures::create_ui_textures(
+        self.ui_bridge.rebuild_legacy_textures(
             d3d,
             overlays,
             &self.keyboard_renderer,
             &self.wrist_renderer,
             &self.desktop_bar_renderer,
-        )?;
-        self.keyboard_texture = Some(kb_tex);
-        self.wrist_texture = Some(wrist_tex);
-        self.desktop_bar_texture = Some(bar_tex);
-        Ok(())
+        )
     }
 
     /// Dispatches all commands emitted by a single `AppState::tick`, batching
