@@ -5,6 +5,7 @@ pub(super) fn validate_config(cfg: &AppConfig) -> Result<(), ConfigError> {
     let p = &cfg.performance;
     let i = &cfg.input;
     let k = &cfg.keyboard;
+    let u = &cfg.ui;
     let w = &cfg.wrist;
 
     check_f32(&[
@@ -32,6 +33,8 @@ pub(super) fn validate_config(cfg: &AppConfig) -> Result<(), ConfigError> {
         ("input.haptics_intensity", i.haptics_intensity, 0.0, 1.0),
         ("keyboard.width_meters", k.width_meters, 0.3, 2.0),
         ("keyboard.tilt_degrees", k.tilt_degrees, 0.0, 60.0),
+        ("ui.panel_opacity", u.panel_opacity, 0.3, 1.0),
+        ("ui.border_strength", u.border_strength, 0.0, 2.0),
         ("wrist.width_meters", w.width_meters, 0.06, 0.25),
         ("wrist.offset_x", w.offset_x, -1.0, 1.0),
         ("wrist.offset_y", w.offset_y, -1.0, 1.0),
@@ -68,6 +71,9 @@ pub(super) fn validate_config(cfg: &AppConfig) -> Result<(), ConfigError> {
     }
     if w.hide_angle_deg + 1e-5 < w.show_angle_deg + 5.0 {
         return inv("hide_angle_deg must be >= show_angle_deg + 5.0");
+    }
+    if u.theme.trim().is_empty() {
+        return inv("ui.theme must not be empty");
     }
     Ok(())
 }

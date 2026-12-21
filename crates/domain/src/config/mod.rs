@@ -1,9 +1,11 @@
+mod ui;
 mod validate;
 
 use core::fmt;
 use serde::{Deserialize, Serialize};
 
-use crate::types::{Hand, KeyboardLayoutKind};
+pub use self::ui::{ThemeName, UiConfig, default_theme_name};
+use crate::types::{Hand, KeyboardLayoutKind, KeyboardSize};
 
 /// Validation failure for [`AppConfig`] and its sub-configurations.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -107,6 +109,7 @@ impl Default for InputConfig {
 #[serde(default)]
 pub struct KeyboardConfig {
     pub layout: KeyboardLayoutKind,
+    pub size: KeyboardSize,
     pub width_meters: f32,
     pub tilt_degrees: f32,
 }
@@ -115,6 +118,7 @@ impl Default for KeyboardConfig {
     fn default() -> Self {
         Self {
             layout: KeyboardLayoutKind::Jis,
+            size: KeyboardSize::Compact,
             width_meters: 0.8,
             tilt_degrees: 25.0,
         }
@@ -166,6 +170,7 @@ pub struct AppConfig {
     pub performance: PerformanceConfig,
     pub input: InputConfig,
     pub keyboard: KeyboardConfig,
+    pub ui: UiConfig,
     pub wrist: WristConfig,
 }
 
