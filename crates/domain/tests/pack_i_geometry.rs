@@ -66,8 +66,10 @@ fn monitor_layout_filters_degenerate_rects_and_initial_monitor_uses_primary() {
     assert_eq!(layout.primary_index(), 1);
     let mut cfg = AppConfig::default();
     cfg.display.initial_monitor = 99;
-    let state = AppState::new(cfg, layout);
-    assert_eq!(state.current_monitor_idx, 1);
+    let mut state = AppState::new(cfg, layout);
+    let mut cmds = new_command_buffer();
+    let wid = state.add_window(Affine3A::IDENTITY, &mut cmds).unwrap();
+    assert_eq!(state.window(wid).unwrap().monitor_idx, 0);
 }
 
 #[test]
@@ -168,6 +170,7 @@ fn pointer_scroll_saturates_and_non_desktop_hover_clears_accum() {
     cfg.wrist.enabled = false;
     let mut state = AppState::new(cfg, single_monitor());
     let mut cmds = new_command_buffer();
+    common::ensure_window_zero(&mut state, &mut cmds);
     let toggle = ControllerSample {
         valid: true,
         toggle_keyboard: true,

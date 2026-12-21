@@ -1,9 +1,12 @@
-use domain::{LASER_WIDTH_METERS, LaserVisual, MAX_RAY_LENGTH, math::laser_uv_v_max};
+use domain::{LASER_WIDTH_METERS, LaserVisual, MAX_RAY_LENGTH, Rgba8, math::laser_uv_v_max};
 use glam::{Affine3A, Mat3, Vec3};
 
 use crate::error::{VrError, VrResult};
 use crate::openvr_capi::{VR_IVROverlay_FnTable, VROverlayHandle_t, VRTextureBounds_t};
-pub use crate::overlay::laser_tex::{generate_laser_beam_rgba, generate_laser_dot_rgba};
+pub use crate::overlay::laser_tex::{
+    DEFAULT_LASER_COLOR, generate_laser_beam_rgba, generate_laser_beam_rgba_colored,
+    generate_laser_dot_rgba, generate_laser_dot_rgba_colored,
+};
 pub use crate::overlay::laser_visibility::{
     LaserVisibilityCache, apply_laser_visual_cached, apply_laser_visual_cached_opts,
 };
@@ -138,15 +141,18 @@ pub unsafe fn apply_laser_visual(
     }
     Ok(())
 }
-/// Uploads the 2-split laser beam (`2 x 4000`, `4mm` wide) and hit dot (`32 x 32`, `12mm` wide).
-pub(crate) unsafe fn init_laser_overlays(
+/// Uploads themed 2-split laser beam (`2 x 4000`) and hit dot (`32 x 32`) RGBA8 textures.
+///
+/// # Safety
+/// `overlay_fn` must point to a valid initialized `VR_IVROverlay_FnTable`.
+pub unsafe fn set_laser_color_textures(
     overlay_fn: *const VR_IVROverlay_FnTable,
     laser_handle: VROverlayHandle_t,
     laser_dot_handle: VROverlayHandle_t,
+    color: Rgba8,
 ) -> VrResult<()> {
-    let mut beam = generate_laser_beam_rgba(LASER_TEX_WIDTH, LASER_TEX_HEIGHT);
-    let bounds = laser_texture_bounds(0.0);
-    let mut dot = generate_laser_dot_rgba(LASER_DOT_TEX_SIZE);
+    let mut beam = generate_laser_beam_rgba_colored(LASER_TEX_WIDTH, LASER_TEX_HEIGHT, color);
+    let mut dot = generate_laser_dot_rgba_colored(LASER_DOT_TEX_SIZE, color);
     unsafe {
         set_overlay_raw_rgba(
             overlay_fn,
@@ -155,8 +161,6 @@ pub(crate) unsafe fn init_laser_overlays(
             LASER_TEX_WIDTH,
             LASER_TEX_HEIGHT,
         )?;
-        set_overlay_texture_bounds(overlay_fn, laser_handle, &bounds)?;
-        set_width(overlay_fn, laser_handle, LASER_QUAD_WIDTH_METERS)?;
         set_overlay_raw_rgba(
             overlay_fn,
             laser_dot_handle,
@@ -164,6 +168,26 @@ pub(crate) unsafe fn init_laser_overlays(
             LASER_DOT_TEX_SIZE,
             LASER_DOT_TEX_SIZE,
         )?;
+    }
+    Ok(())
+}
+
+/// Uploads the 2-split laser beam (`2 x 4000`, `4mm` wide) and hit dot (`32 x 32`, `12mm` wide).
+pub(crate) unsafe fn init_laser_overlays(
+    overlay_fn: *const VR_IVROverlay_FnTable,
+    laser_handle: VROverlayHandle_t,
+    laser_dot_handle: VROverlayHandle_t,
+) -> VrResult<()> {
+    let bounds = laser_texture_bounds(0.0);
+    unsafe {
+        set_laser_color_textures(
+            overlay_fn,
+            laser_handle,
+            laser_dot_handle,
+            DEFAULT_LASER_COLOR,
+        )?;
+        set_overlay_texture_bounds(overlay_fn, laser_handle, &bounds)?;
+        set_width(overlay_fn, laser_handle, LASER_QUAD_WIDTH_METERS)?;
         set_width(overlay_fn, laser_dot_handle, LASER_DOT_WIDTH_METERS)?;
     }
     Ok(())

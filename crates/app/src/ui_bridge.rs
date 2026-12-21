@@ -1,13 +1,15 @@
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use domain::{KeyboardLayoutKind, KeyboardSize, OverlayId, ThemePalette};
+use domain::{KeyboardLayoutKind, KeyboardSize, MAX_DESKTOP_WINDOWS, OverlayId, ThemePalette};
 use platform_win::{D3dContext, DelayedReleaseQueue};
-use ui_renderer::{DirtyRect, FontCache, KeyboardRenderer, RenderOutput, WristRenderer};
+use ui_renderer::{
+    DesktopBarRenderer, DirtyRect, FontCache, KeyboardRenderer, RenderOutput, WristRenderer,
+};
 use vr_openvr::OverlayManager;
 use windows::Win32::Graphics::Direct3D11::ID3D11Texture2D;
 
+mod desktop_bar;
 mod keyboard;
-mod legacy;
 mod upload;
 mod wrist;
 
@@ -86,7 +88,10 @@ pub struct UiBridge {
     keyboard_texture: Option<ID3D11Texture2D>,
     keyboard_delayed_releases: DelayedReleaseQueue<ID3D11Texture2D>,
     wrist_texture: Option<ID3D11Texture2D>,
-    desktop_bar_texture: Option<ID3D11Texture2D>,
+    desktop_bar_renderers: [Option<DesktopBarRenderer>; MAX_DESKTOP_WINDOWS],
+    desktop_bar_textures: [Option<ID3D11Texture2D>; MAX_DESKTOP_WINDOWS],
+    desktop_bar_delayed_releases: DelayedReleaseQueue<ID3D11Texture2D>,
+    last_frame_index: u64,
 }
 
 impl UiBridge {
@@ -120,13 +125,18 @@ impl UiBridge {
             keyboard_texture: None,
             keyboard_delayed_releases: DelayedReleaseQueue::default(),
             wrist_texture: None,
-            desktop_bar_texture: None,
+            desktop_bar_renderers: [const { None }; MAX_DESKTOP_WINDOWS],
+            desktop_bar_textures: [const { None }; MAX_DESKTOP_WINDOWS],
+            desktop_bar_delayed_releases: DelayedReleaseQueue::default(),
+            last_frame_index: 0,
         }
     }
 
-    /// Drops retired keyboard D3D11 textures whose 3-frame retention window has elapsed.
+    /// Drops retired UI D3D11 textures whose 3-frame retention window has elapsed.
     pub fn recycle_delayed_releases(&mut self, frame_index: u64) -> usize {
+        self.last_frame_index = frame_index;
         self.keyboard_delayed_releases.recycle(frame_index)
+            + self.desktop_bar_delayed_releases.recycle(frame_index)
     }
 
     /// Updates the active theme state and reports whether a repaint is required.

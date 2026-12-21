@@ -1,11 +1,9 @@
 use glam::{Affine3A, Vec3};
 
 use crate::commands::{AppCommand, CommandBuffer, emit_haptic};
-use crate::desktop_bar::{
-    DESKTOP_BAR_ASPECT_RATIO, DESKTOP_BAR_WIDTH_METERS, hit_test_desktop_bar,
-};
+use crate::desktop_bar::hit_test_desktop_bar;
 use crate::math::{self, RayHit};
-use crate::types::{ControllerSample, DesktopBarAction, Hand, HapticKind, LaserVisual};
+use crate::types::{ControllerSample, DesktopBarAction, Hand, HapticKind, LaserVisual, WindowId};
 
 use super::{AppState, InteractionMode};
 
@@ -25,73 +23,38 @@ fn infer_hand(state: &AppState, ctrl: &ControllerSample) -> Hand {
     }
 }
 
-/// Raycasts a controller against the desktop control bar and returns an actionable hit.
+/// Raycasts a controller against all desktop control bars and returns the closest actionable hit.
 #[must_use]
 pub fn raycast_desktop_bar(
     state: &AppState,
     ctrl: &ControllerSample,
-) -> Option<(RayHit, DesktopBarAction)> {
-    raycast_desktop_bar_for_hand(state, infer_hand(state, ctrl), ctrl)
+) -> Option<(WindowId, RayHit, DesktopBarAction)> {
+    state.raycast_desktop_bars(infer_hand(state, ctrl), ctrl)
 }
 
-pub(super) fn raycast_desktop_bar_for_hand(
-    state: &AppState,
-    hand: Hand,
-    ctrl: &ControllerSample,
-) -> Option<(RayHit, DesktopBarAction)> {
-    if !state.desktop_visible || !ctrl.valid {
-        return None;
-    }
-    let (origin, dir) = state.controller_ray_for(hand, ctrl);
-    let width = DESKTOP_BAR_WIDTH_METERS;
-    let height = width / DESKTOP_BAR_ASPECT_RATIO;
-    let hit = math::ray_intersect_overlay(origin, dir, state.desktop_bar_pose, width, height)?;
-    let action = hit_test_desktop_bar(
-        hit.uv,
-        state.desktop_bar.locked,
-        state.desktop_bar.picker_open,
-        state.monitor_layout.monitors.len(),
-    )?;
-    Some((hit, action))
-}
-
-fn execute_bar_action(state: &mut AppState, action: DesktopBarAction, out: &mut CommandBuffer) {
+fn execute_bar_action(
+    state: &mut AppState,
+    window_id: WindowId,
+    action: DesktopBarAction,
+    out: &mut CommandBuffer,
+) {
     match action {
-        DesktopBarAction::ToggleLock => {
-            state.desktop_bar.locked = !state.desktop_bar.locked;
-            if state.desktop_bar.locked {
-                state.desktop_bar.picker_open = false;
-                state.cancel_active_interaction(out);
-                state
-                    .keyboard
-                    .release_all(state.config.keyboard.layout, out);
-                state.pointer.reset_hover();
-                out.push(AppCommand::ReleaseAllInputs);
-            }
-            state.desktop_bar.dirty = true;
-        }
-        DesktopBarAction::ToggleMonitorPicker => {
-            if !state.desktop_bar.locked {
-                state.desktop_bar.picker_open = !state.desktop_bar.picker_open;
-                if state.desktop_bar.picker_open && state.keyboard_visible {
-                    state.set_keyboard_visible(false, out);
-                }
-                state.desktop_bar.dirty = true;
-            }
-        }
-        DesktopBarAction::SelectMonitor(index) => {
-            if !state.desktop_bar.locked {
-                state.desktop_bar.picker_open = false;
-                state.switch_to_monitor(index, out);
-                state.desktop_bar.dirty = true;
-            }
+        DesktopBarAction::ToggleLock => state.toggle_window_lock(window_id, out),
+        DesktopBarAction::ToggleSettings => state.toggle_window_settings(window_id, out),
+        DesktopBarAction::DeleteWindow => state.delete_window(window_id, out),
+        DesktopBarAction::SelectMonitor(idx) => state.set_window_monitor(window_id, idx, out),
+        DesktopBarAction::SetFps(fps) => state.set_window_fps(window_id, fps, out),
+        DesktopBarAction::SetOpacityPercent(pct) => {
+            state.set_window_opacity(window_id, pct, out);
         }
     }
 }
 
-/// Processes pointer hover/click on the desktop control bar while isolating OS input.
+/// Processes pointer hover/click on a window's desktop control bar while isolating OS input.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn step_bar_hit(
     state: &mut AppState,
+    window_id: WindowId,
     hand: Hand,
     ctrl: &ControllerSample,
     hit: RayHit,
@@ -99,26 +62,40 @@ pub(super) fn step_bar_hit(
     hmd_pose: Affine3A,
     out: &mut CommandBuffer,
 ) -> LaserVisual {
+    let Some(win) = state.window(window_id).copied() else {
+        return LaserVisual::default();
+    };
     let monitor_count = state.monitor_layout.monitors.len();
-    let prev_hovered = state.desktop_bar.hovered;
+    let prev_hovered = win.bar.hovered;
     let mut hovered = hit_test_desktop_bar(
         hit.uv,
-        state.desktop_bar.locked,
-        state.desktop_bar.picker_open,
+        win.locked,
+        state.is_settings_open(window_id),
         monitor_count,
     );
     let mut pressed = match state.mode {
         InteractionMode::BarInteracting {
             hand: prev_hand,
+            window_id: prev_wid,
             pressed,
             ..
-        } if prev_hand == hand => pressed,
+        } if prev_hand == hand && prev_wid == window_id => pressed,
         _ => None,
     };
+    let mut dragging_opacity = false;
     let mut confirmed = false;
 
     if pressed.is_none() && trigger_rising {
-        pressed = hovered;
+        if let Some(action) = hovered {
+            if state.gather_active {
+                state.commit_gather(window_id, out);
+            }
+            pressed = Some(action);
+            if let DesktopBarAction::SetOpacityPercent(pct) = action {
+                state.set_window_opacity(window_id, pct, out);
+                dragging_opacity = true;
+            }
+        }
     } else if pressed.is_some() && !ctrl.trigger_value.is_finite() {
         pressed = None;
     } else if pressed.is_some()
@@ -128,12 +105,15 @@ pub(super) fn step_bar_hit(
     {
         emit_haptic(state, hand, HapticKind::ButtonConfirm, out);
         confirmed = true;
-        execute_bar_action(state, action, out);
+        execute_bar_action(state, window_id, action, out);
+        let Some(updated) = state.window(window_id).copied() else {
+            return LaserVisual::default();
+        };
         let count = state.monitor_layout.monitors.len();
         hovered = hit_test_desktop_bar(
             hit.uv,
-            state.desktop_bar.locked,
-            state.desktop_bar.picker_open,
+            updated.locked,
+            state.is_settings_open(window_id),
             count,
         );
     }
@@ -141,36 +121,50 @@ pub(super) fn step_bar_hit(
     if !confirmed && prev_hovered != hovered && hovered.is_some() {
         emit_haptic(state, hand, HapticKind::HoverTick, out);
     }
-    if state.desktop_bar.hovered != hovered || state.desktop_bar.pressed != pressed {
-        state.desktop_bar.hovered = hovered;
-        state.desktop_bar.pressed = pressed;
-        state.desktop_bar.dirty = true;
+    if let Some(w) = state.window_mut(window_id)
+        && (w.bar.hovered != hovered || w.bar.pressed != pressed)
+    {
+        w.bar.hovered = hovered;
+        w.bar.pressed = pressed;
+        w.bar.dirty = true;
     }
     state.mode = InteractionMode::BarInteracting {
         hand,
+        window_id,
         hovered,
         pressed,
+        dragging_opacity,
     };
     let (origin, dir) = state.controller_ray_for(hand, ctrl);
     math::compute_laser_visual(origin, dir, Vec3::from(hmd_pose.translation), Some(hit))
 }
 
-/// Clears residual hover/press state when the bar is not the active interaction target.
+/// Clears residual hover/press state on every bar that is not the active interaction target.
 pub fn clear_bar_interaction(state: &mut AppState) {
-    if matches!(state.mode, InteractionMode::BarInteracting { .. }) {
-        return;
-    }
-    if state.desktop_bar.hovered.is_some() || state.desktop_bar.pressed.is_some() {
-        state.desktop_bar.hovered = None;
-        state.desktop_bar.pressed = None;
-        state.desktop_bar.dirty = true;
+    let active_wid = match state.mode {
+        InteractionMode::BarInteracting { window_id, .. } => Some(window_id),
+        _ => None,
+    };
+    for slot in &mut state.windows {
+        let Some(win) = slot else { continue };
+        if Some(win.id) != active_wid && (win.bar.hovered.is_some() || win.bar.pressed.is_some()) {
+            win.bar.hovered = None;
+            win.bar.pressed = None;
+            win.bar.dirty = true;
+        }
     }
 }
 
-/// Flushes a pending `RedrawDesktopBar` command when the bar is dirty and visible.
+/// Flushes pending `RedrawDesktopBar(window_id)` commands for all dirty visible windows.
 pub fn flush_bar_redraw(state: &mut AppState, out: &mut CommandBuffer) {
-    if state.desktop_visible && state.desktop_bar.dirty {
-        state.desktop_bar.dirty = false;
-        out.push(AppCommand::RedrawDesktopBar);
+    if !state.desktop_visible {
+        return;
+    }
+    for slot in &mut state.windows {
+        let Some(win) = slot else { continue };
+        if win.bar.dirty {
+            win.bar.dirty = false;
+            out.push(AppCommand::RedrawDesktopBar(win.id));
+        }
     }
 }

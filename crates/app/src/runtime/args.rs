@@ -129,15 +129,15 @@ pub fn cli_version() -> &'static str {
     concat!("vr-overlay ", env!("CARGO_PKG_VERSION"))
 }
 
-/// Returns `true` when any interactive overlay (desktop, keyboard, or wrist UI) is visible
-/// and the main loop should run at `input_fps` rather than `idle_fps`.
+/// Returns `true` when any interactive overlay (visible desktop window, keyboard, or wrist UI)
+/// is visible and the main loop should run at `input_fps` rather than `idle_fps`.
 #[must_use]
 pub const fn is_active_loop_mode(
-    desktop_visible: bool,
+    visible_desktop_windows: usize,
     keyboard_visible: bool,
     wrist_visible: bool,
 ) -> bool {
-    desktop_visible || keyboard_visible || wrist_visible
+    visible_desktop_windows > 0 || keyboard_visible || wrist_visible
 }
 
 /// Computes the target main-loop frame interval based on whether active interaction mode is on.

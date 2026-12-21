@@ -1,7 +1,6 @@
 use glam::Affine3A;
 
 use crate::commands::{AppCommand, CommandBuffer};
-use crate::desktop_bar::desktop_bar_relative_pose;
 use crate::keyboard_layout::{KeyboardLayout, LayoutSpec};
 use crate::math;
 use crate::types::{ControllerSample, FrameInput, Hand, LaserVisual, OverlayId};
@@ -63,7 +62,7 @@ impl AppState {
             InteractionMode::Grabbing { hand, .. }
             | InteractionMode::Hovering {
                 hand,
-                target: OverlayId::Desktop,
+                target: OverlayId::Desktop(_),
                 ..
             } => Some(hand),
             _ => None,
@@ -84,18 +83,6 @@ impl AppState {
         }
     }
 
-    pub(super) fn recompute_desktop_size(&mut self) {
-        let (pw, ph) = self
-            .monitor_layout
-            .monitors
-            .get(self.current_monitor_idx)
-            .filter(|m| m.width > 0 && m.height > 0)
-            .map_or((1920, 1080), |m| (m.width as u32, m.height as u32));
-        if let Some(dims) = math::size_from_diagonal(self.config.display.diagonal_meters, pw, ph) {
-            self.desktop_size = dims;
-        }
-    }
-
     pub(super) fn keyboard_spec(&self) -> LayoutSpec {
         LayoutSpec::for_preset(self.config.keyboard.layout, self.config.keyboard.size)
     }
@@ -109,12 +96,24 @@ impl AppState {
             .effective_width_meters(self.config.keyboard.width_meters)
     }
 
+    pub(super) fn keyboard_anchor_window(&self) -> Option<(Affine3A, f32)> {
+        let id = self
+            .focused_window
+            .filter(|&wid| self.window(wid).is_some())
+            .or_else(|| self.first_window_id())?;
+        let win = self.window(id)?;
+        Some((win.pose, win.size.1))
+    }
+
     pub(super) fn compute_keyboard_pose(&self) -> Affine3A {
         let spec = self.keyboard_spec();
         let width_m = spec.effective_width_meters(self.config.keyboard.width_meters);
+        let (anchor_pose, anchor_h) = self
+            .keyboard_anchor_window()
+            .unwrap_or((Affine3A::IDENTITY, 0.7));
         math::keyboard_relative_pose_for_aspect(
-            self.desktop_pose,
-            self.desktop_size.1,
+            anchor_pose,
+            anchor_h,
             width_m,
             spec.aspect_ratio(),
             self.config.keyboard.tilt_degrees,
@@ -128,23 +127,19 @@ impl AppState {
         }
     }
 
-    pub(super) fn sync_desktop_bar_pose(&mut self, out: &mut CommandBuffer) {
-        self.desktop_bar_pose = desktop_bar_relative_pose(self.desktop_pose, self.desktop_size.1);
-        emit_pose(OverlayId::DesktopBar, self.desktop_bar_pose, out);
-    }
-
     pub(super) fn handle_global_edges(&mut self, input: &FrameInput, out: &mut CommandBuffer) {
         let le = edges_of(&input.left);
         let re = edges_of(&input.right);
         if (le[1] && !self.prev_left[1]) || (re[1] && !self.prev_right[1]) {
-            self.set_desktop_visible(!self.desktop_visible, out);
+            self.toggle_desktop(input.hmd_pose, out);
         }
-        if ((le[2] && !self.prev_left[2]) || (re[2] && !self.prev_right[2])) && self.desktop_visible
+        if ((le[2] && !self.prev_left[2]) || (re[2] && !self.prev_right[2]))
+            && (self.keyboard_visible || self.is_desktop_visible())
         {
             self.set_keyboard_visible(!self.keyboard_visible, out);
         }
         if (le[3] && !self.prev_left[3]) || (re[3] && !self.prev_right[3]) {
-            self.cycle_monitor(out);
+            self.cycle_focused_monitor(out);
         }
         if (le[4] && !self.prev_left[4]) || (re[4] && !self.prev_right[4]) {
             self.reset_pose(input.hmd_pose, out);

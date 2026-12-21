@@ -1,49 +1,57 @@
-use std::thread;
-use std::time::Duration;
-
-use domain::{AppState, OverlayId};
+use domain::{AppState, MAX_DESKTOP_WINDOWS, OverlayId, WindowId};
 use platform_win::{MonitorSnapshot, enumerate_monitors};
 
 pub use super::backoff::{UI_REBUILD_BACKOFF_MS, UiRebuildBackoff};
+pub(super) use super::device_recovery::recover_device;
+use super::device_recovery::{has_missing_monitor, snapshot_window_hmons};
 use super::session::RuntimeResources;
 
-const DEVICE_LOST_BACKOFF: Duration = Duration::from_millis(500);
-
-/// Synchronizes `state` with a newly enumerated [`MonitorSnapshot`].
+/// Remaps every active window's previously tracked `HMONITOR` against `latest` and updates
+/// `state.remap_window_monitors`.
 ///
-/// Tracks `prev_hmon` across monitor index shifts when still attached; otherwise
-/// falls back to index `0` (primary). Marks the wrist UI dirty so `MON n` updates.
-/// Returns the `HMONITOR` to capture, or `None` when zero monitors are available.
+/// Missing or disconnected monitors fall back to the primary monitor index (`0` when empty).
+/// Marks the wrist UI dirty so monitor counts stay up to date.
 pub fn sync_monitor_topology(
-    prev_hmon: Option<isize>,
+    prev_hmons: [Option<isize>; MAX_DESKTOP_WINDOWS],
     latest: &MonitorSnapshot,
     state: &mut AppState,
-) -> Option<isize> {
-    let next_idx = prev_hmon
-        .and_then(|h| latest.find_by_hmonitor(h))
-        .unwrap_or(0);
-    state.set_monitor_layout_and_select(latest.layout.clone(), next_idx);
-    state.wrist.dirty = true;
-    latest.hmonitor_at(state.current_monitor_idx).ok()
+) -> [Option<usize>; MAX_DESKTOP_WINDOWS] {
+    let mut remapped = [None; MAX_DESKTOP_WINDOWS];
+    let has_monitors = !latest.layout.monitors.is_empty();
+    let primary = latest.layout.primary_index();
+    for (wid, slot) in remapped.iter_mut().enumerate() {
+        if state.window(wid as WindowId).is_none() {
+            continue;
+        }
+        *slot = if has_monitors {
+            Some(
+                prev_hmons[wid]
+                    .and_then(|h| latest.find_by_hmonitor(h))
+                    .unwrap_or(primary),
+            )
+        } else {
+            Some(0)
+        };
+    }
+    state.remap_window_monitors(latest.layout.clone(), remapped);
+    remapped
 }
 
-/// Returns `true` when `refresh_monitors` should re-sync topology and (re)start capture:
-/// on WGC `Closed`, on monitor layout hash change, or when monitors exist without an active
-/// capture session (transient `switch_monitor` failure retry).
+/// Returns `true` when `refresh_monitors` should re-sync topology and (re)attach capture:
+/// on WGC `Closed`, on monitor layout hash change, or when at least one active window
+/// references a monitor that does not currently have a live capture session.
+///
+/// Always returns `false` during idle 0-window waiting unless a layout change occurred.
 #[must_use]
 pub const fn should_refresh_monitors(
     closed: bool,
     layout_changed: bool,
-    has_monitors: bool,
-    has_active_capture: bool,
+    has_missing_referenced_monitor: bool,
 ) -> bool {
-    closed || layout_changed || (has_monitors && !has_active_capture)
+    closed || layout_changed || has_missing_referenced_monitor
 }
 
 /// Returns `true` when WGC capture must be detached and restarted after a topology refresh.
-///
-/// When the previously captured monitor is still the target and its capture session is
-/// still alive (same `HMONITOR`), the existing WGC session can keep running.
 #[must_use]
 pub const fn should_restart_wgc(
     closed: bool,
@@ -62,110 +70,102 @@ const fn same_hmon(a: Option<isize>, b: Option<isize>) -> bool {
     }
 }
 
-/// Polls for monitor topology changes or WGC `Closed` events and switches/stops capture safely.
+/// Marks every active window's desktop control bar dirty for redraw.
+pub(super) fn mark_all_bars_dirty(state: &mut AppState) {
+    for win in state.windows.iter_mut().flatten() {
+        win.bar.dirty = true;
+    }
+}
+
+/// Polls for monitor topology changes or WGC `Closed` events and remaps/reattaches affected windows.
 pub(super) fn refresh_monitors(
     monitors: &mut MonitorSnapshot,
     state: &mut AppState,
     res: &mut RuntimeResources,
 ) {
-    let closed = res.capturer.is_monitor_closed();
+    let closed = res.capture_hub.has_closed_monitor();
     let Ok(latest) = enumerate_monitors() else {
         return;
     };
     let layout_changed = latest.layout_hash != monitors.layout_hash;
-    let has_monitors = !latest.layout.monitors.is_empty();
-    let active_hmon = res.capturer.current_hmonitor();
-    let has_active_capture = active_hmon.is_some();
-    if !should_refresh_monitors(closed, layout_changed, has_monitors, has_active_capture) {
+    let has_missing_referenced_monitor = has_missing_monitor(state, &latest, res);
+    if !should_refresh_monitors(closed, layout_changed, has_missing_referenced_monitor) {
         return;
     }
 
-    let prev_hmon = monitors.hmonitor_at(state.current_monitor_idx).ok();
+    let closed_hmons = res.capture_hub.closed_hmonitors();
+    let prev_hmons = snapshot_window_hmons(state, monitors, res);
     *monitors = latest;
-    let next_hmon = sync_monitor_topology(prev_hmon, monitors, state);
-    if !should_restart_wgc(closed, prev_hmon, next_hmon, active_hmon) {
-        return;
-    }
+    let _ = sync_monitor_topology(prev_hmons, monitors, state);
 
-    // Detach the OpenVR desktop texture and drop `last_desktop_tex` BEFORE changing WGC state.
-    let _ = res.overlays.clear_texture(OverlayId::Desktop);
-    res.last_desktop_tex = None;
+    for wid in 0..MAX_DESKTOP_WINDOWS {
+        let id = wid as WindowId;
+        let Some(win) = state.window(id) else {
+            continue;
+        };
+        let next_hmon = monitors.hmonitor_at(win.monitor_idx).ok();
+        let cur_hmon = res.capture_hub.window_hmonitor(id);
+        let was_closed = cur_hmon.is_some_and(|h| closed_hmons.contains(&Some(h)));
+        let target_alive = next_hmon.is_some_and(|h| res.capture_hub.has_active_session_for(h));
 
-    match next_hmon {
-        Some(hmon) => {
-            if let Err(err) = res.capturer.switch_monitor(hmon) {
-                eprintln!("[capture] monitor recovery failed: {err}");
-            }
+        if was_closed || cur_hmon != next_hmon {
+            let _ = res.overlays.clear_texture(OverlayId::Desktop(id));
+            res.last_desktop_texs[wid] = None;
         }
-        None => {
-            res.capturer.stop();
+        match next_hmon {
+            Some(hmon) if cur_hmon != Some(hmon) || !target_alive => {
+                let _ = res.overlays.clear_texture(OverlayId::Desktop(id));
+                res.last_desktop_texs[wid] = None;
+                if let Err(err) = res.capture_hub.attach_window(id, hmon, win.fps) {
+                    eprintln!("[capture] monitor recovery failed for window {id}: {err}");
+                }
+            }
+            None => {
+                res.capture_hub.detach_window(id);
+            }
+            Some(_) => {}
         }
     }
 }
 
 /// Returns `true` when `tex_size` differs from the previously displayed frame size
-/// (falling back to the current monitor's recorded dimensions when no frame was stored).
+/// (falling back to the window's recorded monitor dimensions when no frame was stored).
 pub(super) fn frame_size_changed(
     last_size: Option<(u32, u32)>,
     monitors: &MonitorSnapshot,
-    state: &AppState,
+    monitor_idx: Option<usize>,
     tex_size: (u32, u32),
 ) -> bool {
     let expected = last_size.or_else(|| {
-        monitors
-            .layout
-            .monitors
-            .get(state.current_monitor_idx)
-            .map(|m| (m.width as u32, m.height as u32))
+        monitor_idx.and_then(|idx| {
+            monitors
+                .layout
+                .monitors
+                .get(idx)
+                .map(|m| (m.width as u32, m.height as u32))
+        })
     });
     expected.is_some_and(|prev| prev != tex_size)
 }
 
 /// Re-enumerates monitors after a capture-size change and syncs topology without
-/// restarting the live WGC session when the captured monitor is still present.
-pub(super) fn sync_monitors_on_resize(monitors: &mut MonitorSnapshot, state: &mut AppState) {
+/// restarting live WGC sessions when all referenced monitors are still present.
+pub(super) fn sync_monitors_on_resize(
+    monitors: &mut MonitorSnapshot,
+    state: &mut AppState,
+    res: &RuntimeResources,
+) {
     let Ok(latest) = enumerate_monitors() else {
         return;
     };
-    let prev_hmon = monitors.hmonitor_at(state.current_monitor_idx).ok();
-    if prev_hmon.and_then(|h| latest.find_by_hmonitor(h)).is_none() {
+    let prev_hmons = snapshot_window_hmons(state, monitors, res);
+    if prev_hmons
+        .iter()
+        .flatten()
+        .any(|&h| latest.find_by_hmonitor(h).is_none())
+    {
         return;
     }
     *monitors = latest;
-    let _ = sync_monitor_topology(prev_hmon, monitors, state);
-}
-
-/// Handles a D3D11 device-lost condition by releasing inputs and detaching/dropping all
-/// old-device textures before backoff, recreating `D3dContext`, and independently restarting
-/// monitor capture and rebuilding UI textures.
-pub(super) fn recover_device(
-    monitors: &MonitorSnapshot,
-    state: &AppState,
-    res: &mut RuntimeResources,
-) {
-    eprintln!("[d3d] device lost detected; recovering after 500ms backoff");
-    // Release inputs and detach/drop ALL old-device textures BEFORE backoff & device recreation.
-    res.executor.release_all_inputs();
-    let _ = res.overlays.clear_all_textures();
-    res.last_desktop_tex = None;
-    res.executor.release_ui_textures();
-    thread::sleep(DEVICE_LOST_BACKOFF);
-
-    res.capturer
-        .set_preferred_adapter(res.vr_ctx.dxgi_adapter_index());
-    if let Err(err) = res.capturer.recreate_d3d_device() {
-        eprintln!("[d3d] recreate_d3d_device failed: {err}");
-        return;
-    }
-    if let Ok(target) = monitors.hmonitor_at(state.current_monitor_idx)
-        && let Err(err) = res.capturer.start_monitor(target)
-    {
-        eprintln!("[d3d] start_monitor after recovery failed: {err}");
-    }
-    if let Err(err) = res
-        .executor
-        .rebuild_ui_textures(res.capturer.d3d(), &res.overlays)
-    {
-        eprintln!("[d3d] rebuild_ui_textures failed: {err}");
-    }
+    let _ = sync_monitor_topology(prev_hmons, monitors, state);
 }

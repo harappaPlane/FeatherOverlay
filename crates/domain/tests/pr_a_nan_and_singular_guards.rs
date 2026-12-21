@@ -34,6 +34,7 @@ fn nan_and_infinite_trigger_releases_active_desktop_click_and_recovers() {
     cfg.wrist.enabled = false;
     let mut state = AppState::new(cfg, single_monitor());
     let mut cmds = new_command_buffer();
+    common::ensure_window_zero(&mut state, &mut cmds);
     state.tick(&frame(0, ControllerSample::default()), &cfg, &mut cmds);
     for bad_trigger in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
         let mut right = ray_aimed_at_desktop(&state, Vec2::new(0.5, 0.5));
@@ -54,7 +55,7 @@ fn nan_and_infinite_trigger_releases_active_desktop_click_and_recovers() {
         assert!(cmds.contains(&btn_cmd(false)));
         right.trigger_value = 0.0;
         state.tick(&frame(133, right), &cfg, &mut cmds);
-        assert!(pose_is_finite(state.desktop_pose));
+        assert!(pose_is_finite(state.window(0).unwrap().pose));
     }
 }
 
@@ -65,6 +66,7 @@ fn nan_trigger_releases_active_keyboard_key_press() {
     cfg.keyboard.layout = KeyboardLayoutKind::Us;
     let mut state = AppState::new(cfg, single_monitor());
     let mut cmds = new_command_buffer();
+    common::ensure_window_zero(&mut state, &mut cmds);
     state.tick(&frame(0, ControllerSample::default()), &cfg, &mut cmds);
 
     let toggle = ControllerSample {
@@ -154,6 +156,7 @@ fn hmd_front_pose_and_grab_resist_nan_singular_and_inverted_clamp_bounds() {
     cfg.input.grab_max_distance = 1.0; // intentionally inverted
     let mut state = AppState::new(cfg, single_monitor());
     let mut cmds = new_command_buffer();
+    common::ensure_window_zero(&mut state, &mut cmds);
     state.tick(&frame(0, ControllerSample::default()), &cfg, &mut cmds);
     for (i, bad_pose) in [singular, nan_pose, inf_pose].iter().enumerate() {
         let mut inp = frame(
@@ -168,7 +171,9 @@ fn hmd_front_pose_and_grab_resist_nan_singular_and_inverted_clamp_bounds() {
         );
         inp.dt_secs = f32::NAN;
         state.tick(&inp, &cfg, &mut cmds);
-        assert!(pose_is_finite(state.desktop_pose) && pose_is_finite(state.keyboard_pose));
+        assert!(
+            pose_is_finite(state.window(0).unwrap().pose) && pose_is_finite(state.keyboard_pose)
+        );
     }
 
     // Clean non-grab tick resets edge history, then aim at desktop center for a fresh rising edge.
@@ -181,7 +186,7 @@ fn hmd_front_pose_and_grab_resist_nan_singular_and_inverted_clamp_bounds() {
         state.mode,
         InteractionMode::Grabbing {
             hand: Hand::Right,
-            target: OverlayId::Desktop,
+            target: OverlayId::Desktop(0),
             ..
         }
     ));
@@ -191,5 +196,5 @@ fn hmd_front_pose_and_grab_resist_nan_singular_and_inverted_clamp_bounds() {
     let mut inp = frame(111, c);
     inp.dt_secs = f32::NAN;
     state.tick(&inp, &cfg, &mut cmds);
-    assert!(pose_is_finite(state.desktop_pose));
+    assert!(pose_is_finite(state.window(0).unwrap().pose));
 }

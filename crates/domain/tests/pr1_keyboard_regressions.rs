@@ -14,6 +14,7 @@ fn keyboard_slide_off_key_redraws_normal() {
     cfg.wrist.enabled = false;
     let mut state = AppState::new(cfg, single_monitor());
     let mut cmds = new_command_buffer();
+    common::ensure_window_zero(&mut state, &mut cmds);
     let show_kb = ControllerSample {
         valid: true,
         toggle_keyboard: true,
@@ -86,6 +87,7 @@ fn hiding_keyboard_during_keyboard_grab_ends_grab() {
     cfg.wrist.enabled = false;
     let mut state = AppState::new(cfg, single_monitor());
     let mut cmds = new_command_buffer();
+    common::ensure_window_zero(&mut state, &mut cmds);
     let show_kb = ControllerSample {
         valid: true,
         toggle_keyboard: true,

@@ -1,12 +1,12 @@
 mod common;
 
 use common::{
-    dual_monitors, frame, ray_missing_all, single_monitor, wrist_cfg_zero_offset, wrist_frame,
-    wrist_left_facing_hmd,
+    dual_monitors, ensure_window_zero, frame, ray_missing_all, single_monitor,
+    wrist_cfg_zero_offset, wrist_frame, wrist_left_facing_hmd,
 };
 use domain::{
-    AppCommand, AppConfig, AppState, ControllerSample, MonitorLayout, MonitorRect, OverlayId, math,
-    new_command_buffer,
+    AppCommand, AppConfig, AppState, ControllerSample, MAX_DESKTOP_WINDOWS, MonitorLayout,
+    MonitorRect, OverlayId, math, new_command_buffer,
 };
 
 fn has_width(cmds: &[AppCommand], target: OverlayId, expected: f32) -> bool {
@@ -32,18 +32,18 @@ fn has_kb_transform(cmds: &[AppCommand]) -> bool {
 }
 
 #[test]
-fn initial_tick_emits_custom_display_opacity() {
+fn add_window_emits_custom_display_opacity_once() {
     let mut cfg = AppConfig::default();
     cfg.wrist.enabled = false;
     cfg.display.opacity = 0.65;
     let mut state = AppState::new(cfg, single_monitor());
     let mut cmds = new_command_buffer();
 
-    state.tick(&frame(0, ControllerSample::default()), &cfg, &mut cmds);
+    ensure_window_zero(&mut state, &mut cmds);
     assert!(cmds.iter().any(|c| matches!(
         c,
         AppCommand::SetOverlayAlpha {
-            target: OverlayId::Desktop,
+            target: OverlayId::Desktop(0),
             alpha,
         } if (*alpha - 0.65).abs() < 1e-6
     )));
@@ -53,18 +53,19 @@ fn initial_tick_emits_custom_display_opacity() {
     assert!(!cmds.iter().any(|c| matches!(
         c,
         AppCommand::SetOverlayAlpha {
-            target: OverlayId::Desktop,
+            target: OverlayId::Desktop(0),
             ..
         }
     )));
 }
 
 #[test]
-fn monitor_layout_and_selection_updates_width_and_keyboard_pose() {
+fn monitor_layout_and_remap_updates_width_and_keyboard_pose() {
     let mut cfg = AppConfig::default();
     cfg.wrist.enabled = false;
     let mut state = AppState::new(cfg, single_monitor());
     let mut cmds = new_command_buffer();
+    ensure_window_zero(&mut state, &mut cmds);
     let show_kb = ControllerSample {
         valid: true,
         toggle_keyboard: true,
@@ -91,7 +92,7 @@ fn monitor_layout_and_selection_updates_width_and_keyboard_pose() {
     }]);
     state.set_monitor_layout(portrait);
     state.tick(&frame(20, ControllerSample::default()), &cfg, &mut cmds);
-    assert!(has_width(&cmds, OverlayId::Desktop, portrait_w));
+    assert!(has_width(&cmds, OverlayId::Desktop(0), portrait_w));
     assert_ne!(state.keyboard_pose, old_kb_pose);
     assert!(cmds.contains(&AppCommand::SetOverlayTransform {
         target: OverlayId::Keyboard,
@@ -100,28 +101,33 @@ fn monitor_layout_and_selection_updates_width_and_keyboard_pose() {
 
     // Unchanged tick emits neither width nor keyboard transform
     state.tick(&frame(40, ControllerSample::default()), &cfg, &mut cmds);
-    assert!(!has_width(&cmds, OverlayId::Desktop, portrait_w));
+    assert!(!has_width(&cmds, OverlayId::Desktop(0), portrait_w));
     assert!(!has_kb_transform(&cmds));
 
-    // set_monitor_layout_and_select & select_monitor flush width + keyboard pose
-    state.set_monitor_layout_and_select(dual_monitors(), 0);
+    // remap_window_monitors selects monitor 0 (landscape) then monitor 1 (portrait)
+    let mut map0 = [None; MAX_DESKTOP_WINDOWS];
+    map0[0] = Some(0);
+    state.remap_window_monitors(dual_monitors(), map0);
     state.tick(&frame(60, ControllerSample::default()), &cfg, &mut cmds);
-    assert!(has_width(&cmds, OverlayId::Desktop, land_w));
+    assert!(has_width(&cmds, OverlayId::Desktop(0), land_w));
     assert!(has_kb_transform(&cmds));
 
-    state.select_monitor(1);
+    let mut map1 = [None; MAX_DESKTOP_WINDOWS];
+    map1[0] = Some(1);
+    state.remap_window_monitors(dual_monitors(), map1);
     state.tick(&frame(80, ControllerSample::default()), &cfg, &mut cmds);
-    assert_eq!(state.current_monitor_idx, 1);
-    assert!(has_width(&cmds, OverlayId::Desktop, portrait_w));
+    assert_eq!(state.window(0).unwrap().monitor_idx, 1);
+    assert!(has_width(&cmds, OverlayId::Desktop(0), portrait_w));
     assert!(has_kb_transform(&cmds));
 
-    // Out-of-range clamps to 0; hidden keyboard emits width only
+    // Disconnected monitor (None with out-of-range idx) falls back to primary (0);
+    // hidden keyboard emits width only.
     state.tick(&frame(100, show_kb), &cfg, &mut cmds);
     assert!(!state.keyboard_visible);
-    state.select_monitor(99);
-    assert_eq!(state.current_monitor_idx, 0);
+    state.remap_window_monitors(single_monitor(), [None; MAX_DESKTOP_WINDOWS]);
+    assert_eq!(state.window(0).unwrap().monitor_idx, 0);
     state.tick(&frame(120, ControllerSample::default()), &cfg, &mut cmds);
-    assert!(has_width(&cmds, OverlayId::Desktop, land_w));
+    assert!(has_width(&cmds, OverlayId::Desktop(0), land_w));
     assert!(!has_kb_transform(&cmds));
 }
 
@@ -130,6 +136,7 @@ fn external_hot_reload_syncs_keyboard_and_wrist_dimensions() {
     let mut cfg = wrist_cfg_zero_offset();
     let mut state = AppState::new(cfg, single_monitor());
     let mut cmds = new_command_buffer();
+    ensure_window_zero(&mut state, &mut cmds);
     let left = wrist_left_facing_hmd();
     let show_kb = ControllerSample {
         valid: true,
@@ -140,13 +147,11 @@ fn external_hot_reload_syncs_keyboard_and_wrist_dimensions() {
     assert!(state.keyboard_visible && state.wrist.visible);
     state.tick(&wrist_frame(120, left, ray_missing_all()), &cfg, &mut cmds);
 
-    // keyboard.width_meters hot-reload
     cfg.keyboard.width_meters = 1.15;
     state.tick(&wrist_frame(140, left, ray_missing_all()), &cfg, &mut cmds);
     assert!(has_width(&cmds, OverlayId::Keyboard, 1.15));
     assert!(has_kb_transform(&cmds));
 
-    // keyboard.tilt_degrees hot-reload
     let pose_before_tilt = state.keyboard_pose;
     cfg.keyboard.tilt_degrees = 45.0;
     state.tick(&wrist_frame(160, left, ray_missing_all()), &cfg, &mut cmds);
@@ -156,14 +161,12 @@ fn external_hot_reload_syncs_keyboard_and_wrist_dimensions() {
         transform: state.keyboard_pose,
     }));
 
-    // wrist.width_meters hot-reload (width change alone) and dedup on next tick
     cfg.wrist.width_meters = 0.18;
     state.tick(&wrist_frame(180, left, ray_missing_all()), &cfg, &mut cmds);
     assert!(has_width(&cmds, OverlayId::Wrist, 0.18));
     state.tick(&wrist_frame(200, left, ray_missing_all()), &cfg, &mut cmds);
     assert!(!has_width(&cmds, OverlayId::Wrist, 0.18));
 
-    // Hidden keyboard defers width emission until keyboard is shown again
     state.tick(&wrist_frame(220, left, show_kb), &cfg, &mut cmds);
     assert!(!state.keyboard_visible);
     cfg.keyboard.width_meters = 0.95;

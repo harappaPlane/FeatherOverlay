@@ -6,14 +6,20 @@ pub use ui::*;
 
 use serde::{Deserialize, Serialize};
 
+/// Logical desktop window slot identifier (`0..MAX_DESKTOP_WINDOWS`).
+pub type WindowId = u8;
+
+/// Maximum number of simultaneous desktop overlay windows (fixed-size, zero-alloc).
+pub const MAX_DESKTOP_WINDOWS: usize = 8;
+
 /// Maximum number of monitors tracked in a single virtual desktop layout.
 pub const MAX_MONITORS: usize = 8;
 
 /// Maximum number of tracked OpenVR devices reported in `FrameInput`.
 pub const MAX_TRACKED_DEVICES: usize = 8;
 
-/// Pre-allocated capacity for the per-tick command buffer.
-pub const INITIAL_COMMAND_CAPACITY: usize = 64;
+/// Pre-allocated capacity for the per-tick command buffer (supports 8-window batch ops).
+pub const INITIAL_COMMAND_CAPACITY: usize = 192;
 
 /// Maximum length of the laser pointer ray and fixed rigid quad (meters).
 pub const MAX_RAY_LENGTH: f32 = 4.0;
@@ -27,18 +33,10 @@ pub const DEFAULT_OVERLAY_DISTANCE: f32 = 1.5;
 /// Logical overlay identifier within the Phase 1 MVP system.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum OverlayId {
-    Desktop,
-    DesktopBar,
+    Desktop(WindowId),
+    DesktopBar(WindowId),
     Keyboard,
     Wrist,
-}
-
-/// Interactive element on the bottom-center desktop control bar.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum DesktopBarAction {
-    ToggleLock,
-    ToggleMonitorPicker,
-    SelectMonitor(usize),
 }
 
 /// Controller or wrist-mount handedness.

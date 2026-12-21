@@ -15,6 +15,7 @@ fn wrist_priority_raycast_os_isolation_and_diff_redraws() {
     let cfg = wrist_cfg_zero_offset();
     let mut state = AppState::new(cfg, single_monitor());
     let mut cmds = new_command_buffer();
+    common::ensure_window_zero(&mut state, &mut cmds);
     let left = wrist_left_facing_hmd();
     let wrist_world = wrist_world_transform(left.pose, &cfg.wrist);
     let right = aim_at_wrist_button(
@@ -108,7 +109,7 @@ fn wrist_priority_raycast_os_isolation_and_diff_redraws() {
     assert!(diag_cmds.iter().any(|x| matches!(
         x,
         AppCommand::SetOverlayWidth {
-            target: OverlayId::Desktop,
+            target: OverlayId::Desktop(0),
             ..
         }
     )));

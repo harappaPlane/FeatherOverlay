@@ -4,6 +4,12 @@ pub mod delayed_release;
 pub mod frame_compat;
 pub mod frame_handler;
 pub mod frame_pool;
+pub mod hub;
+pub mod hub_core;
+mod hub_lifecycle;
+mod hub_query;
+mod hub_status;
+mod hub_types;
 pub mod triple_buffer;
 pub mod triple_core;
 
@@ -14,6 +20,10 @@ use arc_swap::ArcSwap;
 
 pub use crate::capture::captured_texture::CapturedTexture;
 use crate::capture::frame_pool::WgcSession;
+pub use crate::capture::hub::{
+    AcquiredSlot, CaptureHubCore, HubFrameUpdate, HubSession, HubSlot, MAX_HUB_WINDOWS,
+    MonitorCaptureHub,
+};
 use crate::capture::triple_buffer::{DEFAULT_DELAY_FRAMES, DelayedReleaseQueue, TripleBufferSlot};
 use crate::d3d::D3dContext;
 use crate::error::PlatformResult;

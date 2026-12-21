@@ -24,9 +24,12 @@ pub use config::{
     ThemeName, UiConfig, WristConfig, default_theme_name,
 };
 pub use desktop_bar::{
-    DESKTOP_BAR_ASPECT_RATIO, DESKTOP_BAR_WIDTH_METERS, DesktopBarState, LOCK_BUTTON_RECT,
-    MONITOR_BUTTON_RECT, PICKER_ROW_HEIGHT, PICKER_ROW_STRIDE, PICKER_U_MAX, PICKER_U_MIN,
-    PICKER_V_START, desktop_bar_relative_pose, hit_test_desktop_bar, picker_row_rect,
+    BAR_DELETE_BUTTON_PX, BAR_LOCK_BUTTON_PX, BAR_POPOVER_CARD_PX, BAR_SETTINGS_BUTTON_PX,
+    BAR_UPPER_HEIGHT_PX, BAR_UPPER_PLATE_PX, DESKTOP_BAR_ASPECT_RATIO, DESKTOP_BAR_TEX_HEIGHT,
+    DESKTOP_BAR_TEX_WIDTH, DESKTOP_BAR_WIDTH_METERS, DesktopBarState, OPACITY_SLIDER_HIT_PX,
+    OPACITY_SLIDER_TRACK_PX, alpha_to_opacity_percent, bar_button_px_rect,
+    desktop_bar_relative_pose, fps_chip_px_rect, hit_test_desktop_bar, is_desktop_bar_opaque_uv,
+    monitor_chip_px_rect, opacity_percent_from_uv, opacity_percent_to_alpha, px_rect_to_uv,
 };
 pub use keyboard_layout::{
     KEYBOARD_ASPECT_RATIO, KeyDef, KeyKind, KeyboardLayout, LayoutSpec, ModKey,
@@ -34,17 +37,18 @@ pub use keyboard_layout::{
 pub use math::RayHit;
 pub use monitor::{MonitorLayout, MonitorRect};
 pub use pointer_filter::PointerFilter;
-pub use state::{AppState, HAND_SWITCH_GRACE_MS, InteractionMode};
+pub use state::{AppState, DesktopWindowState, HAND_SWITCH_GRACE_MS, InteractionMode};
 pub use theme::{
     BUILTIN_CHARCOAL, BUILTIN_MIDNIGHT, BUILTIN_PAPER, BUILTIN_STONE, DEFAULT_THEME_NAME, Rgba8,
     ThemePalette, ThemeSpec, builtin_theme_spec, resolve_palette,
 };
 pub use types::{
-    ControllerSample, DEFAULT_OVERLAY_DISTANCE, DesktopBarAction, DeviceBattery, DeviceRole,
-    FrameInput, Hand, HapticKind, KeyVisualState, KeyboardLayoutKind, KeyboardSize,
-    LASER_WIDTH_METERS, LaserVisual, MAX_MONITORS, MAX_RAY_LENGTH, MAX_TRACKED_DEVICES, MouseBtn,
-    OverlayId, ToastKind, ToastMessage, WallClockKey, WristButtonAction, WristHitTarget,
-    WristToast, WristView,
+    ControllerSample, DEFAULT_OVERLAY_DISTANCE, DESKTOP_FPS_PRESETS, DesktopBarAction,
+    DesktopBarPopover, DeviceBattery, DeviceRole, FrameInput, Hand, HapticKind, KeyVisualState,
+    KeyboardLayoutKind, KeyboardSize, LASER_WIDTH_METERS, LaserVisual, MAX_DESKTOP_WINDOWS,
+    MAX_MONITORS, MAX_OPACITY_PERCENT, MAX_RAY_LENGTH, MAX_TRACKED_DEVICES, MIN_OPACITY_PERCENT,
+    MouseBtn, OverlayId, ToastKind, ToastMessage, WallClockKey, WindowId, WristButtonAction,
+    WristHitTarget, WristToast, WristView,
 };
 pub use ui_tokens::{
     BORDER_WIDTH_PX, BUTTON_RADIUS_PX, DIRTY_RECT_MARGIN_PX, GLASS_EDGE_BOTTOM_PX,

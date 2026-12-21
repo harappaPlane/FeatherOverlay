@@ -1,6 +1,6 @@
 use domain::AppCommand::{
-    CycleTheme as CycleThemeCmd, MouseButton, MouseWheel, RedrawDesktopBar, ReleaseAllInputs,
-    SaveConfigAsync, SetKeyboardLayout, SetOverlayTransform, SwitchMonitor,
+    AttachWindowMonitor, CycleTheme as CycleThemeCmd, MouseButton, MouseWheel, RedrawDesktopBar,
+    ReleaseAllInputs, SaveConfigAsync, SetKeyboardLayout, SetOverlayTransform,
 };
 use domain::InteractionMode::{Grabbing, Hovering, Idle};
 use domain::WristButtonAction::{
@@ -13,7 +13,7 @@ use domain::{
 };
 
 use super::bar_sim::{
-    bar_sample, desktop_sample, lock_button_uv, monitor_button_uv, picker_row_uv,
+    bar_sample, desktop_sample, lock_button_uv, monitor_chip_uv, settings_button_uv,
 };
 use super::sim::{btn, clicking, d, flag, grab_sample, has_move, key, key_aim};
 use super::zero_alloc_sim::Fired;
@@ -37,11 +37,9 @@ pub(super) fn run_base(
         c.trigger_value = v;
         c
     };
-    let lock_uv = lock_button_uv();
-    let monitor_uv = monitor_button_uv();
-    let row0_uv = picker_row_uv(0);
-    let mut last_reduce = cfg.ui.reduce_transparency;
-    let mut last_size = cfg.keyboard.size;
+    let (lock_uv, settings_uv, mon0_uv) =
+        (lock_button_uv(), settings_button_uv(), monitor_chip_uv(0));
+    let (mut last_reduce, mut last_size) = (cfg.ui.reduce_transparency, cfg.keyboard.size);
 
     for iter in 0..3_000_u64 {
         let phase = iter % 62;
@@ -59,8 +57,7 @@ pub(super) fn run_base(
             11..=20 => flag(d(state, glam::Vec2::new(0.55, 0.5), 0.0), 3),
             21 => {
                 let mut c = d(state, glam::Vec2::new(0.5, 0.5), 0.0);
-                c.grab_pressed = true;
-                c.stick = glam::Vec2::new(0.0, 0.5);
+                (c.grab_pressed, c.stick) = (true, glam::Vec2::new(0.0, 0.5));
                 c
             }
             22 => grab_sample(true),
@@ -83,17 +80,17 @@ pub(super) fn run_base(
             42 => wa(ToggleQuickSettings, WristView::QuickSettings, 0.0),
             43 | 45 => flag(ray_missing_all(), 8),
             46 => flag(ray_missing_all(), 16),
-            47 | 52 => bar_sample(state, lock_uv, 0.0),
-            48 | 53 => bar_sample(state, lock_uv, 0.9),
-            49 | 54 => bar_sample(state, lock_uv, 0.0),
+            47 | 52 => bar_sample(state, 0, lock_uv, 0.0),
+            48 | 53 => bar_sample(state, 0, lock_uv, 0.9),
+            49 | 54 => bar_sample(state, 0, lock_uv, 0.0),
             50 => desktop_sample(state, glam::Vec2::new(0.5, 0.5), 0.9, true),
             51 => desktop_sample(state, glam::Vec2::new(0.5, 0.5), 0.0, false),
-            55 => bar_sample(state, monitor_uv, 0.0),
-            56 => bar_sample(state, monitor_uv, 0.9),
-            57 => bar_sample(state, monitor_uv, 0.0),
-            58 => bar_sample(state, row0_uv, 0.0),
-            59 => bar_sample(state, row0_uv, 0.9),
-            60 => bar_sample(state, row0_uv, 0.0),
+            55 => bar_sample(state, 0, settings_uv, 0.0),
+            56 => bar_sample(state, 0, settings_uv, 0.9),
+            57 => bar_sample(state, 0, settings_uv, 0.0),
+            58 => bar_sample(state, 0, mon0_uv, 0.0),
+            59 => bar_sample(state, 0, mon0_uv, 0.9),
+            60 => bar_sample(state, 0, mon0_uv, 0.0),
             _ => ray_missing_all(),
         };
         *now_ms += 11;
@@ -113,7 +110,7 @@ pub(super) fn run_base(
         fired.base[8] += usize::from(state.wrist.view == WristView::QuickSettings);
         fired.base[9] += usize::from(cmds.contains(&SaveConfigAsync));
         fired.base[10] += usize::from(!state.desktop_visible && cmds.contains(&ReleaseAllInputs));
-        fired.base[11] += usize::from(cmds.iter().any(|c| matches!(c, SwitchMonitor { .. })));
+        fired.base[11] += usize::from(cmds.iter().any(|c| matches!(c, AttachWindowMonitor { .. })));
         match phase {
             1 => assert!(cmds.contains(&btn(MouseBtn::Left, true))),
             4 => {
@@ -131,7 +128,7 @@ pub(super) fn run_base(
                     matches!(
                         c,
                         SetOverlayTransform {
-                            target: OverlayId::Desktop,
+                            target: OverlayId::Desktop(0),
                             ..
                         }
                     )
@@ -152,12 +149,9 @@ pub(super) fn run_base(
             }
             38 => {
                 let expected_size = state.config.keyboard.size;
-                let has_layout = cmds.iter().any(|c| {
-                    matches!(
-                        c,
-                        SetKeyboardLayout { size, .. } if *size == expected_size
-                    )
-                });
+                let has_layout = cmds
+                    .iter()
+                    .any(|c| matches!(c, SetKeyboardLayout { size, .. } if *size == expected_size));
                 assert!(cmds.contains(&SaveConfigAsync) && has_layout);
                 assert_ne!(expected_size, last_size);
                 last_size = expected_size;
@@ -170,30 +164,35 @@ pub(super) fn run_base(
             43 => assert!(!state.desktop_visible && cmds.contains(&ReleaseAllInputs)),
             45 => assert!(state.desktop_visible),
             49 => {
-                assert!(state.is_interaction_locked() && cmds.contains(&RedrawDesktopBar));
+                assert!(state.is_window_locked(0) && cmds.contains(&RedrawDesktopBar(0)));
                 fired.base[12] += 1;
             }
             50 => {
                 assert_eq!(state.mode, Idle);
-                assert!(!state.is_high_priority_active());
-                assert!(!has_move(cmds));
+                assert!(!state.is_high_priority_active() && !has_move(cmds));
                 assert!(!cmds.iter().any(|c| matches!(c, MouseButton { .. })));
             }
             54 => {
-                assert!(!state.is_interaction_locked() && cmds.contains(&RedrawDesktopBar));
+                assert!(!state.is_window_locked(0) && cmds.contains(&RedrawDesktopBar(0)));
                 fired.base[13] += 1;
             }
             57 => {
-                assert!(state.desktop_bar.picker_open && cmds.contains(&RedrawDesktopBar));
+                assert!(state.is_settings_open(0) && cmds.contains(&RedrawDesktopBar(0)));
                 fired.base[14] += 1;
             }
             60 => {
-                assert!(cmds.contains(&SwitchMonitor { index: 0 }));
-                assert_eq!(state.current_monitor_idx, 0);
-                assert!(!state.desktop_bar.picker_open);
-                assert!(cmds.contains(&RedrawDesktopBar));
+                assert!(cmds.iter().any(|c| matches!(
+                    c,
+                    AttachWindowMonitor {
+                        window_id: 0,
+                        monitor_idx: 0,
+                        ..
+                    }
+                )));
+                assert!(state.is_settings_open(0) && cmds.contains(&RedrawDesktopBar(0)));
                 fired.base[15] += 1;
             }
+            61 => state.popover = domain::DesktopBarPopover::None,
             _ => {}
         }
     }

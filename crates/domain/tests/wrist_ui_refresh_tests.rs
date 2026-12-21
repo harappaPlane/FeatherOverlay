@@ -104,6 +104,7 @@ fn ray_through_transparent_gap_passes_through_to_desktop_behind() {
     let cfg = wrist_cfg_zero_offset();
     let mut state = AppState::new(cfg, single_monitor());
     let mut cmds = new_command_buffer();
+    common::ensure_window_zero(&mut state, &mut cmds);
     let left = wrist_left_facing_hmd();
     let wrist_world = wrist_world_transform(left.pose, &cfg.wrist);
     let gap_ray = aim_at_wrist_uv(wrist_world, &cfg, uv_at_y(386.0));
@@ -112,7 +113,7 @@ fn ray_through_transparent_gap_passes_through_to_desktop_behind() {
     assert!(matches!(
         state.mode,
         InteractionMode::Hovering {
-            target: OverlayId::Desktop,
+            target: OverlayId::Desktop(0),
             ..
         }
     ));

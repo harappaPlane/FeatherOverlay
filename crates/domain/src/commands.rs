@@ -4,7 +4,7 @@ use crate::state::AppState;
 pub use crate::types::INITIAL_COMMAND_CAPACITY;
 use crate::types::{
     DeviceRole, Hand, HapticKind, KeyVisualState, KeyboardLayoutKind, KeyboardSize, LaserVisual,
-    MouseBtn, OverlayId,
+    MouseBtn, OverlayId, WindowId,
 };
 
 /// Pre-allocated reusable command buffer cleared each tick to guarantee 0 allocations.
@@ -57,8 +57,16 @@ pub enum AppCommand {
     UpdateLaser(LaserVisual),
     /// Enables or disables the high-priority OpenVR action set.
     SetHighPriorityActionSet { active: bool },
-    /// Switches the WGC capture target to another monitor index.
-    SwitchMonitor { index: usize },
+    /// Attaches or rebinds a desktop window to a monitor with its requested capture FPS.
+    AttachWindowMonitor {
+        window_id: WindowId,
+        monitor_idx: usize,
+        fps: u32,
+    },
+    /// Detaches a deleted desktop window from the WGC capture hub.
+    DetachWindow { window_id: WindowId },
+    /// Updates a desktop window's requested WGC capture FPS.
+    SetWindowFps { window_id: WindowId, fps: u32 },
     /// Requests differential redraw of a single key on the VR keyboard texture.
     RedrawKeyboardKey { key_idx: u8, state: KeyVisualState },
     /// Requests rebuilding the keyboard base texture for a new layout and size preset.
@@ -68,8 +76,8 @@ pub enum AppCommand {
     },
     /// Requests differential redraw of the wrist watch UI texture.
     RedrawWristUi,
-    /// Requests redraw of the desktop control bar UI texture.
-    RedrawDesktopBar,
+    /// Requests redraw of a specific desktop window's control bar UI texture.
+    RedrawDesktopBar(WindowId),
     /// Requests asynchronous atomic write-back of `config.toml`.
     SaveConfigAsync,
     /// Cycles to the next registered theme (handled by `ConfigWatcher`).

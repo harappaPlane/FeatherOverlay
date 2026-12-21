@@ -16,7 +16,10 @@ pub use capture::triple_buffer::{
 pub use capture::triple_core::{
     DIRTY_BIT, IDX_MASK, TripleBufferConsumer, TripleBufferProducer, split_triple_buffer_core,
 };
-pub use capture::{CapturedTexture, WgcCapturer};
+pub use capture::{
+    AcquiredSlot, CaptureHubCore, CapturedTexture, HubFrameUpdate, HubSession, HubSlot,
+    MAX_HUB_WINDOWS, MonitorCaptureHub, WgcCapturer,
+};
 pub use com::{ComMtaGuard, init_com_mta};
 pub use d3d::D3dContext;
 pub use dpi::{enable_per_monitor_dpi_awareness_v2, is_current_thread_pmv2};

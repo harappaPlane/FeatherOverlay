@@ -1,6 +1,6 @@
 mod common;
 
-use common::bar_sim::{click_bar, lock_button_uv};
+use common::bar_sim::{click_bar, delete_button_uv};
 use common::{frame, single_monitor, tap_keyboard};
 use domain::{
     AppCommand, AppConfig, AppState, ControllerSample, KeyboardLayoutKind, new_command_buffer,
@@ -18,6 +18,7 @@ fn setup_keyboard_with_win_oneshot() -> (AppConfig, AppState, domain::CommandBuf
     cfg.wrist.enabled = false;
     let mut state = AppState::new(cfg, single_monitor());
     let mut cmds = new_command_buffer();
+    common::ensure_window_zero(&mut state, &mut cmds);
     let mut t = 0_u64;
 
     let mut toggle = ControllerSample {
@@ -80,12 +81,16 @@ fn win_oneshot_released_on_keyboard_hide_and_desktop_hide() {
 }
 
 #[test]
-fn win_oneshot_released_on_desktop_lock_and_layout_switch() {
-    // 1. Locking desktop via DesktopBar releases OneShot Win.
+fn win_oneshot_released_on_last_window_delete_and_layout_switch() {
+    // 1. Deleting the last desktop window via DesktopBar closes keyboard and releases OneShot Win.
     let (cfg, mut state, mut cmds, mut t) = setup_keyboard_with_win_oneshot();
-    let lock_cmds = click_bar(&mut state, &cfg, lock_button_uv(), &mut t, &mut cmds);
-    assert!(state.desktop_bar.locked);
-    assert!(lock_cmds.contains(&WIN_UP), "desktop lock must release Win");
+    let del_cmds = click_bar(&mut state, &cfg, 0, delete_button_uv(), &mut t, &mut cmds);
+    assert_eq!(state.window_count(), 0);
+    assert!(!state.keyboard_visible);
+    assert!(
+        del_cmds.contains(&WIN_UP),
+        "last window delete must release Win"
+    );
 
     // 2. Switching keyboard layout (JIS -> US) releases OneShot Win.
     let (mut cfg, mut state, mut cmds, mut t) = setup_keyboard_with_win_oneshot();

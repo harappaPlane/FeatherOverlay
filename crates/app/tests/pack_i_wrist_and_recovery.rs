@@ -43,16 +43,18 @@ fn wait_until(timeout: Duration, mut pred: impl FnMut() -> bool) -> bool {
 }
 
 #[test]
-fn recovery_edge_cases_handle_zero_and_recovered_monitors() {
-    // Monitor count drops to zero: closed or layout change must trigger refresh.
-    assert!(should_refresh_monitors(false, true, false, true));
-    assert!(should_refresh_monitors(true, false, false, false));
-    assert!(!should_refresh_monitors(false, false, false, false));
+fn recovery_edge_cases_handle_zero_window_idle_and_missing_referenced_monitors() {
+    // 0-window idle (no close, no layout change, no missing referenced monitor) -> false.
+    assert!(!should_refresh_monitors(false, false, false));
 
-    // Recovery: monitors exist again while capture is inactive -> retry.
-    assert!(should_refresh_monitors(false, false, true, false));
-    assert!(should_refresh_monitors(false, true, true, false));
-    assert!(!should_refresh_monitors(false, false, true, true));
+    // Closed or layout change always triggers refresh.
+    assert!(should_refresh_monitors(false, true, false));
+    assert!(should_refresh_monitors(true, false, false));
+
+    // Referenced window exists with inactive capture -> retry.
+    assert!(should_refresh_monitors(false, false, true));
+    assert!(should_refresh_monitors(false, true, true));
+    assert!(should_refresh_monitors(true, false, true));
 
     // WGC restart on close, zero-monitor stop, recovery, and steady state.
     assert!(should_restart_wgc(true, Some(10), Some(10), Some(10)));
