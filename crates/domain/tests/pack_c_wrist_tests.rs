@@ -3,8 +3,8 @@ mod common;
 use common::{aim_at_wrist_button, single_monitor};
 use domain::wrist::{wrist_gaze_dot, wrist_world_transform};
 use domain::{
-    AppCommand, AppConfig, AppState, ControllerSample, FrameInput, LAUNCHER_BUTTONS, OverlayId,
-    WristButtonAction, new_command_buffer,
+    AppCommand, AppConfig, AppState, ControllerSample, DOCK_BUTTONS, FrameInput, OverlayId,
+    WristButtonAction, WristView, new_command_buffer,
 };
 use glam::{Affine3A, Quat, Vec3};
 
@@ -79,7 +79,7 @@ fn wrist_authority_uses_raw_pose_for_gaze_raycast_and_action() {
 
     // Aiming the opposite hand's tip pose at the raw-anchored wrist hits a button.
     let action = WristButtonAction::ToggleQuickSettings;
-    let mut right = aim_at_wrist_button(raw_world, &cfg, action, false);
+    let mut right = aim_at_wrist_button(raw_world, &cfg, action, WristView::Home);
     let mut now_ms = 122_u64;
     for trig in [0.9_f32, 0.9, 0.0] {
         right.trigger_value = trig;
@@ -88,10 +88,10 @@ fn wrist_authority_uses_raw_pose_for_gaze_raycast_and_action() {
         if trig > 0.5 {
             assert_eq!(state.wrist.hovered_btn, Some(action));
             assert_eq!(state.wrist.pressed_btn, Some(action));
-            assert!(!state.wrist.quick_settings_open);
+            assert_eq!(state.wrist.view, WristView::Home);
         }
     }
-    assert!(state.wrist.quick_settings_open);
+    assert_eq!(state.wrist.view, WristView::QuickSettings);
     assert!(cmds.contains(&AppCommand::RedrawWristUi));
 }
 
@@ -118,19 +118,25 @@ fn wrist_anchor_pose_falls_back_to_tip_when_raw_is_none() {
 }
 
 #[test]
-fn wrist_launcher_excludes_switch_monitor() {
-    assert_eq!(LAUNCHER_BUTTONS.len(), 4);
-    assert!(
-        LAUNCHER_BUTTONS
-            .iter()
-            .all(|b| b.action != WristButtonAction::SwitchMonitor)
-    );
+fn dock_has_five_fixed_buttons_and_excludes_switch_monitor() {
+    assert_eq!(DOCK_BUTTONS.len(), 5);
+    assert!(DOCK_BUTTONS.iter().all(|b| b.width == 80 && b.height == 80));
     for expected in [
+        WristButtonAction::AddWindow,
         WristButtonAction::ToggleDesktop,
-        WristButtonAction::ResetPose,
         WristButtonAction::ToggleKeyboard,
+        WristButtonAction::ResetPose,
         WristButtonAction::ToggleQuickSettings,
     ] {
-        assert!(LAUNCHER_BUTTONS.iter().any(|b| b.action == expected));
+        assert!(DOCK_BUTTONS.iter().any(|b| b.action == expected));
+    }
+    for (i, a) in DOCK_BUTTONS.iter().enumerate() {
+        for b in DOCK_BUTTONS.iter().skip(i + 1) {
+            let overlap = a.x < b.x + b.width
+                && a.x + a.width > b.x
+                && a.y < b.y + b.height
+                && a.y + a.height > b.y;
+            assert!(!overlap, "dock buttons {} and {} overlap", a.label, b.label);
+        }
     }
 }

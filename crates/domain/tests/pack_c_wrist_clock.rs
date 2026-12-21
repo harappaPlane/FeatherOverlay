@@ -3,8 +3,8 @@ mod common;
 use common::single_monitor;
 use domain::wrist::{wrist_gaze_dot, wrist_relative_transform, wrist_world_transform};
 use domain::{
-    AppCommand, AppConfig, AppState, ControllerSample, FrameInput, Hand, OverlayId, WristConfig,
-    new_command_buffer,
+    AppCommand, AppConfig, AppState, ControllerSample, FrameInput, Hand, OverlayId, WallClockKey,
+    WristConfig, new_command_buffer,
 };
 use glam::{Affine3A, Quat, Vec3};
 
@@ -36,6 +36,9 @@ fn frame(now_ms: u64, left: ControllerSample, right: ControllerSample) -> FrameI
         right,
         ..Default::default()
     }
+}
+fn wall_clock(minute: u8) -> WallClockKey {
+    WallClockKey::new(12, 21, 1, 12, minute)
 }
 
 #[test]
@@ -78,46 +81,52 @@ fn natural_wristwatch_default_pose_and_auto_show() {
 }
 
 #[test]
-fn wrist_redraw_is_driven_by_wall_clock_not_monotonic_ms() {
+fn wrist_redraw_is_driven_by_wall_clock_key_not_monotonic_ms() {
     let cfg = AppConfig::default();
     let mut state = AppState::new(cfg, single_monitor());
     let mut cmds = new_command_buffer();
     let mut input = frame(100, natural_left(), ControllerSample::default());
 
-    state.tick_with_clock(&input, &cfg, Some(3600), &mut cmds);
+    let key34 = wall_clock(34);
+    state.tick_with_clock(&input, &cfg, Some(key34), &mut cmds);
     assert!(state.wrist.visible);
     assert!(cmds.contains(&AppCommand::RedrawWristUi));
+    assert_eq!(state.wrist.last_clock_key, Some(key34));
 
     // Stabilize the initial hover/visibility redraw.
     input.now_ms = 111;
-    state.tick_with_clock(&input, &cfg, Some(3600), &mut cmds);
+    state.tick_with_clock(&input, &cfg, Some(key34), &mut cmds);
     assert!(!cmds.contains(&AppCommand::RedrawWristUi));
 
-    // Monotonic time crosses several 1s boundaries while wall clock is fixed.
+    // Monotonic time crosses seconds while the WallClockKey is fixed: no redraw.
     let mut monotonic_redraws = 0usize;
-    for now_ms in [1200_u64, 2500] {
+    for now_ms in [1_200_u64, 2_500, 59_000] {
         input.now_ms = now_ms;
-        state.tick_with_clock(&input, &cfg, Some(3600), &mut cmds);
+        state.tick_with_clock(&input, &cfg, Some(key34), &mut cmds);
         monotonic_redraws += usize::from(cmds.contains(&AppCommand::RedrawWristUi));
     }
     assert_eq!(monotonic_redraws, 0, "now_ms must not trigger wrist redraw");
 
-    // A 1s wall-clock tick immediately redraws even with an 11ms monotonic delta.
-    input.now_ms = 2511;
-    state.tick_with_clock(&input, &cfg, Some(3601), &mut cmds);
+    // A minute rollover on WallClockKey immediately redraws with an 11ms delta.
+    let key35 = wall_clock(35);
+    input.now_ms = 59_011;
+    state.tick_with_clock(&input, &cfg, Some(key35), &mut cmds);
     assert!(cmds.contains(&AppCommand::RedrawWristUi));
+    assert_eq!(state.wrist.last_clock_key, Some(key35));
 
-    input.now_ms = 2522;
-    state.tick_with_clock(&input, &cfg, Some(3601), &mut cmds);
+    input.now_ms = 59_022;
+    state.tick_with_clock(&input, &cfg, Some(key35), &mut cmds);
     assert!(!cmds.contains(&AppCommand::RedrawWristUi));
 
     // Backward wall-clock jumps (NTP/DST) also redraw immediately.
-    input.now_ms = 2533;
-    state.tick_with_clock(&input, &cfg, Some(3599), &mut cmds);
+    let key33 = wall_clock(33);
+    input.now_ms = 59_033;
+    state.tick_with_clock(&input, &cfg, Some(key33), &mut cmds);
     assert!(cmds.contains(&AppCommand::RedrawWristUi));
+    assert_eq!(state.wrist.last_clock_key, Some(key33));
 
-    input.now_ms = 2544;
-    state.tick_with_clock(&input, &cfg, Some(3599), &mut cmds);
+    input.now_ms = 59_044;
+    state.tick_with_clock(&input, &cfg, Some(key33), &mut cmds);
     assert!(!cmds.contains(&AppCommand::RedrawWristUi));
 }
 
@@ -135,13 +144,21 @@ fn hidden_to_visible_does_not_redraw_after_runtime_clock_sync() {
         .filter(|c| **c == AppCommand::RedrawWristUi)
         .count();
     assert_eq!(redraws, 1);
-    assert_eq!(state.wrist.last_clock_sec, None);
+    assert_eq!(state.wrist.last_clock_key, None);
 
-    // Runtime post-tick sync stores the current wall-clock second.
-    state.wrist.last_clock_sec = Some(45296);
+    // Runtime post-tick sync stores the current wall-clock key.
+    let key34 = wall_clock(34);
+    state.wrist.last_clock_key = Some(key34);
 
-    // Tick 2: still visible 11ms later, same wall-clock second -> no redundant redraw.
+    // Tick 2: still visible 11ms later, same key -> no redundant redraw.
     input.now_ms = 111;
-    state.tick_with_clock(&input, &cfg, Some(45296), &mut cmds);
+    state.tick_with_clock(&input, &cfg, Some(key34), &mut cmds);
     assert!(state.wrist.visible && !cmds.contains(&AppCommand::RedrawWristUi));
+
+    // Tick 3: next minute arrives -> redraw and key updates.
+    let key35 = wall_clock(35);
+    input.now_ms = 122;
+    state.tick_with_clock(&input, &cfg, Some(key35), &mut cmds);
+    assert!(cmds.contains(&AppCommand::RedrawWristUi));
+    assert_eq!(state.wrist.last_clock_key, Some(key35));
 }

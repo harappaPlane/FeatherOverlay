@@ -1,9 +1,10 @@
 use app::{
-    clamp_hms, current_clock_hms, install_ctrl_handler, is_stop_requested, request_stop,
+    clamp_wall_clock, current_wall_clock, install_ctrl_handler, is_stop_requested, request_stop,
     reset_stop_flag, sync_monitor_topology,
 };
 use domain::{
-    AppCommand, AppConfig, AppState, FrameInput, MonitorRect, OverlayId, new_command_buffer,
+    AppCommand, AppConfig, AppState, FrameInput, MonitorRect, OverlayId, WallClockKey,
+    new_command_buffer,
 };
 use platform_win::{MonitorInfo, build_monitor_snapshot};
 
@@ -29,18 +30,34 @@ fn make_monitor(hmonitor: isize, left: i32, width: i32, height: i32, primary: bo
 }
 
 #[test]
-fn current_clock_hms_and_clamp_hms_return_valid_ranges() {
-    let (h, m, s) = current_clock_hms();
-    assert!(h < 24, "hour out of range: {h}");
-    assert!(m < 60, "minute out of range: {m}");
-    assert!(s < 60, "second out of range: {s}");
+fn current_wall_clock_and_clamp_wall_clock_return_valid_ranges() {
+    let clock = current_wall_clock();
+    assert!((1..=12).contains(&clock.month), "month: {}", clock.month);
+    assert!((1..=31).contains(&clock.day), "day: {}", clock.day);
+    assert!(clock.weekday <= 6, "weekday: {}", clock.weekday);
+    assert!(clock.hour < 24, "hour: {}", clock.hour);
+    assert!(clock.minute < 60, "minute: {}", clock.minute);
 
-    assert_eq!(clamp_hms(0, 0, 0), (0, 0, 0));
-    assert_eq!(clamp_hms(23, 59, 59), (23, 59, 59));
-    assert_eq!(clamp_hms(23, 59, 60), (23, 59, 59));
-    assert_eq!(clamp_hms(24, 60, 61), (23, 59, 59));
-    assert_eq!(clamp_hms(u16::MAX, u16::MAX, u16::MAX), (23, 59, 59));
-    assert_eq!(clamp_hms(9, 5, 42), (9, 5, 42));
+    assert_eq!(
+        clamp_wall_clock(0, 0, 0, 0, 0),
+        WallClockKey::new(1, 1, 0, 0, 0)
+    );
+    assert_eq!(
+        clamp_wall_clock(12, 31, 6, 23, 59),
+        WallClockKey::new(12, 31, 6, 23, 59)
+    );
+    assert_eq!(
+        clamp_wall_clock(13, 32, 7, 24, 60),
+        WallClockKey::new(12, 31, 6, 23, 59)
+    );
+    assert_eq!(
+        clamp_wall_clock(u16::MAX, u16::MAX, u16::MAX, u16::MAX, u16::MAX),
+        WallClockKey::new(12, 31, 6, 23, 59)
+    );
+    assert_eq!(
+        clamp_wall_clock(9, 5, 2, 9, 42),
+        WallClockKey::new(9, 5, 2, 9, 42)
+    );
 }
 
 #[test]

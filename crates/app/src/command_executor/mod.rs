@@ -1,6 +1,6 @@
 mod dispatch;
 
-use domain::{AppCommand, AppState, KeyboardLayoutKind, ThemePalette};
+use domain::{AppCommand, AppState, KeyboardLayoutKind, ThemePalette, WallClockKey};
 use platform_win::{
     CapturedTexture, D3dContext, MonitorSnapshot, PlatformResult, WgcCapturer, WinInputSender,
 };
@@ -9,17 +9,15 @@ use vr_openvr::{KeyboardRenderer, OverlayManager, VrContext, VrInputAdapter};
 use crate::config_watcher::ConfigWatcher;
 use crate::desktop_bar_ui::DesktopBarRenderer;
 use crate::ui_bridge::UiBridge;
-use crate::wrist_ui::WristUiRenderer;
 
 use self::dispatch::DispatchCtx;
 pub use crate::ui_bridge::{subregion_byte_offset, subregion_row_pitch};
 
 /// Concrete imperative-shell dispatcher translating [`AppCommand`] slices directly
-/// to `platform-win`, `vr-openvr`, `WristUiRenderer`, and `ConfigWatcher`.
+/// to `platform-win`, `vr-openvr`, `ui-renderer`, and `ConfigWatcher`.
 pub struct CommandExecutor {
     input_sender: WinInputSender,
     keyboard_renderer: KeyboardRenderer,
-    wrist_renderer: WristUiRenderer,
     desktop_bar_renderer: DesktopBarRenderer,
     ui_bridge: UiBridge,
 }
@@ -34,21 +32,13 @@ impl CommandExecutor {
         initial_generation: u64,
     ) -> PlatformResult<Self> {
         let keyboard_renderer = KeyboardRenderer::new(layout);
-        let wrist_renderer = WristUiRenderer::new();
         let desktop_bar_renderer = DesktopBarRenderer::new();
         let mut ui_bridge = UiBridge::new(initial_palette, initial_generation);
-        ui_bridge.init_legacy_textures(
-            d3d,
-            overlays,
-            &keyboard_renderer,
-            &wrist_renderer,
-            &desktop_bar_renderer,
-        )?;
+        ui_bridge.init_textures(d3d, overlays, &keyboard_renderer, &desktop_bar_renderer)?;
 
         Ok(Self {
             input_sender: WinInputSender::new(),
             keyboard_renderer,
-            wrist_renderer,
             desktop_bar_renderer,
             ui_bridge,
         })
@@ -81,11 +71,10 @@ impl CommandExecutor {
         d3d: &D3dContext,
         overlays: &OverlayManager,
     ) -> PlatformResult<()> {
-        self.ui_bridge.rebuild_legacy_textures(
+        self.ui_bridge.rebuild_textures(
             d3d,
             overlays,
             &self.keyboard_renderer,
-            &self.wrist_renderer,
             &self.desktop_bar_renderer,
         )
     }
@@ -102,7 +91,7 @@ impl CommandExecutor {
         monitors: &MonitorSnapshot,
         config_watcher: &ConfigWatcher,
         last_desktop_tex: &mut Option<CapturedTexture>,
-        clock_hms: (u8, u8, u8),
+        clock_key: WallClockKey,
         vr_input: &VrInputAdapter,
         vr_ctx: &VrContext,
     ) {
@@ -113,7 +102,7 @@ impl CommandExecutor {
             monitors,
             config_watcher,
             last_desktop_tex,
-            clock_hms,
+            clock_key,
             vr_input,
             vr_ctx,
         };

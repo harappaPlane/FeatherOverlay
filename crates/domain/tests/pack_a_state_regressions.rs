@@ -10,10 +10,10 @@ use domain::InteractionMode::{ClickingOrDragging, Grabbing, Hidden, WristInterac
 use domain::KeyboardLayoutKind::Jis;
 use domain::MouseBtn::{self, Left};
 use domain::OverlayId::{self, Desktop, Keyboard};
-use domain::WristButtonAction::{ToggleQuickSettings, ToggleWristHand};
+use domain::WristButtonAction::{CycleKeyboardSize, ToggleQuickSettings, ToggleWristHand};
 use domain::{
     AppConfig, AppState, CommandBuffer, ControllerSample, DEFAULT_OVERLAY_DISTANCE, Hand,
-    MonitorLayout, math, new_command_buffer,
+    MonitorLayout, WristView, math, new_command_buffer,
 };
 use glam::{Affine3A, Vec2, Vec3};
 
@@ -80,8 +80,7 @@ fn click_snap_drag_and_history_regressions() {
     state.tick(&frame(50, drag), &cfg, &mut cmds);
     drag = trig(aim(&state, Vec2::new(0.3 + 24.0 / 1919.0, 0.3)), 0.9);
     state.tick(&frame(61, drag), &cfg, &mut cmds);
-    assert_eq!(click_state(&state), Some((Desktop, true)));
-    assert!(mv(&cmds).is_some());
+    assert!(click_state(&state) == Some((Desktop, true)) && mv(&cmds).is_some());
     let (_, mut state, mut cmds) = setup(single_monitor());
     let mut c = trig(aim(&state, Vec2::new(0.5, 0.5)), 0.9);
     state.tick(&frame(500, c), &cfg, &mut cmds);
@@ -93,9 +92,7 @@ fn click_snap_drag_and_history_regressions() {
     let raw = single_monitor().uv_to_sendinput_abs(0, uv).expect("abs");
     let back = trig(aim(&state, uv), 0.9);
     state.tick(&frame(400, back), &cfg, &mut cmds);
-    assert_eq!(mv(&cmds), Some(raw));
-    assert_ne!(raw, first_abs);
-    assert!(cmds.contains(&btn(Left, true)));
+    assert!(mv(&cmds) == Some(raw) && raw != first_abs && cmds.contains(&btn(Left, true)));
     let (_, mut state, mut cmds) = setup(single_monitor());
     let mut c = trig(aim(&state, Vec2::new(0.5, 0.5)), 0.9);
     state.tick(&frame(100, c), &cfg, &mut cmds);
@@ -163,11 +160,12 @@ fn wrist_actions_and_grab_override_safety_regressions() {
     assert!(state.wrist.visible);
     let settings = ToggleQuickSettings;
     tap(&mut state, &cfg, left, settings, &mut t, &mut cmds);
-    assert!(state.wrist.quick_settings_open && state.wrist.pressed_btn.is_none());
-    assert_eq!(state.wrist.hovered_btn, Some(ToggleWristHand));
+    assert!(state.wrist.view == WristView::QuickSettings && state.wrist.pressed_btn.is_none());
+    assert_eq!(state.wrist.hovered_btn, Some(CycleKeyboardSize));
     tap(&mut state, &cfg, left, ToggleWristHand, &mut t, &mut cmds);
     assert_eq!(state.config.wrist.hand, Hand::Right);
     assert!(!matches!(state.mode, WristInteracting { .. }));
+    assert!(state.wrist.hovered_btn.is_none() && state.wrist.pressed_btn.is_none());
 
     let (cfg, mut state, mut cmds) = setup(single_monitor());
     let mut c = trig(aim(&state, Vec2::new(0.5, 0.5)), 0.9);

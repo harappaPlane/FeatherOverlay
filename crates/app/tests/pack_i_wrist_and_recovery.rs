@@ -1,121 +1,45 @@
-use app::{
-    WRIST_TEX_HEIGHT, WRIST_TEX_WIDTH, WristUiRenderer, WristUiSnapshot, should_refresh_monitors,
-    should_restart_wgc,
-};
-use domain::{AppConfig, AppState, DeviceBattery, MAX_TRACKED_DEVICES, MonitorLayout, MonitorRect};
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::thread;
+use std::time::{Duration, Instant};
 
-fn base_snapshot() -> WristUiSnapshot {
-    let layout = MonitorLayout::from_monitors(&[MonitorRect {
-        left: 0,
-        top: 0,
-        width: 1920,
-        height: 1080,
-        is_primary: true,
-    }]);
-    let state = AppState::new(AppConfig::default(), layout);
-    WristUiSnapshot::from_state(&state, (12, 34, 56))
+use app::{ConfigWatcher, load_config_file, should_refresh_monitors, should_restart_wgc};
+use domain::ThemeName;
+
+struct TempDirGuard(PathBuf);
+
+impl TempDirGuard {
+    fn new(name: &str) -> Self {
+        let dir = std::env::temp_dir().join(format!(
+            "vr_overlay_pack_i_{name}_{}_{:?}",
+            std::process::id(),
+            thread::current().id()
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).expect("create temp test dir");
+        Self(dir)
+    }
+
+    fn path(&self) -> &Path {
+        &self.0
+    }
 }
 
-fn pixel(bytes: &[u8], x: u32, y: u32) -> [u8; 4] {
-    let idx = ((y * WRIST_TEX_WIDTH + x) * 4) as usize;
-    [bytes[idx], bytes[idx + 1], bytes[idx + 2], bytes[idx + 3]]
+impl Drop for TempDirGuard {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
 }
 
-fn region_changed(a: &[u8], b: &[u8], x0: u32, y0: u32, x1: u32, y1: u32) -> usize {
-    assert_eq!(a.len(), b.len());
-    let mut changed = 0usize;
-    for y in y0..y1 {
-        for x in x0..x1 {
-            let idx = ((y * WRIST_TEX_WIDTH + x) * 4) as usize;
-            if a[idx..idx + 4] != b[idx..idx + 4] {
-                changed += 1;
-            }
+fn wait_until(timeout: Duration, mut pred: impl FnMut() -> bool) -> bool {
+    let deadline = Instant::now() + timeout;
+    while Instant::now() < deadline {
+        if pred() {
+            return true;
         }
+        thread::sleep(Duration::from_millis(15));
     }
-    changed
-}
-
-#[test]
-fn wrist_ui_bgra_channel_order_matches_battery_bar_colors() {
-    let mut renderer = WristUiRenderer::new();
-    let cases = [
-        (0.10_f32, false, [232u8, 72, 72]), // low battery red
-        (0.70, false, [56, 200, 118]),      // healthy green
-        (0.90, true, [64, 180, 255]),       // charging blue
-    ];
-    for (level, is_charging, rgb) in cases {
-        let mut snap = base_snapshot();
-        snap.batteries = [DeviceBattery::default(); MAX_TRACKED_DEVICES];
-        snap.batteries[0] = DeviceBattery {
-            present: true,
-            level,
-            is_charging,
-        };
-        let bytes = renderer.render(&snap);
-        let px = pixel(bytes, 29, 88);
-        assert_eq!(px[0], rgb[2], "B must be at BGRA offset 0");
-        assert_eq!(px[1], rgb[1], "G must be at BGRA offset 1");
-        assert_eq!(px[2], rgb[0], "R must be at BGRA offset 2");
-        assert_eq!(px[3], 255, "A must be at BGRA offset 3");
-    }
-}
-
-#[test]
-fn eight_device_battery_rendering_has_non_background_second_row_pixels() {
-    let mut renderer = WristUiRenderer::new();
-    let mut snap = base_snapshot();
-    snap.batteries = [DeviceBattery::default(); MAX_TRACKED_DEVICES];
-    for (idx, bat) in snap.batteries.iter_mut().enumerate() {
-        *bat = DeviceBattery {
-            present: true,
-            level: 0.9 - idx as f32 * 0.1,
-            is_charging: idx % 2 == 1,
-        };
-    }
-    let bytes = renderer.render(&snap);
-    let background = pixel(bytes, 0, 0);
-    assert!(snap.batteries.iter().all(|b| b.present));
-    for col in 0..4u32 {
-        let x0 = 20 + col * 120;
-        let x1 = x0 + 112;
-        let mut non_background = 0usize;
-        for y in 102..140 {
-            for x in x0..x1 {
-                if pixel(bytes, x, y) != background {
-                    non_background += 1;
-                }
-            }
-        }
-        assert!(
-            non_background > 100,
-            "second row column {col} must contain battery pill pixels, got {non_background}"
-        );
-    }
-}
-
-#[test]
-fn launcher_button_pixels_distinguish_visible_state_toggles() {
-    let mut renderer = WristUiRenderer::new();
-    let base = base_snapshot();
-    assert!(base.desktop_visible && !base.keyboard_visible);
-    let base_bytes = renderer.render(&base).to_vec();
-
-    let mut desktop_off = base.clone();
-    desktop_off.desktop_visible = false;
-    let desktop_off_bytes = renderer.render(&desktop_off).to_vec();
-    assert!(
-        region_changed(&base_bytes, &desktop_off_bytes, 20, 162, 246, 253) > 0,
-        "desktop_visible toggle must change ToggleDesktop button pixels"
-    );
-
-    let mut keyboard_on = base.clone();
-    keyboard_on.keyboard_visible = true;
-    let keyboard_on_bytes = renderer.render(&keyboard_on).to_vec();
-    assert!(
-        region_changed(&base_bytes, &keyboard_on_bytes, 20, 269, 246, 361) > 0,
-        "keyboard_visible toggle must change ToggleKeyboard button pixels"
-    );
-    assert_eq!(WRIST_TEX_HEIGHT, 384);
+    pred()
 }
 
 #[test]
@@ -138,4 +62,62 @@ fn recovery_edge_cases_handle_zero_and_recovered_monitors() {
     assert!(should_restart_wgc(false, Some(20), Some(20), None));
     assert!(!should_restart_wgc(false, Some(20), Some(20), Some(20)));
     assert!(should_restart_wgc(false, Some(10), Some(20), Some(10)));
+}
+
+#[test]
+fn config_watcher_cycle_theme_wraps_updates_generation_and_saves_atomically() {
+    let temp = TempDirGuard::new("cycle_theme");
+    let cfg_path = temp.path().join("config.toml");
+    let watcher = ConfigWatcher::with_poll_interval(&cfg_path, Duration::from_millis(20));
+
+    let initial = watcher.load_bundle().clone();
+    let charcoal = ThemeName::from("charcoal").expect("theme");
+    assert_eq!(initial.config.ui.theme, charcoal);
+    assert_eq!(initial.theme_generation, 0);
+    for name in ["charcoal", "paper", "stone", "midnight"] {
+        assert!(initial.theme_names.iter().any(|n| n == name));
+    }
+
+    let mut current = initial.config;
+    for (idx, expected) in ["paper", "stone", "midnight", "charcoal"]
+        .into_iter()
+        .enumerate()
+    {
+        let before = watcher.load_bundle().palette;
+        let next = watcher.cycle_theme(current);
+        let expected_name = ThemeName::from(expected).expect("theme");
+        assert_eq!(next.ui.theme, expected_name);
+        let bundle = watcher.load_bundle();
+        assert_eq!(bundle.config, next);
+        assert_eq!(watcher.load().ui.theme, expected_name);
+        assert_eq!(bundle.theme_generation, idx as u64 + 1);
+        assert_ne!(bundle.palette, before, "palette must update for {expected}");
+        current = next;
+    }
+
+    assert!(
+        wait_until(Duration::from_secs(2), || watcher.save_count() >= 1),
+        "cycle_theme must trigger an asynchronous atomic write-back"
+    );
+    assert!(
+        wait_until(Duration::from_secs(2), || {
+            load_config_file(&cfg_path).is_ok_and(|disk| disk == **watcher.load())
+        }),
+        "saved config.toml must match the latest in-memory config"
+    );
+    assert_eq!(
+        watcher.reload_count(),
+        0,
+        "self-write from cycle_theme must not trigger a self-reload"
+    );
+
+    let leftover_tmps: Vec<_> = fs::read_dir(temp.path())
+        .expect("read temp dir")
+        .filter_map(Result::ok)
+        .filter(|e| e.file_name().to_string_lossy().contains(".tmp"))
+        .collect();
+    assert!(
+        leftover_tmps.is_empty(),
+        "temporary files remained: {leftover_tmps:?}"
+    );
 }

@@ -2,7 +2,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Condvar, Mutex, MutexGuard};
 
 use arc_swap::ArcSwap;
-use domain::{AppConfig, ThemePalette};
+use domain::{AppConfig, ThemeName, ThemePalette};
 
 use crate::theme_loader::ThemeCatalog;
 
@@ -122,4 +122,22 @@ pub(super) fn publish_themes(
     };
     *catalog = new_catalog;
     bundle_store.store(std::sync::Arc::new(bundle));
+}
+
+impl super::ConfigWatcher {
+    /// Cycles `current_cfg.ui.theme` to the next catalog theme, publishes the new
+    /// palette and generation immediately, and queues an asynchronous write-back.
+    pub fn cycle_theme(&self, mut current_cfg: AppConfig) -> AppConfig {
+        let catalog = lock_catalog(&self.control);
+        let mut guard = lock_state(&self.control);
+        let next_name = catalog.next_theme_name(current_cfg.ui.theme.as_str());
+        if let Ok(next) = ThemeName::from(next_name) {
+            current_cfg.ui.theme = next;
+        }
+        self.control.save_seq.fetch_add(1, Ordering::AcqRel);
+        apply_bundle(current_cfg, &catalog, &self.store, &self.bundle_store);
+        guard.pending_save = Some(current_cfg);
+        self.control.wake.notify_one();
+        current_cfg
+    }
 }

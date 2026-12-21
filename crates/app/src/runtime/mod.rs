@@ -5,11 +5,12 @@ mod loop_helpers;
 pub mod paths;
 pub mod recovery;
 mod session;
+mod toast_queue;
 
 use std::sync::Arc;
 use std::time::Instant;
 
-use domain::new_command_buffer;
+use domain::{BatteryAlertTracker, new_command_buffer};
 use platform_win::{HighResTimer, init_com_mta};
 use vr_openvr::{BatteryPoller, DEFAULT_RETRY_INTERVAL, VrContext, VrError, VrEventAction};
 
@@ -17,7 +18,7 @@ use crate::config_watcher::ConfigWatcher;
 use crate::latency::LatencyTracker;
 
 pub use self::args::{
-    AppError, CliOptions, clamp_hms, cli_usage, cli_version, current_clock_hms,
+    AppError, CliOptions, clamp_wall_clock, cli_usage, cli_version, current_wall_clock,
     is_active_loop_mode, parse_cli_args, target_frame_interval,
 };
 pub use self::ctrl_c::{
@@ -35,6 +36,7 @@ pub use self::recovery::{
     sync_monitor_topology,
 };
 use self::session::RuntimeResources;
+pub use self::toast_queue::{PendingToastQueue, tick_with_polled_input};
 
 /// Runs the Phase 1 MVP VR desktop overlay application until SteamVR or a console signal requests quit.
 pub fn run(opts: CliOptions) -> Result<(), AppError> {
@@ -97,6 +99,8 @@ pub fn run(opts: CliOptions) -> Result<(), AppError> {
     )?;
 
     let mut battery_poller = BatteryPoller::new(initial_cfg.wrist.battery_poll_sec as u32);
+    let mut battery_alerts = BatteryAlertTracker::new();
+    let mut pending_toasts = PendingToastQueue::new();
     let mut cmd_buffer = new_command_buffer();
     let mut latency = LatencyTracker::new();
     let start_time = Instant::now();
@@ -136,18 +140,19 @@ pub fn run(opts: CliOptions) -> Result<(), AppError> {
         res.capturer.recycle_delayed_releases(frame_index);
         res.capturer.set_capture_fps(cfg.performance.capture_fps);
         battery_poller.set_interval_secs(cfg.wrist.battery_poll_sec as u32);
+        let polled = battery_poller.should_poll(now_ms);
         battery_poller.poll(&res.vr_ctx, now_ms);
         let batteries = battery_poller.to_frame_batteries();
-
-        let Some(clock_hms) = poll_input_and_tick(
+        if polled {
+            pending_toasts.extend(battery_alerts.evaluate_all(&batteries));
+        }
+        let poll = FramePollInput::new(now_ms, dt_secs, batteries);
+        let Some(clock_key) = poll_input_and_tick(
             &mut res,
             &mut state,
             cfg,
-            FramePollInput {
-                now_ms,
-                dt_secs,
-                batteries,
-            },
+            poll,
+            &mut pending_toasts,
             &mut input_err_streak,
             &mut cmd_buffer,
         ) else {
@@ -162,7 +167,7 @@ pub fn run(opts: CliOptions) -> Result<(), AppError> {
             &monitors,
             &config_watcher,
             &mut res.last_desktop_tex,
-            clock_hms,
+            clock_key,
             &res.vr_input,
             &res.vr_ctx,
         );
@@ -177,7 +182,6 @@ pub fn run(opts: CliOptions) -> Result<(), AppError> {
             &mut last_monitor_check,
             now_ms,
         );
-
         record_and_log_latency(
             &mut latency,
             frame_index,

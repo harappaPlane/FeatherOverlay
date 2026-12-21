@@ -10,6 +10,7 @@ use super::{AppState, InteractionMode};
 
 /// Processes pointer hover/click on the wrist watch overlay while isolating OS input.
 /// Returns `true` when `ToggleWristHand` switched the active wrist hand this tick.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn step_wrist_interaction(
     state: &mut AppState,
     opp_hand: Hand,
@@ -17,10 +18,11 @@ pub(super) fn step_wrist_interaction(
     ctrl: &ControllerSample,
     trigger_rising: bool,
     hmd_pose: Affine3A,
+    now_ms: u64,
     out: &mut CommandBuffer,
 ) -> bool {
     let prev_hovered = state.wrist.hovered_btn;
-    let mut hovered = wrist::hit_test_wrist_button(hit.uv, state.wrist.quick_settings_open);
+    let mut hovered = wrist::hit_test_wrist(hit.uv, state.wrist.view);
     let mut pressed = match state.mode {
         InteractionMode::WristInteracting { pressed_btn, .. } => pressed_btn,
         _ => None,
@@ -37,7 +39,7 @@ pub(super) fn step_wrist_interaction(
         && let Some(action) = pressed.take()
         && hovered == Some(action)
     {
-        execute_wrist_action(state, opp_hand, action, hmd_pose, out);
+        execute_wrist_action(state, opp_hand, action, hmd_pose, now_ms, out);
         confirmed = true;
         hand_switched = action == WristButtonAction::ToggleWristHand;
         if state.config.wrist.hand == opp_hand {
@@ -51,7 +53,7 @@ pub(super) fn step_wrist_interaction(
             };
             return hand_switched;
         }
-        hovered = wrist::hit_test_wrist_button(hit.uv, state.wrist.quick_settings_open);
+        hovered = wrist::hit_test_wrist(hit.uv, state.wrist.view);
     }
 
     if !confirmed && prev_hovered != hovered && hovered.is_some() {
