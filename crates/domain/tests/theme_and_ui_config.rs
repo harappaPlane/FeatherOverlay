@@ -154,7 +154,6 @@ fn default_config_validates_and_ui_and_keyboard_fields_match_spec() {
     assert_eq!(cfg.ui.theme.as_str(), "charcoal");
     assert!(!cfg.ui.reduce_transparency);
     assert_eq!((cfg.ui.panel_opacity, cfg.ui.border_strength), (1.0, 1.0));
-    assert!(cfg.ui.show_opacity_button);
     assert_eq!(cfg.keyboard.size, KeyboardSize::Compact);
     assert_eq!(KeyboardSize::default(), KeyboardSize::Compact);
     let ui = UiConfig::default();

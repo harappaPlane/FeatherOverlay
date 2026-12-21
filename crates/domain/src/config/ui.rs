@@ -12,7 +12,7 @@ pub fn default_theme_name() -> ThemeName {
     ThemeName::from(DEFAULT_THEME_NAME).unwrap_or_default()
 }
 
-/// UI theme, transparency, and control visibility configuration.
+/// UI theme and transparency configuration.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct UiConfig {
@@ -20,7 +20,6 @@ pub struct UiConfig {
     pub reduce_transparency: bool,
     pub panel_opacity: f32,
     pub border_strength: f32,
-    pub show_opacity_button: bool,
 }
 
 impl Default for UiConfig {
@@ -30,7 +29,6 @@ impl Default for UiConfig {
             reduce_transparency: false,
             panel_opacity: 1.0,
             border_strength: 1.0,
-            show_opacity_button: true,
         }
     }
 }
