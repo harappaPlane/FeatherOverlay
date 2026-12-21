@@ -28,7 +28,9 @@ pub use desktop_bar::{
     MONITOR_BUTTON_RECT, PICKER_ROW_HEIGHT, PICKER_ROW_STRIDE, PICKER_U_MAX, PICKER_U_MIN,
     PICKER_V_START, desktop_bar_relative_pose, hit_test_desktop_bar, picker_row_rect,
 };
-pub use keyboard_layout::{KEYBOARD_ASPECT_RATIO, KeyDef, KeyKind, KeyboardLayout, ModKey};
+pub use keyboard_layout::{
+    KEYBOARD_ASPECT_RATIO, KeyDef, KeyKind, KeyboardLayout, LayoutSpec, ModKey,
+};
 pub use math::RayHit;
 pub use monitor::{MonitorLayout, MonitorRect};
 pub use pointer_filter::PointerFilter;

@@ -42,7 +42,7 @@ if (Test-Path "crates/domain/tests/zero_alloc.rs") {
 }
 
 Write-Host "`n==> File line-count check (soft: 200, hard: 250)" -ForegroundColor Cyan
-$exemptPattern = '(keyboard_layout[\\/](jis|us)\.rs$|openvr_capi\.rs$)'
+$exemptPattern = '(keyboard_layout[\\/](jis|us)(_(min|compact|full))?\.rs$|openvr_capi\.rs$)'
 $hardViolations = @()
 
 Get-ChildItem -Path "crates" -Filter "*.rs" -Recurse | ForEach-Object {

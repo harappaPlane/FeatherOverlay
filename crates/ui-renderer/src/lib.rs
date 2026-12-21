@@ -6,11 +6,13 @@
 pub mod font_cache;
 pub mod glass;
 pub mod icons;
+pub mod keyboard;
 pub mod wrist;
 
 pub use font_cache::{FontCache, FontRole};
 pub use glass::{GlassSurface, RectF, copy_rect_raw};
 pub use icons::{ALL_ICONS, IconId, PathCmd, icon_commands};
+pub use keyboard::KeyboardRenderer;
 pub use wrist::{WristRenderSnapshot, WristRenderer};
 
 /// Unsigned pixel rectangle used for differential texture uploads.

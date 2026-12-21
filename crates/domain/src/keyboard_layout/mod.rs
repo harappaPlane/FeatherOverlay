@@ -1,9 +1,15 @@
-pub mod jis;
-pub mod us;
+mod builder;
+pub mod jis_compact;
+pub mod jis_full;
+pub mod jis_min;
+pub mod us_compact;
+pub mod us_full;
+pub mod us_min;
 
 use glam::Vec2;
 
-use crate::types::KeyboardLayoutKind;
+use self::builder::make_key;
+use crate::types::{KeyboardLayoutKind, KeyboardSize};
 
 /// Sticky modifier key identity.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -37,30 +43,107 @@ pub struct KeyDef {
     pub kind: KeyKind,
 }
 
-/// Aspect ratio (`width / height`) of the `1024 x 384` keyboard texture.
-pub const KEYBOARD_ASPECT_RATIO: f32 = 1024.0 / 384.0;
+/// Default keyboard aspect ratio (`Compact` preset: `1152 / 360 = 3.2`).
+pub const KEYBOARD_ASPECT_RATIO: f32 = 1152.0 / 360.0;
+
+/// Static preset metadata and key table for a `(KeyboardLayoutKind, KeyboardSize)` pair.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct LayoutSpec {
+    pub kind: KeyboardLayoutKind,
+    pub size: KeyboardSize,
+    pub width_px: u32,
+    pub height_px: u32,
+    pub width_scale: f32,
+    pub keys: &'static [KeyDef],
+}
+
+impl LayoutSpec {
+    /// Returns the static layout specification for `(kind, size)`.
+    #[must_use]
+    pub const fn for_preset(kind: KeyboardLayoutKind, size: KeyboardSize) -> Self {
+        let (width_px, height_px, width_scale) = match size {
+            KeyboardSize::Minimum => (960, 320, 0.85),
+            KeyboardSize::Compact => (1152, 360, 1.0),
+            KeyboardSize::FullSize => (1280, 432, 1.12),
+        };
+        let keys = match (kind, size) {
+            (KeyboardLayoutKind::Jis, KeyboardSize::Minimum) => jis_min::KEYS,
+            (KeyboardLayoutKind::Jis, KeyboardSize::Compact) => jis_compact::KEYS,
+            (KeyboardLayoutKind::Jis, KeyboardSize::FullSize) => jis_full::KEYS,
+            (KeyboardLayoutKind::Us, KeyboardSize::Minimum) => us_min::KEYS,
+            (KeyboardLayoutKind::Us, KeyboardSize::Compact) => us_compact::KEYS,
+            (KeyboardLayoutKind::Us, KeyboardSize::FullSize) => us_full::KEYS,
+        };
+        Self {
+            kind,
+            size,
+            width_px,
+            height_px,
+            width_scale,
+            keys,
+        }
+    }
+
+    /// Returns texture aspect ratio (`width_px / height_px`).
+    #[must_use]
+    pub const fn aspect_ratio(&self) -> f32 {
+        (self.width_px as f32) / (self.height_px as f32)
+    }
+
+    /// Computes physical overlay width in meters scaled by this preset's `width_scale`.
+    #[must_use]
+    pub fn effective_width_meters(&self, base_width_meters: f32) -> f32 {
+        let base = if base_width_meters.is_finite() && base_width_meters > 0.0 {
+            base_width_meters
+        } else {
+            0.8
+        };
+        base * self.width_scale
+    }
+
+    /// Returns texture dimensions `(width_px, height_px)`.
+    #[must_use]
+    pub const fn dimensions(&self) -> (u32, u32) {
+        (self.width_px, self.height_px)
+    }
+}
 
 /// Selected VR keyboard layout with static key table lookup and UV hit-testing.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct KeyboardLayout {
     pub kind: KeyboardLayoutKind,
+    pub size: KeyboardSize,
     pub keys: &'static [KeyDef],
 }
 
 impl KeyboardLayout {
-    /// Returns the static layout for `kind`.
+    /// Returns the static layout for `(kind, size)`.
+    #[must_use]
+    pub const fn for_preset(kind: KeyboardLayoutKind, size: KeyboardSize) -> Self {
+        let spec = LayoutSpec::for_preset(kind, size);
+        Self {
+            kind: spec.kind,
+            size: spec.size,
+            keys: spec.keys,
+        }
+    }
+
+    /// Returns the static layout for `kind` using the default `Compact` size.
     #[must_use]
     pub const fn for_kind(kind: KeyboardLayoutKind) -> Self {
-        match kind {
-            KeyboardLayoutKind::Jis => Self {
-                kind,
-                keys: jis::KEYS,
-            },
-            KeyboardLayoutKind::Us => Self {
-                kind,
-                keys: us::KEYS,
-            },
-        }
+        Self::for_preset(kind, KeyboardSize::Compact)
+    }
+
+    /// Returns the full [`LayoutSpec`] for this layout.
+    #[must_use]
+    pub const fn spec(&self) -> LayoutSpec {
+        LayoutSpec::for_preset(self.kind, self.size)
+    }
+
+    /// Returns this layout's texture aspect ratio (`width_px / height_px`).
+    #[must_use]
+    pub const fn aspect_ratio(&self) -> f32 {
+        self.spec().aspect_ratio()
     }
 
     /// Returns the static key slice.

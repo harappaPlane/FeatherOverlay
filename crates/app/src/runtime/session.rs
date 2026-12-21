@@ -68,6 +68,7 @@ impl RuntimeResources {
             capturer.d3d(),
             &overlays,
             initial_cfg.keyboard.layout,
+            initial_cfg.keyboard.size,
             initial_palette,
             initial_generation,
         )?;

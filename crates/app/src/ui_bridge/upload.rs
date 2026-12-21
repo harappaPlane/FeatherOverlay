@@ -15,7 +15,7 @@ impl UiBridge {
         id: OverlayId,
         tex: &ID3D11Texture2D,
         out: RenderOutput<'_>,
-    ) {
+    ) -> bool {
         let Some((x, y, width, height, pitch)) = rgba_pm_to_bgra_region(
             out.pixels_rgba_pm,
             out.width,
@@ -29,7 +29,7 @@ impl UiBridge {
                     out.dirty, out.width, out.height
                 );
             }
-            return;
+            return false;
         };
         let len = (width as usize)
             .saturating_mul(height as usize)
@@ -43,7 +43,7 @@ impl UiBridge {
             (x, y, width, height),
             pitch,
             &scratch_bgra[..len],
-        );
+        )
     }
 
     pub(super) fn upload_region(
@@ -54,14 +54,17 @@ impl UiBridge {
         rect: (u32, u32, u32, u32),
         pitch: u32,
         data: &[u8],
-    ) {
+    ) -> bool {
         let (x, y, width, height) = rect;
         match d3d.update_texture_region(tex, x, y, width, height, pitch, data) {
             Ok(()) => {
                 d3d.flush();
-                Self::submit_texture(overlays, id, tex);
+                Self::submit_texture(overlays, id, tex)
             }
-            Err(err) => eprintln!("[overlay] update_texture_region({id:?}) failed: {err}"),
+            Err(err) => {
+                eprintln!("[overlay] update_texture_region({id:?}) failed: {err}");
+                false
+            }
         }
     }
 }

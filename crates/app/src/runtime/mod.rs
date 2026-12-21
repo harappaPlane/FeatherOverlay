@@ -45,13 +45,9 @@ pub fn run(opts: CliOptions) -> Result<(), AppError> {
     let _shutdown_guard = ShutdownCompleteGuard;
     // Must stay alive for the entire run and drop after all GPU/WGC/OpenVR resources.
     let _com_guard = init_com_mta()?;
-    let _ctrl_guard = match install_ctrl_handler() {
-        Ok(guard) => Some(guard),
-        Err(err) => {
-            eprintln!("[ctrl] failed to install console ctrl handler: {err}");
-            None
-        }
-    };
+    let _ctrl_guard = install_ctrl_handler()
+        .inspect_err(|err| eprintln!("[ctrl] failed to install console ctrl handler: {err}"))
+        .ok();
 
     let config_path = resolve_runtime_path(&opts.config_path, false);
     let manifest_path = resolve_runtime_path(&opts.manifest_path, true);
@@ -135,9 +131,12 @@ pub fn run(opts: CliOptions) -> Result<(), AppError> {
         {
             state.wrist.dirty = true;
             state.desktop_bar.dirty = true;
+            res.executor
+                .redraw_keyboard_for_theme(res.capturer.d3d(), &res.overlays);
         }
 
         res.capturer.recycle_delayed_releases(frame_index);
+        res.executor.recycle_delayed_releases(frame_index);
         res.capturer.set_capture_fps(cfg.performance.capture_fps);
         battery_poller.set_interval_secs(cfg.wrist.battery_poll_sec as u32);
         let polled = battery_poller.should_poll(now_ms);
@@ -168,6 +167,7 @@ pub fn run(opts: CliOptions) -> Result<(), AppError> {
             &config_watcher,
             &mut res.last_desktop_tex,
             clock_key,
+            frame_index,
             &res.vr_input,
             &res.vr_ctx,
         );

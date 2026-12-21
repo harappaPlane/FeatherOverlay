@@ -33,7 +33,7 @@ Full specification and design details live in `docs/spec.md`, `docs/design.md`, 
 
 ## 3. File Size & Quality Limits
 - **File size limit**: **200 lines soft / 250 lines hard** per `.rs` file.
-  - Exceptions ONLY: `keyboard_layout/jis.rs`, `keyboard_layout/us.rs`, `openvr_capi.rs`.
+  - Exceptions ONLY: `keyboard_layout/{jis,us}_{min,compact,full}.rs`, `openvr_capi.rs`.
 - **Ownership**: Only edit files explicitly permitted by your assigned role / task file.
   - Implementer: `crates/*/src/**`, `crates/*/Cargo.toml`, `Cargo.toml`, `Cargo.lock`, `assets/**` (NO `tests/**`).
   - Tester: `crates/*/tests/**` ONLY (NO `src/**`, `Cargo.toml`, `assets/**`).

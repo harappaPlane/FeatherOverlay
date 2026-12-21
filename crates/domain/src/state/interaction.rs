@@ -1,7 +1,6 @@
 use glam::Vec3;
 
 use crate::commands::{CommandBuffer, emit_haptic};
-use crate::keyboard_layout::KeyboardLayout;
 use crate::math;
 use crate::types::{FrameInput, HapticKind, LaserVisual, MouseBtn, OverlayId};
 
@@ -23,7 +22,7 @@ impl AppState {
         trigger_rising: [bool; 2],
         out: &mut CommandBuffer,
     ) -> LaserVisual {
-        let kb_layout = KeyboardLayout::for_kind(self.config.keyboard.layout);
+        let kb_layout = self.keyboard_layout();
         if !self.desktop_bar.locked {
             for hand in [self.active_hand, self.active_hand.other()] {
                 let ctrl = *self.controller(input, hand);

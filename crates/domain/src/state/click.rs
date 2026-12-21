@@ -1,7 +1,6 @@
 use glam::Vec3;
 
 use crate::commands::CommandBuffer;
-use crate::keyboard_layout::KeyboardLayout;
 use crate::math;
 use crate::types::{FrameInput, LaserVisual, OverlayId};
 
@@ -42,7 +41,7 @@ impl AppState {
             if target == OverlayId::Desktop {
                 self.pointer.cancel_click(button, out);
             } else {
-                let kb_layout = KeyboardLayout::for_kind(self.config.keyboard.layout);
+                let kb_layout = self.keyboard_layout();
                 self.keyboard
                     .release_active_key(self.config.keyboard.layout, out);
                 self.keyboard.update_hover(kb_layout, None, out);
@@ -96,7 +95,7 @@ impl AppState {
                 };
             }
         } else {
-            let kb_layout = KeyboardLayout::for_kind(self.config.keyboard.layout);
+            let kb_layout = self.keyboard_layout();
             let hovered_id = hit.and_then(|h| kb_layout.hit_test(h.uv)).map(|(id, _)| id);
             if let Some((pressed_id, _, _, _)) = self.keyboard.pressed_key {
                 if hovered_id != Some(pressed_id) {

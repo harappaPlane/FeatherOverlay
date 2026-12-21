@@ -15,7 +15,7 @@ fn apply_qs(action: WristButtonAction, cfg: &mut AppConfig) -> bool {
 #[test]
 fn keyboard_layouts_bounds_non_overlap_and_extended_scancodes() {
     for kind in [KeyboardLayoutKind::Jis, KeyboardLayoutKind::Us] {
-        let layout = KeyboardLayout::for_kind(kind);
+        let layout = KeyboardLayout::for_preset(kind, KeyboardSize::FullSize);
         let keys = layout.keys();
         assert!(!keys.is_empty());
 

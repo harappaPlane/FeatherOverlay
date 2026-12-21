@@ -2,7 +2,6 @@ use glam::{Affine3A, Quat, Vec3};
 
 use crate::config::InputConfig;
 use crate::desktop_bar::desktop_bar_relative_pose;
-use crate::keyboard_layout::KEYBOARD_ASPECT_RATIO;
 use crate::math::{self, RayHit};
 use crate::monitor::MonitorLayout;
 use crate::types::{ControllerSample, FrameInput, Hand, OverlayId};
@@ -160,13 +159,14 @@ impl AppState {
                 self.desktop_size.1,
             ),
             OverlayId::Keyboard if self.keyboard_visible => {
-                let w = self.config.keyboard.width_meters;
+                let spec = self.keyboard_spec();
+                let w = spec.effective_width_meters(self.config.keyboard.width_meters);
                 math::ray_intersect_overlay(
                     origin,
                     dir,
                     self.keyboard_pose,
                     w,
-                    w / KEYBOARD_ASPECT_RATIO,
+                    w / spec.aspect_ratio(),
                 )
             }
             _ => None,

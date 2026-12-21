@@ -73,7 +73,7 @@ impl AppState {
             }
             self.keyboard_pose = self.compute_keyboard_pose();
             emit_pose(OverlayId::Keyboard, self.keyboard_pose, out);
-            emit_width(OverlayId::Keyboard, self.config.keyboard.width_meters, out);
+            emit_width(OverlayId::Keyboard, self.effective_keyboard_width(), out);
             emit_vis(OverlayId::Keyboard, true, out);
         } else {
             if matches!(

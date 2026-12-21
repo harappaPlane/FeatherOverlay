@@ -2,6 +2,7 @@ use glam::Affine3A;
 
 use crate::commands::{AppCommand, CommandBuffer};
 use crate::desktop_bar::desktop_bar_relative_pose;
+use crate::keyboard_layout::{KeyboardLayout, LayoutSpec};
 use crate::math;
 use crate::types::{ControllerSample, FrameInput, Hand, LaserVisual, OverlayId};
 
@@ -95,11 +96,27 @@ impl AppState {
         }
     }
 
+    pub(super) fn keyboard_spec(&self) -> LayoutSpec {
+        LayoutSpec::for_preset(self.config.keyboard.layout, self.config.keyboard.size)
+    }
+
+    pub(super) fn keyboard_layout(&self) -> KeyboardLayout {
+        KeyboardLayout::for_preset(self.config.keyboard.layout, self.config.keyboard.size)
+    }
+
+    pub(super) fn effective_keyboard_width(&self) -> f32 {
+        self.keyboard_spec()
+            .effective_width_meters(self.config.keyboard.width_meters)
+    }
+
     pub(super) fn compute_keyboard_pose(&self) -> Affine3A {
-        math::keyboard_relative_pose_for_width(
+        let spec = self.keyboard_spec();
+        let width_m = spec.effective_width_meters(self.config.keyboard.width_meters);
+        math::keyboard_relative_pose_for_aspect(
             self.desktop_pose,
             self.desktop_size.1,
-            self.config.keyboard.width_meters,
+            width_m,
+            spec.aspect_ratio(),
             self.config.keyboard.tilt_degrees,
         )
     }

@@ -16,6 +16,7 @@ pub(super) struct DispatchCtx<'a> {
     pub config_watcher: &'a ConfigWatcher,
     pub last_desktop_tex: &'a mut Option<CapturedTexture>,
     pub clock_key: WallClockKey,
+    pub frame_index: u64,
     pub vr_input: &'a VrInputAdapter,
     pub vr_ctx: &'a VrContext,
 }
@@ -82,22 +83,20 @@ impl CommandExecutor {
                 key_idx,
                 state: key_state,
             } => {
-                if let Some(dirty) = self.keyboard_renderer.redraw_key(key_idx, key_state) {
-                    self.ui_bridge.upload_keyboard_rect(
-                        ctx.capturer.d3d(),
-                        ctx.overlays,
-                        &self.keyboard_renderer,
-                        dirty,
-                    );
-                }
-            }
-            AppCommand::SetKeyboardLayout(kind) => {
-                let dirty = self.keyboard_renderer.set_layout(kind);
-                self.ui_bridge.upload_keyboard_rect(
+                self.ui_bridge.redraw_keyboard_key(
                     ctx.capturer.d3d(),
                     ctx.overlays,
-                    &self.keyboard_renderer,
-                    dirty,
+                    key_idx,
+                    key_state,
+                );
+            }
+            AppCommand::SetKeyboardLayout { kind, size } => {
+                self.ui_bridge.set_keyboard_layout(
+                    ctx.capturer.d3d(),
+                    ctx.overlays,
+                    kind,
+                    size,
+                    ctx.frame_index,
                 );
             }
             AppCommand::RedrawWristUi => {

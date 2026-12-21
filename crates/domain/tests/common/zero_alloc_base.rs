@@ -151,10 +151,16 @@ pub(super) fn run_base(
                 fired.reduce_transparency += 1;
             }
             38 => {
-                let has_layout = cmds.iter().any(|c| matches!(c, SetKeyboardLayout(_)));
+                let expected_size = state.config.keyboard.size;
+                let has_layout = cmds.iter().any(|c| {
+                    matches!(
+                        c,
+                        SetKeyboardLayout { size, .. } if *size == expected_size
+                    )
+                });
                 assert!(cmds.contains(&SaveConfigAsync) && has_layout);
-                assert_ne!(state.config.keyboard.size, last_size);
-                last_size = state.config.keyboard.size;
+                assert_ne!(expected_size, last_size);
+                last_size = expected_size;
                 fired.cycle_keyboard_size += 1;
             }
             40 => {
