@@ -60,6 +60,51 @@ Stage 1（契約フリーズ）・Stage 4（フレッシュ `auditor`）・Stage
    - **2 回の差し戻しで解決しない場合**: 深追いせず `native` モード（`swarm add`）へエスカレーションする。
 4. **Stage 4 以降**: `check_quality.ps1` 全通過後、通常通り `auditor` をフレッシュ起動（`fork` 禁止）する。
 
+#### 2-Wave ＋ 多シャード並列運用（`-Action shards` 推奨パターン）
+
+複数クレートに跨る機能や `domain` 型・コマンド変更を伴う改修では、単一 `implementer` のタイムアウトやスコープ肥大を避けるため **2-Wave ＋ 多シャード並列（`-Action shards -ShardsFile ...`）** を使用する。
+
+- **使い分け基準**:
+  - **2-way `-Action parallel`**: 変更が 1〜2 クレートかつ小規模で、下流クレートとの型依存がない場合。
+  - **2-Wave ＋ `-Action shards`**: `domain` の公開型変更を下流クレート（`ui-renderer` / `app` / `platform-win` / `vr-openvr`）が参照する場合、または 3 クレート以上へ同時変更が入る中〜大規模改修の場合。
+- **2-Wave 手順**:
+  1. **Wave 1（`domain` 先行＋中間コミット）**: `crates/domain` の実装（必要に応じて `domain` テスト並列）を先行完了し、`cargo check -p domain` 等を確認のうえ作業ブランチへ中間コミットしてクリーン状態にする。
+  2. **Wave 2（クレート別実装 ∥ クレート別テスト多シャード並列）**: クレート単位で非重複の `allowed_paths` と軽量な `verify_cmd` を定義したマニフェスト（`.tasks/<id>-shards.json`）を作成し、先に `-DryRun` で事前検証してから実行する。
+     ```json
+     {
+       "shards": [
+         {
+           "name": "impl-renderer",
+           "role": "implementer",
+           "task_file": ".tasks/<id>-impl-renderer.md",
+           "allowed_paths": ["crates/ui-renderer/src/"],
+           "verify_cmd": "cargo check -p ui-renderer --lib"
+         },
+         {
+           "name": "impl-app",
+           "role": "implementer",
+           "task_file": ".tasks/<id>-impl-app.md",
+           "allowed_paths": ["crates/app/src/"],
+           "verify_cmd": "cargo check -p app --bins"
+         },
+         {
+           "name": "test-domain",
+           "role": "tester",
+           "task_file": ".tasks/<id>-test-domain.md",
+           "allowed_paths": ["crates/domain/tests/"],
+           "verify_cmd": "cargo test -p domain"
+         }
+       ]
+     }
+     ```
+     ```powershell
+     # 1. 事前検証（通常サンドボックス可・OpenCode 未起動）
+     powershell -ExecutionPolicy Bypass -File scripts/run-opencode.ps1 -Action shards -ShardsFile .tasks/<id>-shards.json -DryRun
+     # 2. 本実行（必ず BypassSandbox: true）
+     powershell -ExecutionPolicy Bypass -File scripts/run-opencode.ps1 -Action shards -ShardsFile .tasks/<id>-shards.json
+     ```
+  3. **部分回収・リトライ・後片付け**: 成功シャードのみ変更競合なしを確認して親ワークツリーへ自動適用される。失敗・タイムアウトしたシャードは出力された個別リトライコマンド（`-Action run -Role ... -ShardName ... -TaskFile ... -UseWorktree -ApplyToMain -AllowedPaths ...`）で再実行する。作業完了後は `-Action cleanup-worktrees` で全シャード worktree を一括削除できる。
+
 ## 5 ステージ協調フロー（ハンドオフ規約の正本）
 
 ```text
