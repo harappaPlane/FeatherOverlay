@@ -61,7 +61,7 @@ impl FontCache {
         cache.prewarm(
             FontRole::UiMedium,
             22.0,
-            "0123456789%バッテリー低下HMD右手左手トラッカー ",
+            "0123456789%HMDT左手右手残量低下バッテリー ",
         );
         cache.prewarm(FontRole::UiMedium, 18.0, "0123456789%透過度");
         cache

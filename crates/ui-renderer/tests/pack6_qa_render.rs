@@ -16,11 +16,21 @@ use ui_renderer::{
 };
 
 const THEMES: [&str; 4] = ["charcoal", "paper", "stone", "midnight"];
+#[rustfmt::skip]
 fn bat(level: f32, is_charging: bool) -> DeviceBattery {
-    DeviceBattery {
-        present: true,
-        level,
-        is_charging,
+    DeviceBattery { present: true, level, is_charging }
+}
+fn bar_snapshot(opacity_percent: u8) -> DesktopBarRenderSnapshot {
+    DesktopBarRenderSnapshot {
+        window_id: 0,
+        locked: false,
+        settings_open: true,
+        current_monitor_idx: 0,
+        monitor_count: 3,
+        fps: 30,
+        opacity_percent,
+        hovered: None,
+        pressed: None,
     }
 }
 fn contrast_ratio(fg: Rgba8, panel: Rgba8, bg: [u8; 3]) -> f64 {
@@ -28,17 +38,14 @@ fn contrast_ratio(fg: Rgba8, panel: Rgba8, bg: [u8; 3]) -> f64 {
     let c = |p: u8, b: u8| (f32::from(p) * a + f32::from(b) * (1.0 - a)).round() as u8;
     let (pr, pg, pb) = (panel.r(), panel.g(), panel.b());
     let comp = Rgba8([c(pr, bg[0]), c(pg, bg[1]), c(pb, bg[2]), 255]);
-    let l_fg = f64::from(fg.relative_luminance());
-    let l_bg = f64::from(comp.relative_luminance());
-    let (hi, lo) = (l_fg.max(l_bg), l_fg.min(l_bg));
-    (hi + 0.05) / (lo + 0.05)
+    let lf = f64::from(fg.relative_luminance());
+    let lb = f64::from(comp.relative_luminance());
+    (lf.max(lb) + 0.05) / (lf.min(lb) + 0.05)
 }
-
 fn dark_bright(palette: &ThemePalette) -> (f64, f64) {
     let (fg, bg) = (palette.text_primary, palette.panel_bg);
-    let d = contrast_ratio(fg, bg, [0, 0, 0]);
-    let b = contrast_ratio(fg, bg, [255, 255, 255]);
-    (d, b)
+    let dark = contrast_ratio(fg, bg, [0, 0, 0]);
+    (dark, contrast_ratio(fg, bg, [255, 255, 255]))
 }
 fn check_premul(label: &str, px: &[u8]) {
     assert!(drawn(px) && premul_ok(px), "{label} premul/drawn");
@@ -55,18 +62,34 @@ fn font_cache_prewarms_wrist_clock_battery_and_slider_glyphs() {
     snap.batteries[0] = bat(0.85, false);
     let _ = render_frame(&mut renderer, &snap, &palette, &mut fonts);
     assert_eq!(fonts.cached_glyph_count(), initial);
-    for step in 0..5 {
+    for step in 0..9 {
         match step {
             0 => snap.clock = clock(12, 35),
             1 => snap.clock = clock(23, 59),
             2 => snap.clock = clock(0, 0),
             3 => snap.batteries[0] = bat(0.72, true),
-            _ => snap.batteries[0] = bat(0.18, false),
+            4 => snap.batteries[0] = bat(0.18, false),
+            5 => snap.active_toast = Some(WristToast::low_battery(DeviceRole::Hmd, 9)),
+            6 => snap.active_toast = Some(WristToast::low_battery(DeviceRole::LeftController, 9)),
+            7 => snap.active_toast = Some(WristToast::low_battery(DeviceRole::RightController, 9)),
+            _ => snap.active_toast = Some(WristToast::low_battery(DeviceRole::Tracker(0), 9)),
         }
         let _ = render_frame(&mut renderer, &snap, &palette, &mut fonts);
-        assert_eq!(fonts.cached_glyph_count(), initial);
+        assert_eq!(fonts.cached_glyph_count(), initial, "step {step}");
     }
-    assert_eq!(renderer.render_count(), 6, "all hot-path ticks must render");
+    assert_eq!(renderer.render_count(), 10);
+    let mut bar = DesktopBarRenderer::new();
+    let mut bar_snap = bar_snapshot(100);
+    let out = bar.render(&bar_snap, &palette, &mut fonts);
+    assert_eq!(out.dirty, DirtyRect::full(640, 480));
+    let after_bar_init = fonts.cached_glyph_count();
+    for pct in [55u8, 10] {
+        bar_snap.opacity_percent = pct;
+        let out = bar.render(&bar_snap, &palette, &mut fonts);
+        assert!(!out.dirty.is_empty() && out.dirty != DirtyRect::full(640, 480));
+        assert_eq!(fonts.cached_glyph_count(), after_bar_init, "slider {pct}");
+    }
+    assert_eq!(bar.render_count(), 3);
 }
 
 #[test]
@@ -167,17 +190,7 @@ fn all_four_themes_premultiplied_no_dark_fringe_and_contrast_with_reduce_transpa
             let out = kb.render_full(&palette, &mut fonts);
             check_premul(&format!("{theme}/{reduce} kb"), out.pixels_rgba_pm);
             let mut bar = DesktopBarRenderer::new();
-            let bar_snap = DesktopBarRenderSnapshot {
-                window_id: 0,
-                locked: false,
-                settings_open: true,
-                current_monitor_idx: 0,
-                monitor_count: 3,
-                fps: 30,
-                opacity_percent: 55,
-                hovered: None,
-                pressed: None,
-            };
+            let bar_snap = bar_snapshot(55);
             let out = bar.render(&bar_snap, &palette, &mut fonts);
             check_premul(&format!("{theme}/{reduce} bar"), out.pixels_rgba_pm);
         }
