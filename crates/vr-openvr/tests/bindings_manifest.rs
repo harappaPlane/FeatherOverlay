@@ -77,7 +77,7 @@ fn side_path(side: &str, input: &str) -> String {
     format!("/user/hand/{side}/input/{input}")
 }
 #[test]
-fn actions_json_has_minimal_six_actions() {
+fn actions_json_has_expected_actions() {
     let (raw, doc) = load("actions.json");
     let actions = doc
         .get("actions")
@@ -89,7 +89,8 @@ fn actions_json_has_minimal_six_actions() {
         ("/actions/overlay_active/in/trigger", "vector1"),
         ("/actions/overlay_active/in/grab", "boolean"),
         ("/actions/overlay_active/in/right_click_mod", "boolean"),
-        ("/actions/overlay_active/in/scroll_or_depth", "vector2"),
+        ("/actions/overlay_scroll/in/scroll_or_depth", "vector2"),
+        ("/actions/global/out/haptic", "vibration"),
     ];
     assert_eq!(actions.len(), expected.len());
     for (name, ty) in expected {
@@ -104,6 +105,7 @@ fn actions_json_has_minimal_six_actions() {
         "switch_monitor",
         "reset_overlay_pose",
         "/actions/global/in/grab",
+        "/actions/overlay_active/in/scroll_or_depth",
     ] {
         assert!(!raw.contains(removed), "removed string present: {removed}");
     }

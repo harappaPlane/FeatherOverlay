@@ -5,7 +5,7 @@ use crate::config::InputConfig;
 use crate::monitor::MonitorLayout;
 use crate::types::MouseBtn;
 
-const DRAG_THRESHOLD_PX: f64 = 4.0;
+const DRAG_THRESHOLD_PX: f64 = 18.0;
 
 /// Result of starting a mouse button press, used while the button is held.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

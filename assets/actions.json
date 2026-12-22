@@ -21,6 +21,10 @@
     {
       "name": "/actions/overlay_active",
       "usage": "leftright"
+    },
+    {
+      "name": "/actions/overlay_scroll",
+      "usage": "leftright"
     }
   ],
   "actions": [
@@ -45,8 +49,12 @@
       "type": "boolean"
     },
     {
-      "name": "/actions/overlay_active/in/scroll_or_depth",
+      "name": "/actions/overlay_scroll/in/scroll_or_depth",
       "type": "vector2"
+    },
+    {
+      "name": "/actions/global/out/haptic",
+      "type": "vibration"
     }
   ],
   "localization": [
@@ -54,23 +62,27 @@
       "language_tag": "en_US",
       "/actions/global": "Global Overlay Controls",
       "/actions/overlay_active": "Active Overlay Interaction",
+      "/actions/overlay_scroll": "Overlay Scroll / Depth",
       "/actions/global/in/pose_hand": "Controller Pointer Pose",
       "/actions/global/in/toggle_overlay": "Toggle Desktop Overlay",
       "/actions/overlay_active/in/trigger": "Click / Drag Trigger",
       "/actions/overlay_active/in/grab": "Grab Overlay",
       "/actions/overlay_active/in/right_click_mod": "Right-Click Modifier",
-      "/actions/overlay_active/in/scroll_or_depth": "Scroll / Grab Depth"
+      "/actions/overlay_scroll/in/scroll_or_depth": "Scroll / Grab Depth",
+      "/actions/global/out/haptic": "Haptic Feedback"
     },
     {
       "language_tag": "ja_JP",
       "/actions/global": "オーバーレイ共通操作",
       "/actions/overlay_active": "オーバーレイ操作中",
+      "/actions/overlay_scroll": "オーバーレイ スクロール / 奥行き",
       "/actions/global/in/pose_hand": "コントローラーポインター姿勢",
       "/actions/global/in/toggle_overlay": "デスクトップオーバーレイ表示切替",
       "/actions/overlay_active/in/trigger": "クリック / ドラッグ",
       "/actions/overlay_active/in/grab": "オーバーレイを掴む",
       "/actions/overlay_active/in/right_click_mod": "右クリック修飾",
-      "/actions/overlay_active/in/scroll_or_depth": "スクロール / 奥行き調整"
+      "/actions/overlay_scroll/in/scroll_or_depth": "スクロール / 奥行き調整",
+      "/actions/global/out/haptic": "振動フィードバック"
     }
   ]
 }

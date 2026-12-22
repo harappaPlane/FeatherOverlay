@@ -1,15 +1,14 @@
 use glam::Vec3;
 
 use crate::commands::{AppCommand, CommandBuffer};
-use crate::keyboard_layout::KeyboardLayout;
 use crate::math::{self, RayHit};
-use crate::types::{DeviceRole, FrameInput, Hand, LaserVisual, OverlayId};
+use crate::types::{DeviceRole, FrameInput, Hand, LaserVisual, OverlayId, WallClockKey};
 use crate::wrist::{self, WRIST_ASPECT_RATIO};
 
-use super::AppState;
 use super::wrist_interact;
+use super::{AppState, InteractionMode, wrist_grab};
 
-fn hand_role(hand: Hand) -> DeviceRole {
+pub(super) fn hand_role(hand: Hand) -> DeviceRole {
     match hand {
         Hand::Left => DeviceRole::LeftController,
         Hand::Right => DeviceRole::RightController,
@@ -20,22 +19,30 @@ fn hand_role(hand: Hand) -> DeviceRole {
 pub(super) fn update_wrist_and_raycast(
     state: &mut AppState,
     input: &FrameInput,
-    wall_clock_sec: Option<u64>,
+    wall_clock: Option<WallClockKey>,
     out: &mut CommandBuffer,
 ) -> Option<(Hand, RayHit)> {
     let wrist_hand = state.config.wrist.hand;
     let attached = state.controller(input, wrist_hand);
     let hmd_pos = glam::Vec3::from(input.hmd_pose.translation);
 
+    let force_visible = matches!(
+        state.mode,
+        InteractionMode::Grabbing {
+            target: OverlayId::Wrist,
+            ..
+        }
+    );
     let (next_visible, wrist_world) = if attached.valid && state.config.wrist.enabled {
         let anchor = attached.wrist_anchor_pose();
         let world = wrist::wrist_world_transform(anchor, &state.config.wrist);
-        let vis = wrist::update_wrist_visibility(
-            state.wrist.visible,
-            world,
-            hmd_pos,
-            &state.config.wrist,
-        );
+        let vis = force_visible
+            || wrist::update_wrist_visibility(
+                state.wrist.visible,
+                world,
+                hmd_pos,
+                &state.config.wrist,
+            );
         (vis, Some(world))
     } else {
         (false, None)
@@ -48,6 +55,7 @@ pub(super) fn update_wrist_and_raycast(
             state.wrist.dirty = true;
             state.wrist.last_rel_transform = None;
             state.wrist.last_width_meters = None;
+            state.wrist.on_became_visible(input.now_ms);
         } else {
             state.wrist.pending_show = false;
             state.wrist.hovered_btn = None;
@@ -58,6 +66,10 @@ pub(super) fn update_wrist_and_raycast(
             });
         }
     }
+    if let Some(toast) = input.incoming_toast {
+        state.wrist.push_toast(toast, input.now_ms);
+    }
+    state.wrist.tick_timers(input.now_ms);
 
     if !next_visible {
         return None;
@@ -88,10 +100,10 @@ pub(super) fn update_wrist_and_raycast(
         });
     }
 
-    if let Some(sec) = wall_clock_sec
-        && state.wrist.last_clock_sec != Some(sec)
+    if let Some(clock) = wall_clock
+        && state.wrist.last_clock_key != Some(clock)
     {
-        state.wrist.last_clock_sec = Some(sec);
+        state.wrist.last_clock_key = Some(clock);
         state.wrist.dirty = true;
     }
     if wrist::batteries_changed(&state.wrist.last_batteries, &input.batteries) {
@@ -105,10 +117,14 @@ pub(super) fn update_wrist_and_raycast(
         return None;
     }
     let world = wrist_world?;
-    let (origin, dir) = math::controller_ray(opp.pose);
+    let (origin, dir) = state.controller_ray_for(opp_hand, opp);
     let w = state.config.wrist.width_meters;
     let h = w / WRIST_ASPECT_RATIO;
-    math::ray_intersect_overlay(origin, dir, world, w, h).map(|hit| (opp_hand, hit))
+    let hit = math::ray_intersect_overlay(origin, dir, world, w, h)?;
+    if !wrist::is_wrist_opaque_uv(hit.uv, state.wrist.view) {
+        return None;
+    }
+    Some((opp_hand, hit))
 }
 
 /// Handles a wrist hit tick: clears keyboard hover, steps wrist interaction, and computes laser.
@@ -122,7 +138,11 @@ pub(super) fn step_wrist_hit(
 ) -> LaserVisual {
     let opp = *state.controller(input, opp_hand);
     state.pointer.scroll_accum = 0.0;
-    let kb_layout = KeyboardLayout::for_kind(state.config.keyboard.layout);
+    if opp.valid && opp.grab_pressed && !state.prev_edges(opp_hand)[0] {
+        wrist_grab::start_wrist_grab(state, opp_hand, &opp, input, out);
+        return LaserVisual::default();
+    }
+    let kb_layout = state.keyboard_layout();
     state.keyboard.update_hover(kb_layout, None, out);
     let hand_switched = wrist_interact::step_wrist_interaction(
         state,
@@ -131,12 +151,13 @@ pub(super) fn step_wrist_hit(
         &opp,
         trigger_rising,
         input.hmd_pose,
+        input.now_ms,
         out,
     );
     if hand_switched {
         return LaserVisual::default();
     }
-    let (origin, dir) = math::controller_ray(opp.pose);
+    let (origin, dir) = state.controller_ray_for(opp_hand, &opp);
     math::compute_laser_visual(
         origin,
         dir,

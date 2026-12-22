@@ -1,0 +1,51 @@
+# FeatherOverlay Theme Definitions
+# Define themes as [themes.<name>] tables using #RRGGBB or #RRGGBBAA hex colors.
+# Optional derived, extended, and glass tokens are auto-computed from panel_bg luminance.
+
+[themes.charcoal]
+panel_bg = "#1016248C"
+surface = "#FFFFFF14"
+surface_muted = "#FFFFFF0A"
+border = "#FFFFFF14"
+text_primary = "#F4F6FA"
+text_secondary = "#F4F6FA99"
+accent = "#5DCAA5"
+accent_text = "#0E141B"
+warning = "#EF9F27"
+danger = "#F09595"
+
+[themes.paper]
+panel_bg = "#F2F1ECB8"
+surface = "#1A1C2012"
+surface_muted = "#1A1C200A"
+border = "#1A1C2022"
+text_primary = "#1C1E22"
+text_secondary = "#1C1E2299"
+accent = "#1D8A6B"
+accent_text = "#F7F7F5"
+warning = "#B86E00"
+danger = "#C93B3B"
+
+[themes.stone]
+panel_bg = "#23201CA6"
+surface = "#FAF6F016"
+surface_muted = "#FAF6F00C"
+border = "#FAF6F01A"
+text_primary = "#F6F2EC"
+text_secondary = "#F6F2EC99"
+accent = "#8AB89F"
+accent_text = "#1C1A17"
+warning = "#E3A64B"
+danger = "#E07A7A"
+
+[themes.midnight]
+panel_bg = "#0B1120B3"
+surface = "#DCE8FF14"
+surface_muted = "#DCE8FF0A"
+border = "#9BB8FF1F"
+text_primary = "#EFF4FF"
+text_secondary = "#EFF4FF99"
+accent = "#6CA8FF"
+accent_text = "#0B1120"
+warning = "#F2B34B"
+danger = "#F28B8B"

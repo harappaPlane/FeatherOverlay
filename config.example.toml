@@ -4,6 +4,7 @@
 initial_monitor = 0              # 0 = primary monitor (out-of-range falls back to 0)
 diagonal_meters = 1.38           # Diagonal size in meters [0.3 ..= 5.0]
 opacity = 1.0                    # Overlay opacity [0.1 ..= 1.0]
+show_laser_beam = false          # Show laser beam quad (hit-point dot remains visible)
 
 [performance]
 input_fps = 90                   # Input/pose polling frequency [30 ..= 240]
@@ -21,11 +22,21 @@ grab_depth_speed = 1.2           # Grab depth adjustment speed (m/s) [0.2 ..= 5.
 grab_min_distance = 0.3          # Minimum grab distance (m) [0.2 ..= 1.0]
 grab_max_distance = 4.0          # Maximum grab distance (m) [1.0 ..= 10.0]
 grab_smoothing = 0.65            # Grab pose smoothing [0.0 ..= 0.95] (0 = raw 1:1)
+pointer_smoothing = 0.70         # Laser pointer One-Euro smoothing [0.0 ..= 0.95] (0 = off)
+haptics_enabled = true           # Enable controller haptic feedback on hover/click/key press
+haptics_intensity = 0.60         # Haptic amplitude multiplier [0.0 ..= 1.0]
 
 [keyboard]
 layout = "jis"                   # "jis" | "us"
+size = "compact"                 # "minimum" | "compact" | "full-size"
 width_meters = 0.8               # Keyboard width (m) [0.3 ..= 2.0]
 tilt_degrees = 25.0              # Upward tilt angle (deg) [0.0 ..= 60.0]
+
+[ui]
+theme = "charcoal"               # Theme name from themes.toml (fallback: "charcoal")
+reduce_transparency = false      # Raise panel_bg alpha to >= 224 and halve glass sheen
+panel_opacity = 1.0              # Panel alpha multiplier [0.3 ..= 1.0]
+border_strength = 1.0            # Border alpha multiplier [0.0 ..= 2.0] (0.0 = borderless)
 
 [wrist]
 enabled = true                   # Enable wrist watch UI

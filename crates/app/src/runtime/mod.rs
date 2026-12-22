@@ -1,15 +1,18 @@
 pub mod args;
 pub mod backoff;
 pub mod ctrl_c;
+mod device_recovery;
 mod loop_helpers;
 pub mod paths;
 pub mod recovery;
 mod session;
+mod toast_queue;
+mod windows_submit;
 
 use std::sync::Arc;
 use std::time::Instant;
 
-use domain::new_command_buffer;
+use domain::{BatteryAlertTracker, new_command_buffer};
 use platform_win::{HighResTimer, init_com_mta};
 use vr_openvr::{BatteryPoller, DEFAULT_RETRY_INTERVAL, VrContext, VrError, VrEventAction};
 
@@ -17,7 +20,7 @@ use crate::config_watcher::ConfigWatcher;
 use crate::latency::LatencyTracker;
 
 pub use self::args::{
-    AppError, CliOptions, clamp_hms, cli_usage, cli_version, current_clock_hms,
+    AppError, CliOptions, clamp_wall_clock, cli_usage, cli_version, current_wall_clock,
     is_active_loop_mode, parse_cli_args, target_frame_interval,
 };
 pub use self::ctrl_c::{
@@ -27,7 +30,7 @@ pub use self::ctrl_c::{
 };
 use self::loop_helpers::{
     FramePollInput, poll_input_and_tick, poll_monitors_and_recover, record_and_log_latency,
-    sleep_for_remaining, submit_desktop_texture,
+    sleep_for_remaining, sync_theme_if_changed,
 };
 pub use self::paths::{resolve_path_with_bases, resolve_runtime_path, strip_verbatim_prefix};
 pub use self::recovery::{
@@ -35,6 +38,8 @@ pub use self::recovery::{
     sync_monitor_topology,
 };
 use self::session::RuntimeResources;
+pub use self::toast_queue::{PendingToastQueue, tick_with_polled_input};
+use self::windows_submit::submit_desktop_textures;
 
 /// Runs the Phase 1 MVP VR desktop overlay application until SteamVR or a console signal requests quit.
 pub fn run(opts: CliOptions) -> Result<(), AppError> {
@@ -43,13 +48,9 @@ pub fn run(opts: CliOptions) -> Result<(), AppError> {
     let _shutdown_guard = ShutdownCompleteGuard;
     // Must stay alive for the entire run and drop after all GPU/WGC/OpenVR resources.
     let _com_guard = init_com_mta()?;
-    let _ctrl_guard = match install_ctrl_handler() {
-        Ok(guard) => Some(guard),
-        Err(err) => {
-            eprintln!("[ctrl] failed to install console ctrl handler: {err}");
-            None
-        }
-    };
+    let _ctrl_guard = install_ctrl_handler()
+        .inspect_err(|err| eprintln!("[ctrl] failed to install console ctrl handler: {err}"))
+        .ok();
 
     let config_path = resolve_runtime_path(&opts.config_path, false);
     let manifest_path = resolve_runtime_path(&opts.manifest_path, true);
@@ -83,12 +84,22 @@ pub fn run(opts: CliOptions) -> Result<(), AppError> {
     }
 
     let config_watcher = ConfigWatcher::start(&config_path);
-    let initial_cfg = **config_watcher.load();
+    let (initial_cfg, initial_palette, initial_generation) = {
+        let bundle = config_watcher.load_bundle();
+        (bundle.config, bundle.palette, bundle.theme_generation)
+    };
     let timer = HighResTimer::new()?;
-    let (mut res, mut monitors, mut state) =
-        RuntimeResources::init(vr_ctx, &actions_path, initial_cfg)?;
+    let (mut res, mut monitors, mut state) = RuntimeResources::init(
+        vr_ctx,
+        &actions_path,
+        initial_cfg,
+        initial_palette,
+        initial_generation,
+    )?;
 
     let mut battery_poller = BatteryPoller::new(initial_cfg.wrist.battery_poll_sec as u32);
+    let mut battery_alerts = BatteryAlertTracker::new();
+    let mut pending_toasts = PendingToastQueue::new();
     let mut cmd_buffer = new_command_buffer();
     let mut latency = LatencyTracker::new();
     let start_time = Instant::now();
@@ -112,26 +123,34 @@ pub fn run(opts: CliOptions) -> Result<(), AppError> {
         last_tick = tick_start;
         frame_index = frame_index.wrapping_add(1);
 
-        let cfg = config_watcher.load();
+        let bundle = config_watcher.load_bundle();
+        let cfg = &bundle.config;
         if res.vr_ctx.poll_events() == VrEventAction::Quit {
             break;
         }
-
-        res.capturer.recycle_delayed_releases(frame_index);
-        res.capturer.set_capture_fps(cfg.performance.capture_fps);
-        battery_poller.set_interval_secs(cfg.wrist.battery_poll_sec as u32);
-        battery_poller.poll(&res.vr_ctx, now_ms);
-        let batteries = battery_poller.to_frame_batteries();
-
-        let Some(clock_hms) = poll_input_and_tick(
+        sync_theme_if_changed(
             &mut res,
             &mut state,
-            &cfg,
-            FramePollInput {
-                now_ms,
-                dt_secs,
-                batteries,
-            },
+            bundle.palette,
+            bundle.theme_generation,
+        );
+
+        res.capture_hub.recycle_delayed_releases(frame_index);
+        res.executor.recycle_delayed_releases(frame_index);
+        battery_poller.set_interval_secs(cfg.wrist.battery_poll_sec as u32);
+        let polled = battery_poller.should_poll(now_ms);
+        battery_poller.poll(&res.vr_ctx, now_ms);
+        let batteries = battery_poller.to_frame_batteries();
+        if polled {
+            pending_toasts.extend(battery_alerts.evaluate_all(&batteries));
+        }
+        let poll = FramePollInput::new(now_ms, dt_secs, batteries);
+        let Some(clock_key) = poll_input_and_tick(
+            &mut res,
+            &mut state,
+            cfg,
+            poll,
+            &mut pending_toasts,
             &mut input_err_streak,
             &mut cmd_buffer,
         ) else {
@@ -141,16 +160,20 @@ pub fn run(opts: CliOptions) -> Result<(), AppError> {
         res.executor.execute(
             &cmd_buffer,
             &state,
-            &mut res.capturer,
+            &mut res.capture_hub,
             &res.overlays,
             &monitors,
             &config_watcher,
-            &mut res.last_desktop_tex,
-            clock_hms,
+            &mut res.last_desktop_texs,
+            clock_key,
+            frame_index,
+            &res.vr_input,
+            &res.vr_ctx,
         );
 
-        res.capturer.set_paused(!state.is_desktop_visible());
-        submit_desktop_texture(&mut res, &mut monitors, &mut state);
+        res.capture_hub
+            .set_all_paused(state.visible_window_count() == 0);
+        submit_desktop_textures(&mut res, &mut monitors, &mut state);
         poll_monitors_and_recover(
             &mut res,
             &mut monitors,
@@ -159,7 +182,6 @@ pub fn run(opts: CliOptions) -> Result<(), AppError> {
             &mut last_monitor_check,
             now_ms,
         );
-
         record_and_log_latency(
             &mut latency,
             frame_index,

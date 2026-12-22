@@ -1,0 +1,96 @@
+use domain::{
+    AppConfig, AppState, CommandBuffer, FrameInput, MAX_TRACKED_DEVICES, WallClockKey, WristToast,
+};
+
+/// Fixed-capacity FIFO queue for pending wrist toasts (zero heap allocations).
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct PendingToastQueue {
+    slots: [Option<WristToast>; MAX_TRACKED_DEVICES],
+    head: usize,
+    len: usize,
+}
+
+impl PendingToastQueue {
+    /// Creates an empty toast queue.
+    #[must_use]
+    pub const fn new() -> Self {
+        Self {
+            slots: [None; MAX_TRACKED_DEVICES],
+            head: 0,
+            len: 0,
+        }
+    }
+
+    /// Returns the number of queued toasts.
+    #[must_use]
+    pub const fn len(&self) -> usize {
+        self.len
+    }
+
+    /// Returns `true` when no toasts are queued.
+    #[must_use]
+    pub const fn is_empty(&self) -> bool {
+        self.len == 0
+    }
+
+    /// Pushes a toast to the back of the queue, overwriting the oldest entry if full.
+    pub fn push(&mut self, toast: WristToast) {
+        let idx = if self.len == MAX_TRACKED_DEVICES {
+            let overwrite = self.head;
+            self.head = (self.head + 1) % MAX_TRACKED_DEVICES;
+            overwrite
+        } else {
+            let tail = (self.head + self.len) % MAX_TRACKED_DEVICES;
+            self.len += 1;
+            tail
+        };
+        self.slots[idx] = Some(toast);
+    }
+
+    /// Pops the oldest toast from the front of the queue.
+    pub fn pop_front(&mut self) -> Option<WristToast> {
+        if self.len == 0 {
+            return None;
+        }
+        let toast = self.slots[self.head].take();
+        self.head = (self.head + 1) % MAX_TRACKED_DEVICES;
+        self.len -= 1;
+        toast
+    }
+}
+
+impl Extend<WristToast> for PendingToastQueue {
+    fn extend<T: IntoIterator<Item = WristToast>>(&mut self, iter: T) {
+        for toast in iter {
+            self.push(toast);
+        }
+    }
+}
+
+/// Applies a polled `FrameInput` to `state`, popping at most one queued toast only when
+/// polling succeeded and no wrist toast is currently pending/active.
+pub fn tick_with_polled_input<E>(
+    state: &mut AppState,
+    cfg: &AppConfig,
+    polled: Result<FrameInput, E>,
+    pending_toasts: &mut PendingToastQueue,
+    clock_fn: impl Fn() -> WallClockKey,
+    cmd_buffer: &mut CommandBuffer,
+) -> Result<WallClockKey, E> {
+    let mut frame_input = polled?;
+    if state.wrist.pending_toast.is_none() {
+        frame_input.incoming_toast = pending_toasts.pop_front();
+    }
+    let pre_clock = state.wrist.visible.then(&clock_fn);
+    state.tick_with_clock(&frame_input, cfg, pre_clock, cmd_buffer);
+    let clock_key = match pre_clock {
+        Some(clock) => clock,
+        None if state.wrist.visible => {
+            let clock = clock_fn();
+            state.wrist.last_clock_key = Some(clock);
+            clock
+        }
+        None => WallClockKey::default(),
+    };
+    Ok(clock_key)
+}

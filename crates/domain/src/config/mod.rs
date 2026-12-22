@@ -1,9 +1,11 @@
+mod ui;
 mod validate;
 
 use core::fmt;
 use serde::{Deserialize, Serialize};
 
-use crate::types::{Hand, KeyboardLayoutKind};
+pub use self::ui::{ThemeName, UiConfig, default_theme_name};
+use crate::types::{Hand, KeyboardLayoutKind, KeyboardSize};
 
 /// Validation failure for [`AppConfig`] and its sub-configurations.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -30,6 +32,7 @@ pub struct DisplayConfig {
     pub initial_monitor: usize,
     pub diagonal_meters: f32,
     pub opacity: f32,
+    pub show_laser_beam: bool,
 }
 
 impl Default for DisplayConfig {
@@ -38,6 +41,7 @@ impl Default for DisplayConfig {
             initial_monitor: 0,
             diagonal_meters: 1.38,
             opacity: 1.0,
+            show_laser_beam: false,
         }
     }
 }
@@ -75,6 +79,9 @@ pub struct InputConfig {
     pub grab_min_distance: f32,
     pub grab_max_distance: f32,
     pub grab_smoothing: f32,
+    pub pointer_smoothing: f32,
+    pub haptics_enabled: bool,
+    pub haptics_intensity: f32,
 }
 
 impl Default for InputConfig {
@@ -90,6 +97,9 @@ impl Default for InputConfig {
             grab_min_distance: 0.3,
             grab_max_distance: 4.0,
             grab_smoothing: 0.65,
+            pointer_smoothing: 0.70,
+            haptics_enabled: true,
+            haptics_intensity: 0.60,
         }
     }
 }
@@ -99,6 +109,7 @@ impl Default for InputConfig {
 #[serde(default)]
 pub struct KeyboardConfig {
     pub layout: KeyboardLayoutKind,
+    pub size: KeyboardSize,
     pub width_meters: f32,
     pub tilt_degrees: f32,
 }
@@ -107,6 +118,7 @@ impl Default for KeyboardConfig {
     fn default() -> Self {
         Self {
             layout: KeyboardLayoutKind::Jis,
+            size: KeyboardSize::Compact,
             width_meters: 0.8,
             tilt_degrees: 25.0,
         }
@@ -158,6 +170,7 @@ pub struct AppConfig {
     pub performance: PerformanceConfig,
     pub input: InputConfig,
     pub keyboard: KeyboardConfig,
+    pub ui: UiConfig,
     pub wrist: WristConfig,
 }
 

@@ -2,22 +2,35 @@ use glam::Affine3A;
 
 use crate::commands::{AppCommand, CommandBuffer};
 use crate::desktop_bar::{DESKTOP_BAR_WIDTH_METERS, desktop_bar_relative_pose};
-use crate::math;
-use crate::types::{DEFAULT_OVERLAY_DISTANCE, OverlayId};
+use crate::types::OverlayId;
 
 use super::lifecycle::{emit_pose, emit_vis, emit_width};
 use super::{AppState, InteractionMode};
 
 impl AppState {
+    /// Toggles all desktop windows on/off; if zero windows exist, automatically adds one.
+    pub(super) fn toggle_desktop(&mut self, hmd_pose: Affine3A, out: &mut CommandBuffer) {
+        if self.window_count() == 0 {
+            self.add_window(hmd_pose, out);
+        } else {
+            self.set_desktop_visible(!self.desktop_visible, out);
+        }
+    }
+
     pub(super) fn set_desktop_visible(&mut self, visible: bool, out: &mut CommandBuffer) {
         if visible == self.desktop_visible {
+            return;
+        }
+        if visible && self.window_count() == 0 {
             return;
         }
         self.desktop_visible = visible;
         self.wrist.dirty = true;
         if !visible {
+            self.restore_gather_silent();
+            self.close_popover();
             if let InteractionMode::ClickingOrDragging {
-                target: OverlayId::Desktop,
+                target: OverlayId::Desktop(_),
                 button,
                 ..
             } = self.mode
@@ -27,28 +40,52 @@ impl AppState {
             self.keyboard.release_all(self.config.keyboard.layout, out);
             self.pointer.reset_hover();
             out.push(AppCommand::ReleaseAllInputs);
-            self.desktop_bar.picker_open = false;
-            self.desktop_bar.hovered = None;
-            self.desktop_bar.pressed = None;
-            self.desktop_bar.dirty = true;
-            emit_vis(OverlayId::DesktopBar, false, out);
             if self.keyboard_visible {
                 self.keyboard_visible = false;
                 emit_vis(OverlayId::Keyboard, false, out);
             }
-            emit_vis(OverlayId::Desktop, false, out);
-            self.mode = InteractionMode::Hidden;
+            for slot in &mut self.windows {
+                let Some(win) = slot else { continue };
+                win.bar.hovered = None;
+                win.bar.pressed = None;
+                win.bar.dirty = true;
+                emit_vis(OverlayId::DesktopBar(win.id), false, out);
+                emit_vis(OverlayId::Desktop(win.id), false, out);
+            }
+            if !matches!(
+                self.mode,
+                InteractionMode::Grabbing {
+                    target: OverlayId::Wrist,
+                    ..
+                }
+            ) {
+                self.mode = InteractionMode::Hidden;
+            }
         } else {
-            emit_pose(OverlayId::Desktop, self.desktop_pose, out);
-            emit_width(OverlayId::Desktop, self.desktop_size.0, out);
-            emit_vis(OverlayId::Desktop, true, out);
-            self.desktop_bar_pose =
-                desktop_bar_relative_pose(self.desktop_pose, self.desktop_size.1);
-            emit_pose(OverlayId::DesktopBar, self.desktop_bar_pose, out);
-            emit_width(OverlayId::DesktopBar, DESKTOP_BAR_WIDTH_METERS, out);
-            emit_vis(OverlayId::DesktopBar, true, out);
-            self.desktop_bar.dirty = true;
-            self.mode = InteractionMode::Idle;
+            for slot in &mut self.windows {
+                let Some(win) = slot else { continue };
+                win.bar_pose = desktop_bar_relative_pose(win.pose, win.size.1);
+                win.bar.dirty = true;
+                emit_pose(OverlayId::Desktop(win.id), win.pose, out);
+                emit_width(OverlayId::Desktop(win.id), win.size.0, out);
+                out.push(AppCommand::SetOverlayAlpha {
+                    target: OverlayId::Desktop(win.id),
+                    alpha: win.opacity,
+                });
+                emit_vis(OverlayId::Desktop(win.id), true, out);
+                emit_pose(OverlayId::DesktopBar(win.id), win.bar_pose, out);
+                emit_width(OverlayId::DesktopBar(win.id), DESKTOP_BAR_WIDTH_METERS, out);
+                emit_vis(OverlayId::DesktopBar(win.id), true, out);
+            }
+            if !matches!(
+                self.mode,
+                InteractionMode::Grabbing {
+                    target: OverlayId::Wrist,
+                    ..
+                }
+            ) {
+                self.mode = InteractionMode::Idle;
+            }
         }
     }
 
@@ -56,16 +93,16 @@ impl AppState {
         if visible == self.keyboard_visible {
             return;
         }
+        if visible && !self.is_desktop_visible() {
+            return;
+        }
         self.keyboard_visible = visible;
         self.wrist.dirty = true;
         if visible {
-            if self.desktop_bar.picker_open {
-                self.desktop_bar.picker_open = false;
-                self.desktop_bar.dirty = true;
-            }
+            self.close_popover();
             self.keyboard_pose = self.compute_keyboard_pose();
             emit_pose(OverlayId::Keyboard, self.keyboard_pose, out);
-            emit_width(OverlayId::Keyboard, self.config.keyboard.width_meters, out);
+            emit_width(OverlayId::Keyboard, self.effective_keyboard_width(), out);
             emit_vis(OverlayId::Keyboard, true, out);
         } else {
             if matches!(
@@ -75,7 +112,11 @@ impl AppState {
                     ..
                 }
             ) {
-                self.mode = InteractionMode::Idle;
+                self.mode = if self.is_desktop_visible() {
+                    InteractionMode::Idle
+                } else {
+                    InteractionMode::Hidden
+                };
             }
             self.keyboard.release_all(self.config.keyboard.layout, out);
             emit_vis(OverlayId::Keyboard, false, out);
@@ -83,14 +124,19 @@ impl AppState {
     }
 
     pub(super) fn cancel_active_interaction(&mut self, out: &mut CommandBuffer) {
+        let fallback = if self.is_desktop_visible() {
+            InteractionMode::Idle
+        } else {
+            InteractionMode::Hidden
+        };
         match self.mode {
             InteractionMode::ClickingOrDragging {
-                target: OverlayId::Desktop,
+                target: OverlayId::Desktop(_),
                 button,
                 ..
             } => {
                 self.pointer.cancel_click(button, out);
-                self.mode = InteractionMode::Idle;
+                self.mode = fallback;
             }
             InteractionMode::ClickingOrDragging {
                 target: OverlayId::Keyboard,
@@ -98,62 +144,23 @@ impl AppState {
             } => {
                 self.keyboard
                     .release_active_key(self.config.keyboard.layout, out);
-                self.mode = InteractionMode::Idle;
+                self.mode = fallback;
             }
-            InteractionMode::Grabbing { .. } => {
-                self.mode = InteractionMode::Idle;
+            InteractionMode::Grabbing {
+                target: OverlayId::Wrist,
+                ..
+            } => {
+                out.push(AppCommand::SaveConfigAsync);
+                self.mode = fallback;
+            }
+            InteractionMode::Grabbing { .. }
+            | InteractionMode::BarInteracting {
+                dragging_opacity: true,
+                ..
+            } => {
+                self.mode = fallback;
             }
             _ => {}
         }
-    }
-
-    pub(super) fn cycle_monitor(&mut self, out: &mut CommandBuffer) {
-        let count = self.monitor_layout.monitors.len();
-        if count <= 1 {
-            return;
-        }
-        let next = (self.current_monitor_idx + 1) % count;
-        self.switch_to_monitor(next, out);
-    }
-
-    pub(super) fn switch_to_monitor(&mut self, index: usize, out: &mut CommandBuffer) {
-        self.cancel_active_interaction(out);
-        let count = self.monitor_layout.monitors.len();
-        if count == 0 {
-            self.current_monitor_idx = 0;
-            self.desktop_bar.dirty = true;
-            return;
-        }
-        self.current_monitor_idx = index.min(count - 1);
-        self.wrist.dirty = true;
-        self.recompute_desktop_size();
-        self.pointer.reset_hover();
-        out.push(AppCommand::SwitchMonitor {
-            index: self.current_monitor_idx,
-        });
-        emit_width(OverlayId::Desktop, self.desktop_size.0, out);
-        self.sync_keyboard_pose(out);
-        self.sync_desktop_bar_pose(out);
-        self.desktop_bar.dirty = true;
-    }
-
-    pub(super) fn reset_pose(&mut self, hmd_pose: Affine3A, out: &mut CommandBuffer) {
-        self.cancel_active_interaction(out);
-        self.desktop_pose = math::hmd_front_pose(hmd_pose, DEFAULT_OVERLAY_DISTANCE);
-        emit_pose(OverlayId::Desktop, self.desktop_pose, out);
-        let became_visible = !self.desktop_visible;
-        if became_visible {
-            self.desktop_visible = true;
-            self.wrist.dirty = true;
-            emit_vis(OverlayId::Desktop, true, out);
-            self.mode = InteractionMode::Idle;
-        }
-        self.sync_desktop_bar_pose(out);
-        if became_visible {
-            emit_width(OverlayId::DesktopBar, DESKTOP_BAR_WIDTH_METERS, out);
-            emit_vis(OverlayId::DesktopBar, true, out);
-            self.desktop_bar.dirty = true;
-        }
-        self.sync_keyboard_pose(out);
     }
 }

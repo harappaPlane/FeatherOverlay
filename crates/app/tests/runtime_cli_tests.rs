@@ -128,21 +128,21 @@ fn subregion_helpers() {
 }
 
 #[test]
-fn is_active_loop_mode_covers_all_eight_visibility_combinations() {
+fn is_active_loop_mode_covers_zero_and_multiple_windows_with_ui_visibility() {
     let perf = PerformanceConfig {
         input_fps: 90,
         capture_fps: 30,
         idle_fps: 15,
     };
 
-    for desktop in [false, true] {
+    for visible_windows in [0_usize, 1, 2, 8] {
         for keyboard in [false, true] {
             for wrist in [false, true] {
-                let expected = desktop || keyboard || wrist;
-                let active = is_active_loop_mode(desktop, keyboard, wrist);
+                let expected = visible_windows > 0 || keyboard || wrist;
+                let active = is_active_loop_mode(visible_windows, keyboard, wrist);
                 assert_eq!(
                     active, expected,
-                    "unexpected mode for (desktop={desktop}, keyboard={keyboard}, wrist={wrist})"
+                    "unexpected mode for (windows={visible_windows}, keyboard={keyboard}, wrist={wrist})"
                 );
                 let expected_fps = if expected { 90 } else { 15 };
                 assert_eq!(
@@ -153,11 +153,16 @@ fn is_active_loop_mode_covers_all_eight_visibility_combinations() {
         }
     }
 
-    // Explicitly verify desktop hidden + wrist visible maintains 90Hz input_fps.
-    assert!(is_active_loop_mode(false, false, true));
+    // 0-window idle with keyboard and wrist hidden uses idle_fps (15Hz).
+    assert!(!is_active_loop_mode(0, false, false));
     assert_eq!(
-        target_frame_interval(is_active_loop_mode(false, false, true), &perf),
+        target_frame_interval(is_active_loop_mode(0, false, false), &perf),
+        Duration::from_nanos(1_000_000_000 / 15)
+    );
+    // 0 windows + wrist visible maintains 90Hz input_fps.
+    assert!(is_active_loop_mode(0, false, true));
+    assert_eq!(
+        target_frame_interval(is_active_loop_mode(0, false, true), &perf),
         Duration::from_nanos(1_000_000_000 / 90)
     );
-    assert!(!is_active_loop_mode(false, false, false));
 }

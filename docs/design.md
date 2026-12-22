@@ -1,8 +1,9 @@
 # 軽量VRデスクトップオーバーレイ詳細設計書（Rust / OpenVR）
 
-- **作成日**: 2026-12-14
+- **作成日**: 2026-12-14（最終同期: 2026-12-20 — Phase 1 MVP 実装・品質ゲート全完了）
 - **対象システム**: 軽量 VR デスクトップオーバーレイ（XSOverlay 代替・Rust / OpenVR）
 - **参照仕様書**: `docs/spec.md`（Google ドキュメント正本：[軽量VRデスクトップオーバーレイ仕様書（Rust / OpenVR）](https://docs.google.com/document/d/1cLpdGObULo5NBFTBMDpFlbzvMf51zyuFcQ2SgdArJk8/edit)）
+- **詳細設計書 Google ドキュメント**: [軽量VRデスクトップオーバーレイ詳細設計書（Rust / OpenVR）](https://docs.google.com/document/d/1JZJ-Knkrer6JIkwnPYkOwOoKMH_D_9czNYH_hYt3PXE/edit)
 - **実装環境想定**: Windows 10/11 (x64) / Rust (stable, Edition 2024) / Antigravity IDE
 
 ## 1. 設計方針とアーキテクチャ原則
@@ -773,10 +774,10 @@ Antigravity IDE での実装・PR ごとに以下を一括検証する。
 
 ### 10.1 推奨実装ステップ（Antigravity IDE 向け）
 
-1. **Milestone 1（基盤・Pure Core）**: Workspace 構築、`crates/domain` 全実装、単体テスト + `dhat` 0 アロケーションテスト通過。
-2. **Milestone 2（キャプチャ・表示）**: `crates/platform-win`（D3D11 + WGC トリプルバッファ）および `crates/vr-openvr`（`FnTable` ローダー + `IVROverlay`）を結合し、VR 空間にデスクトップ投影。
-3. **Milestone 3（入力・インタラクション）**: `IVRInput` + `actions.json` + `SendInput` 実装、ホバー・クリック・ドラッグ・ダブルクリックスナップ・グラブ・モニター切替を完了。
-4. **Milestone 4（VR キーボード・手首ウォッチ UI・設定・安定化）**: `tiny-skia` 描画基盤、VR キーボード（Sticky 修飾キー）、手首ウォッチ UI（時計・低頻度バッテリー監視・ランチャー・簡易設定パネル＆原子的自動保存）、`config.toml` ホットリロード、デバイスロスト/Quit リカバリ、P99 < 0.5ms 検証（**MVP 完了**）。
+1. **Milestone 1（基盤・Pure Core）** ✅ 完了: Workspace 構築、`crates/domain` 全実装、単体テスト + `dhat` 0 アロケーションテスト通過 + `criterion` ベンチマーク実測 **163.9 ns / tick**。
+2. **Milestone 2（キャプチャ・表示）** ✅ 完了: `crates/platform-win`（D3D11 + WGC トリプルバッファ・パディング付き `CopySubresourceRegion`・DXGI アダプタ自動選択・非表示時一時停止）および `crates/vr-openvr`（`FnTable` ローダー + `IVROverlay` + `u8` FFI `bool` 安全性）を結合。
+3. **Milestone 3（入力・インタラクション）** ✅ 完了: `IVRInput` + 6 アクション最小構成 `actions.json`（`en_US`/`ja_JP` ローカライズ）+ `SendInput` アトミックバッチ、ダブルクリックスナップ、ホバー限定グラブ＋手ぶれ補正（`grab_smoothing`）、デスクトップ操作バー（操作ロック／モニター選択ドロップダウン）を完了。
+4. **Milestone 4（VR キーボード・手首ウォッチ UI・設定・安定化）** ✅ 完了: `tiny-skia` 描画基盤、VR キーボード（Sticky 修飾キー）、手首ウォッチ UI（壁時計同期・部分更新・最大 8 デバイスバッテリー・`/pose/raw` 統一・簡易設定＆リトライ付き原子的保存）、`config.toml` ホットリロード、デバイスロスト/Quit/`CTRL_CLOSE`/パニックリカバリ、全ファイル 200 行ソフト上限クリア・日英 README 整備（**Phase 1 MVP 実装完了・残は実機 QA のみ**）。
 5. **Milestone 5（Phase 2 インフラ・P2P 基盤）**: Cloudflare Workers/DO シグナリング＋短寿命 TURN 実装、`crates/net-p2p` の `webrtc-rs` メッシュ接続、ローカル Web UI。
 6. **Milestone 6（Phase 2 HW コーデック・サブオーバーレイ）**: Media Foundation HW エンコード/デコード、`ID3D11VideoProcessor` 双方向変換（BGRA8↔NV12）、リモートサブオーバーレイ操作。
 
@@ -787,3 +788,4 @@ Antigravity IDE での実装・PR ごとに以下を一括検証する。
 3. **グラブ制御および再表示ルール**: グラブ開始時の 0.3m ワープを排除するため初期距離・方向ベクトルを分離保持する方式に修正。非表示→再表示時は固定ワールド姿勢を復元し、リセット操作（`reset_overlay_pose`）でいつでも HMD 正面へ呼び戻し可能。
 4. **モニター切替時のサイズ基準**: 対角サイズ固定（`diagonal_meters`、規定値 1.38m）に確定。WGC から取得したアスペクト比に基づき `domain` 内で横幅を算出して `SetOverlayWidthInMeters` へ反映する。
 5. **Phase 2 ローカル Web UI セキュリティ**: ポート自動割当（`127.0.0.1:0`）と 256-bit ランダムセッショントークンによる認証、および `ID3D11VideoProcessor` ゼロコピー双方向色変換（BGRA8↔NV12）・低遅延 MFT 設定を標準装備。
+6. **実機 UX 改善（Phase 1 MVP 追加確定事項）**: デスクトップ下端の透過操作バー（`OverlayId::DesktopBar`）に操作ロック（入力透過で同時起動 VR ゲームを保護）と右展開モニター選択ドロップダウンを配置。グラブはホバー中のみ開始可能とし `grab_smoothing`（既定 0.65）で手ぶれを抑制。SteamVR Input は 6 アクション最小構成へ整理し、`ja_JP` ローカライズおよび `SetApplicationAutoLaunch` 自動起動登録を実装。

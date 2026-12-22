@@ -32,6 +32,16 @@
           "mode": "button",
           "path": "/user/hand/right/input/a"
         }
+      ],
+      "haptics": [
+        {
+          "output": "/actions/global/out/haptic",
+          "path": "/user/hand/left/output/haptic"
+        },
+        {
+          "output": "/actions/global/out/haptic",
+          "path": "/user/hand/right/output/haptic"
+        }
       ]
     },
     "/actions/overlay_active": {
@@ -89,11 +99,15 @@
           },
           "mode": "button",
           "path": "/user/hand/right/input/b"
-        },
+        }
+      ]
+    },
+    "/actions/overlay_scroll": {
+      "sources": [
         {
           "inputs": {
             "position": {
-              "output": "/actions/overlay_active/in/scroll_or_depth"
+              "output": "/actions/overlay_scroll/in/scroll_or_depth"
             }
           },
           "mode": "joystick",
@@ -102,7 +116,7 @@
         {
           "inputs": {
             "position": {
-              "output": "/actions/overlay_active/in/scroll_or_depth"
+              "output": "/actions/overlay_scroll/in/scroll_or_depth"
             }
           },
           "mode": "joystick",

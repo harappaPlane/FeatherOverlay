@@ -32,6 +32,16 @@
           "mode": "button",
           "path": "/user/hand/right/input/application_menu"
         }
+      ],
+      "haptics": [
+        {
+          "output": "/actions/global/out/haptic",
+          "path": "/user/hand/left/output/haptic"
+        },
+        {
+          "output": "/actions/global/out/haptic",
+          "path": "/user/hand/right/output/haptic"
+        }
       ]
     },
     "/actions/overlay_active": {
@@ -76,9 +86,6 @@
           "inputs": {
             "click": {
               "output": "/actions/overlay_active/in/right_click_mod"
-            },
-            "position": {
-              "output": "/actions/overlay_active/in/scroll_or_depth"
             }
           },
           "mode": "trackpad",
@@ -88,9 +95,28 @@
           "inputs": {
             "click": {
               "output": "/actions/overlay_active/in/right_click_mod"
-            },
+            }
+          },
+          "mode": "trackpad",
+          "path": "/user/hand/right/input/trackpad"
+        }
+      ]
+    },
+    "/actions/overlay_scroll": {
+      "sources": [
+        {
+          "inputs": {
             "position": {
-              "output": "/actions/overlay_active/in/scroll_or_depth"
+              "output": "/actions/overlay_scroll/in/scroll_or_depth"
+            }
+          },
+          "mode": "trackpad",
+          "path": "/user/hand/left/input/trackpad"
+        },
+        {
+          "inputs": {
+            "position": {
+              "output": "/actions/overlay_scroll/in/scroll_or_depth"
             }
           },
           "mode": "trackpad",

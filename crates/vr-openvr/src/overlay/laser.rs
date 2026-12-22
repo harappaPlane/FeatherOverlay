@@ -1,9 +1,15 @@
-use domain::{LASER_WIDTH_METERS, LaserVisual, MAX_RAY_LENGTH, math::laser_uv_v_max};
+use domain::{LASER_WIDTH_METERS, LaserVisual, MAX_RAY_LENGTH, Rgba8, math::laser_uv_v_max};
 use glam::{Affine3A, Mat3, Vec3};
 
 use crate::error::{VrError, VrResult};
 use crate::openvr_capi::{VR_IVROverlay_FnTable, VROverlayHandle_t, VRTextureBounds_t};
-pub use crate::overlay::laser_visibility::{LaserVisibilityCache, apply_laser_visual_cached};
+pub use crate::overlay::laser_tex::{
+    DEFAULT_LASER_COLOR, generate_laser_beam_rgba, generate_laser_beam_rgba_colored,
+    generate_laser_dot_rgba, generate_laser_dot_rgba_colored,
+};
+pub use crate::overlay::laser_visibility::{
+    LaserVisibilityCache, apply_laser_visual_cached, apply_laser_visual_cached_opts,
+};
 use crate::overlay::raw::{set_transform_absolute, set_visible, set_width};
 use crate::overlay::texture::{set_overlay_raw_rgba, set_overlay_texture_bounds};
 
@@ -62,60 +68,33 @@ pub fn is_rigid_transform(transform: Affine3A) -> bool {
         && y.dot(z).abs() <= eps
         && z.dot(x).abs() <= eps
 }
-/// Computes the rigid HMD-facing transform for the laser hit indicator dot.
+/// Computes the rigid transform for the laser hit indicator dot (fallback facing `-ray_dir`).
 #[must_use]
 pub fn laser_dot_transform(beam_transform: Affine3A, hit_point: Vec3) -> Affine3A {
-    let dot_z = Vec3::from(beam_transform.matrix3.y_axis).normalize_or(Vec3::Z);
-    let seed_x = Vec3::from(beam_transform.matrix3.x_axis).normalize_or(Vec3::X);
+    laser_dot_transform_on_surface(beam_transform, hit_point, None)
+}
+
+/// Computes a rigid transform for the hit indicator dot lying flush against `hit_normal`
+/// (falling back to `-ray_dir` from `beam_transform` when `hit_normal` is absent/invalid).
+#[must_use]
+pub fn laser_dot_transform_on_surface(
+    beam_transform: Affine3A,
+    hit_point: Vec3,
+    hit_normal: Option<Vec3>,
+) -> Affine3A {
+    let dot_z = match hit_normal {
+        Some(n) if n.is_finite() && n.length_squared() > 1e-8 => n.normalize(),
+        _ => Vec3::from(beam_transform.matrix3.y_axis).normalize_or(Vec3::Z),
+    };
+    let seed_x = if dot_z.dot(Vec3::X).abs() < 0.9 {
+        Vec3::X
+    } else {
+        Vec3::Y
+    };
     let dot_y = dot_z.cross(seed_x).normalize_or(Vec3::Y);
     let dot_x = dot_y.cross(dot_z).normalize_or(Vec3::X);
     let pos = hit_point + dot_z * LASER_DOT_Z_OFFSET_METERS;
     Affine3A::from_mat3_translation(Mat3::from_cols(dot_x, dot_y, dot_z), pos)
-}
-/// Generates a 2-split RGBA8 laser beam texture (`width x height`):
-/// upper half (`y < h / 2`) is opaque cyan, lower half (`y >= h / 2`) is transparent cyan
-/// `[100, 210, 255, 0]` to avoid dark bilinear-filter halos.
-#[must_use]
-pub fn generate_laser_beam_rgba(width: u32, height: u32) -> Vec<u8> {
-    let w = width.max(1);
-    let h = height.max(1);
-    let half = h / 2;
-    let mut buf = [100u8, 210, 255, 0].repeat((w as usize) * (h as usize));
-    for y in 0..half {
-        for x in 0..w {
-            let idx = ((y * w + x) as usize) * 4;
-            buf[idx..idx + 4].copy_from_slice(&[100, 210, 255, 255]);
-        }
-    }
-    buf
-}
-/// Generates a circular RGBA8 hit-point dot texture (`size x size`) with an opaque core
-/// and fully transparent outer corners.
-#[must_use]
-pub fn generate_laser_dot_rgba(size: u32) -> Vec<u8> {
-    let s = size.max(1);
-    if s == 1 {
-        return vec![235, 250, 255, 255];
-    }
-    let mut buf = [100u8, 210, 255, 0].repeat((s as usize) * (s as usize));
-    let center = (s as f32 - 1.0) * 0.5;
-    for y in 0..s {
-        let dy = y as f32 - center;
-        for x in 0..s {
-            let dx = x as f32 - center;
-            let norm_r = (dx * dx + dy * dy).sqrt() / center;
-            let idx = ((y * s + x) as usize) * 4;
-            if norm_r <= 0.55 {
-                buf[idx..idx + 4].copy_from_slice(&[235, 250, 255, 255]);
-            } else if norm_r <= 0.85 {
-                buf[idx..idx + 4].copy_from_slice(&[100, 210, 255, 255]);
-            } else if norm_r < 0.98 {
-                let t = ((0.98 - norm_r) / 0.13).clamp(0.0, 1.0);
-                buf[idx..idx + 4].copy_from_slice(&[100, 210, 255, (t * 255.0).round() as u8]);
-            }
-        }
-    }
-    buf
 }
 /// Applies [`LaserVisual`] to the rigid laser beam quad and hit indicator dot overlays.
 ///
@@ -151,7 +130,8 @@ pub unsafe fn apply_laser_visual(
     if let Some(hit_pt) = visual.hit_point
         && hit_pt.is_finite()
     {
-        let dot_transform = laser_dot_transform(visual.transform, hit_pt);
+        let dot_transform =
+            laser_dot_transform_on_surface(visual.transform, hit_pt, visual.hit_normal);
         unsafe {
             set_transform_absolute(overlay_fn, laser_dot_handle, dot_transform)?;
             set_visible(overlay_fn, laser_dot_handle, true)?;
@@ -161,15 +141,18 @@ pub unsafe fn apply_laser_visual(
     }
     Ok(())
 }
-/// Uploads the 2-split laser beam (`2 x 4000`, `4mm` wide) and hit dot (`32 x 32`, `12mm` wide).
-pub(crate) unsafe fn init_laser_overlays(
+/// Uploads themed 2-split laser beam (`2 x 4000`) and hit dot (`32 x 32`) RGBA8 textures.
+///
+/// # Safety
+/// `overlay_fn` must point to a valid initialized `VR_IVROverlay_FnTable`.
+pub unsafe fn set_laser_color_textures(
     overlay_fn: *const VR_IVROverlay_FnTable,
     laser_handle: VROverlayHandle_t,
     laser_dot_handle: VROverlayHandle_t,
+    color: Rgba8,
 ) -> VrResult<()> {
-    let mut beam = generate_laser_beam_rgba(LASER_TEX_WIDTH, LASER_TEX_HEIGHT);
-    let bounds = laser_texture_bounds(0.0);
-    let mut dot = generate_laser_dot_rgba(LASER_DOT_TEX_SIZE);
+    let mut beam = generate_laser_beam_rgba_colored(LASER_TEX_WIDTH, LASER_TEX_HEIGHT, color);
+    let mut dot = generate_laser_dot_rgba_colored(LASER_DOT_TEX_SIZE, color);
     unsafe {
         set_overlay_raw_rgba(
             overlay_fn,
@@ -178,8 +161,6 @@ pub(crate) unsafe fn init_laser_overlays(
             LASER_TEX_WIDTH,
             LASER_TEX_HEIGHT,
         )?;
-        set_overlay_texture_bounds(overlay_fn, laser_handle, &bounds)?;
-        set_width(overlay_fn, laser_handle, LASER_QUAD_WIDTH_METERS)?;
         set_overlay_raw_rgba(
             overlay_fn,
             laser_dot_handle,
@@ -187,6 +168,26 @@ pub(crate) unsafe fn init_laser_overlays(
             LASER_DOT_TEX_SIZE,
             LASER_DOT_TEX_SIZE,
         )?;
+    }
+    Ok(())
+}
+
+/// Uploads the 2-split laser beam (`2 x 4000`, `4mm` wide) and hit dot (`32 x 32`, `12mm` wide).
+pub(crate) unsafe fn init_laser_overlays(
+    overlay_fn: *const VR_IVROverlay_FnTable,
+    laser_handle: VROverlayHandle_t,
+    laser_dot_handle: VROverlayHandle_t,
+) -> VrResult<()> {
+    let bounds = laser_texture_bounds(0.0);
+    unsafe {
+        set_laser_color_textures(
+            overlay_fn,
+            laser_handle,
+            laser_dot_handle,
+            DEFAULT_LASER_COLOR,
+        )?;
+        set_overlay_texture_bounds(overlay_fn, laser_handle, &bounds)?;
+        set_width(overlay_fn, laser_handle, LASER_QUAD_WIDTH_METERS)?;
         set_width(overlay_fn, laser_dot_handle, LASER_DOT_WIDTH_METERS)?;
     }
     Ok(())

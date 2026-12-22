@@ -1,27 +1,118 @@
 use std::ffi::CStr;
 
-use domain::OverlayId;
+use domain::{MAX_DESKTOP_WINDOWS, OverlayId};
 
 use crate::error::VrResult;
 use crate::openvr_capi::{INVALID_OVERLAY_HANDLE, VR_OVERLAY_FLAG_IS_PREMULTIPLIED};
 use crate::overlay::laser::init_laser_overlays;
 use crate::overlay::{OverlayManager, raw};
 
-const OVERLAY_SPECS: [(&CStr, &CStr, u32); 6] = [
-    (c"vr_overlay.desktop", c"VR Overlay Desktop", 0),
-    (c"vr_overlay.desktop_bar", c"VR Overlay Desktop Bar", 1),
-    (c"vr_overlay.keyboard", c"VR Overlay Keyboard", 2),
-    (c"vr_overlay.wrist", c"VR Overlay Wrist", 3),
-    (c"vr_overlay.laser", c"VR Overlay Laser", 4),
-    (c"vr_overlay.laser_dot", c"VR Overlay Laser Dot", 5),
+/// Total number of managed OpenVR overlay slots:
+/// `Desktop(0..8)` + `DesktopBar(0..8)` + `Keyboard` + `Wrist` + `Laser` + `LaserDot`.
+pub const OVERLAY_SLOT_COUNT: usize = MAX_DESKTOP_WINDOWS * 2 + 4;
+/// Number of non-laser content overlay slots (`Desktop(0..8)`, `DesktopBar(0..8)`, `Keyboard`, `Wrist`).
+pub const CONTENT_OVERLAY_COUNT: usize = MAX_DESKTOP_WINDOWS * 2 + 2;
+/// Slot index of the laser beam overlay inside [`OverlayManager`].
+pub const LASER_SLOT_INDEX: usize = MAX_DESKTOP_WINDOWS * 2 + 2;
+/// Slot index of the laser hit-point dot overlay inside [`OverlayManager`].
+pub const LASER_DOT_SLOT_INDEX: usize = MAX_DESKTOP_WINDOWS * 2 + 3;
+
+const _: () = assert!(MAX_DESKTOP_WINDOWS == 8);
+const _: () = assert!(OVERLAY_SLOT_COUNT == 20);
+
+const OVERLAY_SPECS: [(&CStr, &CStr, u32); OVERLAY_SLOT_COUNT] = [
+    (c"vr_overlay.desktop.0", c"VR Overlay Desktop 0", 0),
+    (c"vr_overlay.desktop.1", c"VR Overlay Desktop 1", 1),
+    (c"vr_overlay.desktop.2", c"VR Overlay Desktop 2", 2),
+    (c"vr_overlay.desktop.3", c"VR Overlay Desktop 3", 3),
+    (c"vr_overlay.desktop.4", c"VR Overlay Desktop 4", 4),
+    (c"vr_overlay.desktop.5", c"VR Overlay Desktop 5", 5),
+    (c"vr_overlay.desktop.6", c"VR Overlay Desktop 6", 6),
+    (c"vr_overlay.desktop.7", c"VR Overlay Desktop 7", 7),
+    (c"vr_overlay.desktop_bar.0", c"VR Overlay Desktop Bar 0", 8),
+    (c"vr_overlay.desktop_bar.1", c"VR Overlay Desktop Bar 1", 9),
+    (c"vr_overlay.desktop_bar.2", c"VR Overlay Desktop Bar 2", 10),
+    (c"vr_overlay.desktop_bar.3", c"VR Overlay Desktop Bar 3", 11),
+    (c"vr_overlay.desktop_bar.4", c"VR Overlay Desktop Bar 4", 12),
+    (c"vr_overlay.desktop_bar.5", c"VR Overlay Desktop Bar 5", 13),
+    (c"vr_overlay.desktop_bar.6", c"VR Overlay Desktop Bar 6", 14),
+    (c"vr_overlay.desktop_bar.7", c"VR Overlay Desktop Bar 7", 15),
+    (c"vr_overlay.keyboard", c"VR Overlay Keyboard", 16),
+    (c"vr_overlay.wrist", c"VR Overlay Wrist", 17),
+    (c"vr_overlay.laser", c"VR Overlay Laser", 18),
+    (c"vr_overlay.laser_dot", c"VR Overlay Laser Dot", 19),
 ];
 
+/// Maps a logical [`OverlayId`] to its handle array index (`0..18`), returning `None`
+/// when `WindowId >= MAX_DESKTOP_WINDOWS`.
+#[must_use]
+pub const fn overlay_slot_index(id: OverlayId) -> Option<usize> {
+    match id {
+        OverlayId::Desktop(wid) => {
+            let idx = wid as usize;
+            if idx < MAX_DESKTOP_WINDOWS {
+                Some(idx)
+            } else {
+                None
+            }
+        }
+        OverlayId::DesktopBar(wid) => {
+            let idx = wid as usize;
+            if idx < MAX_DESKTOP_WINDOWS {
+                Some(MAX_DESKTOP_WINDOWS + idx)
+            } else {
+                None
+            }
+        }
+        OverlayId::Keyboard => Some(MAX_DESKTOP_WINDOWS * 2),
+        OverlayId::Wrist => Some(MAX_DESKTOP_WINDOWS * 2 + 1),
+    }
+}
+
+/// Returns `true` for UI overlays rendered in premultiplied alpha (`DesktopBar(0..8)`,
+/// `Keyboard`, `Wrist`) that require `VR_OVERLAY_FLAG_IS_PREMULTIPLIED = true`.
+#[must_use]
+pub const fn is_premultiplied_overlay(id: OverlayId) -> bool {
+    match id {
+        OverlayId::DesktopBar(wid) => (wid as usize) < MAX_DESKTOP_WINDOWS,
+        OverlayId::Keyboard | OverlayId::Wrist => true,
+        OverlayId::Desktop(_) => false,
+    }
+}
+
+/// Returns all 18 logical content overlay IDs (`Desktop(0..8)`, `DesktopBar(0..8)`,
+/// `Keyboard`, `Wrist`).
+#[must_use]
+pub const fn content_overlay_ids() -> [OverlayId; CONTENT_OVERLAY_COUNT] {
+    [
+        OverlayId::Desktop(0),
+        OverlayId::Desktop(1),
+        OverlayId::Desktop(2),
+        OverlayId::Desktop(3),
+        OverlayId::Desktop(4),
+        OverlayId::Desktop(5),
+        OverlayId::Desktop(6),
+        OverlayId::Desktop(7),
+        OverlayId::DesktopBar(0),
+        OverlayId::DesktopBar(1),
+        OverlayId::DesktopBar(2),
+        OverlayId::DesktopBar(3),
+        OverlayId::DesktopBar(4),
+        OverlayId::DesktopBar(5),
+        OverlayId::DesktopBar(6),
+        OverlayId::DesktopBar(7),
+        OverlayId::Keyboard,
+        OverlayId::Wrist,
+    ]
+}
+
 impl OverlayManager {
-    /// Creates all Phase 1 MVP overlays (Desktop, DesktopBar, Keyboard, Wrist, Laser, LaserDot) in hidden state.
+    /// Creates all 20 flat overlays (`Desktop(0..8)`, `DesktopBar(0..8)`, `Keyboard`, `Wrist`,
+    /// `Laser`, `LaserDot`) in hidden state and configures premultiplied flags and laser textures.
     pub fn new(ctx: std::sync::Arc<crate::context::VrContext>) -> VrResult<Self> {
         let mut mgr = Self {
             ctx,
-            handles: [INVALID_OVERLAY_HANDLE; 6],
+            handles: [INVALID_OVERLAY_HANDLE; OVERLAY_SLOT_COUNT],
             laser_vis: std::cell::Cell::new(crate::overlay::laser::LaserVisibilityCache::default()),
         };
         let overlay_fn = mgr.ctx.overlay_fn();
@@ -32,15 +123,13 @@ impl OverlayManager {
             unsafe { raw::set_sort_order(overlay_fn, handle, sort_order)? };
         }
 
-        // DesktopBar, Keyboard, and Wrist textures are rendered by `tiny-skia` in premultiplied alpha.
-        unsafe {
-            for id in [OverlayId::DesktopBar, OverlayId::Keyboard, OverlayId::Wrist] {
-                raw::set_flag(
-                    overlay_fn,
-                    mgr.handle(id),
-                    VR_OVERLAY_FLAG_IS_PREMULTIPLIED,
-                    true,
-                )?;
+        // DesktopBar(0..8), Keyboard, and Wrist textures are rendered by `tiny-skia` in premultiplied alpha.
+        for id in content_overlay_ids() {
+            if is_premultiplied_overlay(id) {
+                let handle = mgr.try_handle(id)?;
+                unsafe {
+                    raw::set_flag(overlay_fn, handle, VR_OVERLAY_FLAG_IS_PREMULTIPLIED, true)?;
+                }
             }
         }
 

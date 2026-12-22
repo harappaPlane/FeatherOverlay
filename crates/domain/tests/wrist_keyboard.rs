@@ -1,17 +1,21 @@
 use domain::wrist::{
-    apply_quick_setting, hit_test_wrist_button, update_wrist_visibility, wrist_buttons,
-    wrist_world_transform,
+    apply_quick_setting, hit_test_wrist, is_wrist_opaque_uv, update_wrist_visibility,
+    wrist_buttons_for_view, wrist_world_transform,
 };
 use domain::{
-    AppConfig, Hand, KeyKind, KeyboardLayout, KeyboardLayoutKind, ModKey, WristButtonAction,
-    WristConfig,
+    AppConfig, Hand, KeyKind, KeyboardLayout, KeyboardLayoutKind, KeyboardSize, ModKey,
+    WristButtonAction, WristConfig, WristView,
 };
 use glam::{Affine3A, Quat, Vec2, Vec3};
+
+fn apply_qs(action: WristButtonAction, cfg: &mut AppConfig) -> bool {
+    apply_quick_setting(action, cfg)
+}
 
 #[test]
 fn keyboard_layouts_bounds_non_overlap_and_extended_scancodes() {
     for kind in [KeyboardLayoutKind::Jis, KeyboardLayoutKind::Us] {
-        let layout = KeyboardLayout::for_kind(kind);
+        let layout = KeyboardLayout::for_preset(kind, KeyboardSize::FullSize);
         let keys = layout.keys();
         assert!(!keys.is_empty());
 
@@ -109,57 +113,73 @@ fn wrist_gaze_hysteresis_hit_tests_and_quick_settings() {
         &cfg.wrist
     ));
 
-    for open in [false, true] {
-        for btn in wrist_buttons(open) {
+    for view in [
+        WristView::Home,
+        WristView::BatteryDetail,
+        WristView::QuickSettings,
+    ] {
+        for btn in wrist_buttons_for_view(view) {
             assert_eq!(
-                hit_test_wrist_button(Vec2::new(btn.u_min, btn.v_min), open),
+                hit_test_wrist(Vec2::new(btn.u_min, btn.v_min), view),
                 Some(btn.action)
             );
             assert_eq!(
-                hit_test_wrist_button(Vec2::new(btn.u_max, btn.v_max), open),
+                hit_test_wrist(Vec2::new(btn.u_max, btn.v_max), view),
                 Some(btn.action)
             );
         }
-        assert_eq!(hit_test_wrist_button(Vec2::new(0.01, 0.5), open), None);
-        assert_eq!(hit_test_wrist_button(Vec2::new(1.1, 0.5), open), None);
+        assert_eq!(hit_test_wrist(Vec2::new(0.5, 0.02), view), None);
+        assert_eq!(hit_test_wrist(Vec2::new(1.1, 0.5), view), None);
     }
-    assert_eq!(hit_test_wrist_button(Vec2::new(0.5, 0.2), false), None);
+    assert_eq!(hit_test_wrist(Vec2::new(0.5, 0.2), WristView::Home), None);
+    let gap = Vec2::new(0.5, 386.0 / 620.0);
+    assert!(!is_wrist_opaque_uv(gap, WristView::Home));
+    assert_eq!(hit_test_wrist(gap, WristView::Home), None);
 
-    assert!(apply_quick_setting(
-        WristButtonAction::CycleCaptureFps,
+    assert!(!cfg.ui.reduce_transparency);
+    assert!(apply_qs(
+        WristButtonAction::ToggleReduceTransparency,
         &mut cfg
     ));
-    assert_eq!(cfg.performance.capture_fps, 60);
-    assert!(apply_quick_setting(
-        WristButtonAction::CycleCaptureFps,
+    assert!(cfg.ui.reduce_transparency);
+    assert!(apply_qs(
+        WristButtonAction::ToggleReduceTransparency,
         &mut cfg
     ));
-    assert_eq!(cfg.performance.capture_fps, 90);
-    assert!(apply_quick_setting(
-        WristButtonAction::CycleCaptureFps,
-        &mut cfg
-    ));
-    assert_eq!(cfg.performance.capture_fps, 30);
+    assert!(!cfg.ui.reduce_transparency);
 
-    cfg.display.opacity = 0.1;
-    assert!(!apply_quick_setting(
-        WristButtonAction::AdjustOpacity(-1),
-        &mut cfg
-    ));
-    assert!(apply_quick_setting(
-        WristButtonAction::AdjustOpacity(1),
-        &mut cfg
-    ));
-    assert!(apply_quick_setting(
-        WristButtonAction::ToggleWristHand,
-        &mut cfg
-    ));
+    cfg.display.diagonal_meters = 1.38;
+    assert!(apply_qs(WristButtonAction::AdjustDiagonal(1), &mut cfg));
+    assert!((cfg.display.diagonal_meters - 1.48).abs() < 1e-5);
+    assert!(apply_qs(WristButtonAction::AdjustDiagonal(-1), &mut cfg));
+    assert!((cfg.display.diagonal_meters - 1.38).abs() < 1e-5);
+    cfg.display.diagonal_meters = 0.35;
+    assert!(apply_qs(WristButtonAction::AdjustDiagonal(-1), &mut cfg));
+    assert_eq!(cfg.display.diagonal_meters, 0.3);
+    assert!(!apply_qs(WristButtonAction::AdjustDiagonal(-1), &mut cfg));
+    cfg.display.diagonal_meters = 5.0;
+    assert!(!apply_qs(WristButtonAction::AdjustDiagonal(1), &mut cfg));
+    assert_eq!(cfg.display.diagonal_meters, 5.0);
+    cfg.display.diagonal_meters = f32::NAN;
+    assert!(!apply_qs(WristButtonAction::AdjustDiagonal(1), &mut cfg));
+
+    assert!(apply_qs(WristButtonAction::ToggleWristHand, &mut cfg));
     assert_eq!(cfg.wrist.hand, Hand::Right);
-    assert!(apply_quick_setting(
-        WristButtonAction::ToggleKeyboardLayout,
-        &mut cfg
-    ));
+    assert!(apply_qs(WristButtonAction::ToggleKeyboardLayout, &mut cfg));
     assert_eq!(cfg.keyboard.layout, KeyboardLayoutKind::Us);
+    assert!(apply_qs(WristButtonAction::ToggleKeyboardLayout, &mut cfg));
+    assert_eq!(cfg.keyboard.layout, KeyboardLayoutKind::Jis);
+
+    assert_eq!(cfg.keyboard.size, KeyboardSize::Compact);
+    assert!(apply_qs(WristButtonAction::CycleKeyboardSize, &mut cfg));
+    assert_eq!(cfg.keyboard.size, KeyboardSize::FullSize);
+    assert!(apply_qs(WristButtonAction::CycleKeyboardSize, &mut cfg));
+    assert_eq!(cfg.keyboard.size, KeyboardSize::Minimum);
+    assert!(apply_qs(WristButtonAction::CycleKeyboardSize, &mut cfg));
+    assert_eq!(cfg.keyboard.size, KeyboardSize::Compact);
+
+    assert!(!apply_qs(WristButtonAction::CycleTheme, &mut cfg));
+    assert!(!apply_qs(WristButtonAction::ToggleBatteryDetail, &mut cfg));
 
     let rotated = Affine3A::from_rotation_translation(Quat::from_rotation_y(0.5), Vec3::ZERO);
     assert!(wrist_world_transform(rotated, &cfg.wrist).is_finite());

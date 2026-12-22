@@ -2,7 +2,7 @@ use std::fmt;
 use std::path::PathBuf;
 use std::time::Duration;
 
-use domain::PerformanceConfig;
+use domain::{PerformanceConfig, WallClockKey};
 use platform_win::PlatformError;
 use vr_openvr::VrError;
 
@@ -129,15 +129,15 @@ pub fn cli_version() -> &'static str {
     concat!("vr-overlay ", env!("CARGO_PKG_VERSION"))
 }
 
-/// Returns `true` when any interactive overlay (desktop, keyboard, or wrist UI) is visible
-/// and the main loop should run at `input_fps` rather than `idle_fps`.
+/// Returns `true` when any interactive overlay (visible desktop window, keyboard, or wrist UI)
+/// is visible and the main loop should run at `input_fps` rather than `idle_fps`.
 #[must_use]
 pub const fn is_active_loop_mode(
-    desktop_visible: bool,
+    visible_desktop_windows: usize,
     keyboard_visible: bool,
     wrist_visible: bool,
 ) -> bool {
-    desktop_visible || keyboard_visible || wrist_visible
+    visible_desktop_windows > 0 || keyboard_visible || wrist_visible
 }
 
 /// Computes the target main-loop frame interval based on whether active interaction mode is on.
@@ -154,19 +154,39 @@ pub fn target_frame_interval(active: bool, cfg: &PerformanceConfig) -> Duration 
     Duration::from_nanos(1_000_000_000 / u64::from(fps))
 }
 
-/// Clamps raw `(hour, minute, second)` fields into `0..=23`, `0..=59`, `0..=59`.
+/// Clamps raw local wall-clock fields into valid month/day/weekday/hour/minute ranges.
 #[must_use]
-pub const fn clamp_hms(hour: u16, minute: u16, second: u16) -> (u8, u8, u8) {
+pub const fn clamp_wall_clock(
+    month: u16,
+    day: u16,
+    weekday: u16,
+    hour: u16,
+    minute: u16,
+) -> WallClockKey {
+    let m = if month < 1 {
+        1
+    } else if month > 12 {
+        12
+    } else {
+        month as u8
+    };
+    let d = if day < 1 {
+        1
+    } else if day > 31 {
+        31
+    } else {
+        day as u8
+    };
+    let w = if weekday > 6 { 6 } else { weekday as u8 };
     let h = if hour > 23 { 23 } else { hour as u8 };
-    let m = if minute > 59 { 59 } else { minute as u8 };
-    let s = if second > 59 { 59 } else { second as u8 };
-    (h, m, s)
+    let mi = if minute > 59 { 59 } else { minute as u8 };
+    WallClockKey::new(m, d, w, h, mi)
 }
 
-/// Returns the current OS local wall-clock `(hours, minutes, seconds)` via Win32 `GetLocalTime`.
+/// Returns the current OS local wall-clock key via Win32 `GetLocalTime`.
 #[must_use]
-pub fn current_clock_hms() -> (u8, u8, u8) {
+pub fn current_wall_clock() -> WallClockKey {
     // SAFETY: `GetLocalTime` fills a stack-allocated `SYSTEMTIME` with no preconditions.
     let st = unsafe { windows::Win32::System::SystemInformation::GetLocalTime() };
-    clamp_hms(st.wHour, st.wMinute, st.wSecond)
+    clamp_wall_clock(st.wMonth, st.wDay, st.wDayOfWeek, st.wHour, st.wMinute)
 }

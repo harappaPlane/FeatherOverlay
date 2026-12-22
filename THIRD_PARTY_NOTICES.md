@@ -48,6 +48,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 | :--- | :--- | :--- |
 | `arc-swap` | Apache-2.0 OR MIT | https://github.com/vorner/arc-swap |
 | `arrayvec` | MIT OR Apache-2.0 | https://github.com/bluss/arrayvec |
+| `fontdue` | MIT OR Apache-2.0 OR Zlib | https://github.com/mooman219/fontdue |
 | `glam` | MIT OR Apache-2.0 | https://github.com/bitshifter/glam-rs |
 | `libloading` | ISC | https://github.com/nagisa/rust_libloading |
 | `serde` | MIT OR Apache-2.0 | https://github.com/serde-rs/serde |
@@ -61,3 +62,48 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 | :--- | :--- | :--- |
 | `criterion` | Apache-2.0 OR MIT | https://github.com/bheisler/criterion.rs |
 | `dhat` | MIT OR Apache-2.0 | https://github.com/nnethercote/dhat-rs |
+
+---
+
+## Bundled Fonts & Icon Geometry
+
+### Sora (`assets/fonts/Sora-Light.ttf`, subset)
+
+- **Source**: https://github.com/google/fonts/tree/main/ofl/sora
+- **Copyright**: Copyright 2020 The Sora Project Authors (https://github.com/sora-xor/sora-font)
+- **License**: SIL Open Font License, Version 1.1 (full text in `assets/fonts/OFL-Sora.txt`)
+
+### IBM Plex Sans JP (`assets/fonts/IBMPlexSansJP-Regular.ttf`, `IBMPlexSansJP-Medium.ttf`, subset)
+
+- **Source**: https://github.com/google/fonts/tree/main/ofl/ibmplexsansjp
+- **Copyright**: Copyright (c) 2017 IBM Corp.
+- **License**: SIL Open Font License, Version 1.1 (full text in `assets/fonts/OFL-IBMPlexSansJP.txt`)
+
+### Tabler Icons (Static Vector Path Geometry in `crates/ui-renderer/src/icons.rs`)
+
+- **Source**: https://github.com/tabler/tabler-icons
+- **License**: MIT License
+
+```text
+MIT License
+
+Copyright (c) 2020-2024 Paweł Kuna
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```

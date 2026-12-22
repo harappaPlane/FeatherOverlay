@@ -39,8 +39,10 @@ Stage 1（契約フリーズ）・Stage 4（フレッシュ `auditor`）・Stage
 
 `opencode` モードでは **Stage 2〜3 で `swarm add` しない**（`auditor` のみ Stage 4 でフレッシュ起動する）。
 
-1. **タスクファイル書き出し（Stage 1 末尾）**:
+1. **タスクファイル書き出しとクリーン状態の確認（Stage 1 末尾）**:
    - `.tasks/<id>-impl.md` と `.tasks/<id>-test.md`（`.gitignore` 対象）を作成し、Stage 1 の確定契約・所有権・必須異常系を記載する。
+   - **並列実行（`-Action parallel`）を原則とし、初回から `-Action run` で直列実行しない**（`-Action run` は片方のみ失敗した際の再実行や Stage 3 の差し戻し修正に限定する）。
+   - 未追跡・未コミットの前提ファイル（設計書やルート配置ファイル `themes.toml` 等）が作業ツリーにあると `-Action parallel` のクリーンチェックで停止し worktree 側からも参照できないため、Stage 2 着工前に作業ブランチへ事前コミットしてクリーン状態にしてから `-Action parallel` を起動する。
 2. **Stage 2（並列実行 ∥ 自動回収）**:
    - **必ず `BypassSandbox: true`** で以下を実行する（OpenCode のログ出力・API 通信のため）：
      ```powershell
@@ -57,6 +59,51 @@ Stage 1（契約フリーズ）・Stage 4（フレッシュ `auditor`）・Stage
      （※テスト側の契約誤りが原因の場合は `-Role tester` を指定する）。
    - **2 回の差し戻しで解決しない場合**: 深追いせず `native` モード（`swarm add`）へエスカレーションする。
 4. **Stage 4 以降**: `check_quality.ps1` 全通過後、通常通り `auditor` をフレッシュ起動（`fork` 禁止）する。
+
+#### 2-Wave ＋ 多シャード並列運用（`-Action shards` 推奨パターン）
+
+複数クレートに跨る機能や `domain` 型・コマンド変更を伴う改修では、単一 `implementer` のタイムアウトやスコープ肥大を避けるため **2-Wave ＋ 多シャード並列（`-Action shards -ShardsFile ...`）** を使用する。
+
+- **使い分け基準**:
+  - **2-way `-Action parallel`**: 変更が 1〜2 クレートかつ小規模で、下流クレートとの型依存がない場合。
+  - **2-Wave ＋ `-Action shards`**: `domain` の公開型変更を下流クレート（`ui-renderer` / `app` / `platform-win` / `vr-openvr`）が参照する場合、または 3 クレート以上へ同時変更が入る中〜大規模改修の場合。
+- **2-Wave 手順**:
+  1. **Wave 1（`domain` 先行＋中間コミット）**: `crates/domain` の実装（必要に応じて `domain` テスト並列）を先行完了し、`cargo check -p domain` 等を確認のうえ作業ブランチへ中間コミットしてクリーン状態にする。
+  2. **Wave 2（クレート別実装 ∥ クレート別テスト多シャード並列）**: クレート単位で非重複の `allowed_paths` と軽量な `verify_cmd` を定義したマニフェスト（`.tasks/<id>-shards.json`）を作成し、先に `-DryRun` で事前検証してから実行する。
+     ```json
+     {
+       "shards": [
+         {
+           "name": "impl-renderer",
+           "role": "implementer",
+           "task_file": ".tasks/<id>-impl-renderer.md",
+           "allowed_paths": ["crates/ui-renderer/src/"],
+           "verify_cmd": "cargo check -p ui-renderer --lib"
+         },
+         {
+           "name": "impl-app",
+           "role": "implementer",
+           "task_file": ".tasks/<id>-impl-app.md",
+           "allowed_paths": ["crates/app/src/"],
+           "verify_cmd": "cargo check -p app --bins"
+         },
+         {
+           "name": "test-domain",
+           "role": "tester",
+           "task_file": ".tasks/<id>-test-domain.md",
+           "allowed_paths": ["crates/domain/tests/"],
+           "verify_cmd": "cargo test -p domain"
+         }
+       ]
+     }
+     ```
+     ```powershell
+     # 1. 事前検証（通常サンドボックス可・OpenCode 未起動）
+     powershell -ExecutionPolicy Bypass -File scripts/run-opencode.ps1 -Action shards -ShardsFile .tasks/<id>-shards.json -DryRun
+     # 2. 本実行（必ず BypassSandbox: true）
+     powershell -ExecutionPolicy Bypass -File scripts/run-opencode.ps1 -Action shards -ShardsFile .tasks/<id>-shards.json
+     ```
+  3. **部分回収・リトライ・後片付け**: 成功シャードのみ変更競合なしを確認して親ワークツリーへ自動適用される。失敗・タイムアウトしたシャードは出力された個別リトライコマンド（`-Action run -Role ... -ShardName ... -TaskFile ... -UseWorktree -ApplyToMain -AllowedPaths ...`）で再実行する。作業完了後は `-Action cleanup-worktrees` で全シャード worktree を一括削除できる。
 
 ## 5 ステージ協調フロー（ハンドオフ規約の正本）
 
@@ -166,4 +213,5 @@ Stage 1（契約フリーズ）・Stage 4（フレッシュ `auditor`）・Stage
 
 1. `auditor` から `[pass]` を受領し、`scripts/check_quality.ps1` の最終通過とソフト上限（200 行）超過の有無を確認する。
 2. 全ワーカーを `kill` で終了する。
-3. ユーザーへ変更概要・テスト結果・監査結果・該当する実機スモーク確認項目（`docs/todo.md` の P3-08 参照）を報告する。
+3. 作業ブランチをコミット・push し、`develop` 宛の PR/MR を **日本語（タイトル・本文とも日本語）** で作成する（`main` / `develop` への直接 push は引き続き禁止）。
+4. ユーザーへ変更概要・テスト結果・監査結果・PR URL・該当する実機スモーク確認項目（`docs/todo.md` の P3-08 参照）を報告する。

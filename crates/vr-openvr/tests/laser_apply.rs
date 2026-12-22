@@ -68,56 +68,53 @@ fn reset_mock() {
     MOCK.with(|m| *m.borrow_mut() = MockState::default());
 }
 
+fn make_visual(
+    visible: bool,
+    transform: Affine3A,
+    v_max: f32,
+    hit_point: Option<Vec3>,
+) -> LaserVisual {
+    LaserVisual {
+        visible,
+        transform,
+        v_max,
+        hit_distance: if hit_point.is_some() { 2.0 } else { 4.0 },
+        hit_point,
+        hit_normal: None,
+    }
+}
+
 #[test]
 fn apply_laser_visual_updates_beam_and_dot_visibility_and_rejects_non_rigid() {
     let tbl = make_mock_table();
-    let laser_h = 101;
-    let dot_h = 202;
+    let (laser_h, dot_h) = (101, 202);
     let rigid =
         Affine3A::from_rotation_translation(Quat::from_rotation_y(0.25), Vec3::new(0.0, 1.3, -1.0));
     let hit = Vec3::new(0.1, 1.4, -2.0);
 
     // 1. Visible with hit point: shows both beam and offset hit dot.
     reset_mock();
-    let vis_hit = LaserVisual {
-        visible: true,
-        transform: rigid,
-        v_max: 0.5,
-        hit_distance: 2.0,
-        hit_point: Some(hit),
-    };
+    let vis_hit = make_visual(true, rigid, 0.5, Some(hit));
     unsafe { apply_laser_visual(&tbl, laser_h, dot_h, &vis_hit) }.unwrap();
     MOCK.with(|m| {
         let s = m.borrow();
         assert_eq!(s.shown, vec![laser_h, dot_h]);
         assert!(s.hidden.is_empty());
-        assert_eq!(s.bounds.len(), 1);
-        assert_eq!(s.bounds[0], (laser_h, laser_texture_bounds(0.5)));
+        assert_eq!(s.bounds, vec![(laser_h, laser_texture_bounds(0.5))]);
         assert_eq!(s.transforms.len(), 2);
         let (th, mat) = s.transforms[1];
         assert_eq!(th, dot_h);
-        let expected_pos =
-            hit + Vec3::from(rigid.matrix3.y_axis).normalize() * LASER_DOT_Z_OFFSET_METERS;
+        let expected_z = Vec3::from(rigid.matrix3.y_axis).normalize();
+        let expected_pos = hit + expected_z * LASER_DOT_Z_OFFSET_METERS;
         let actual_pos = Vec3::new(mat.m[0][3], mat.m[1][3], mat.m[2][3]);
         assert!((actual_pos - expected_pos).length() < 1e-5);
-        // Dot billboard normal (Z-axis column) must face -ray_dir (the beam's Y axis).
         let dot_z = Vec3::new(mat.m[0][2], mat.m[1][2], mat.m[2][2]);
-        let expected_z = Vec3::from(rigid.matrix3.y_axis).normalize();
-        assert!(
-            (dot_z - expected_z).length() < 1e-5,
-            "dot normal {dot_z:?} must match beam Y axis {expected_z:?}"
-        );
+        assert!((dot_z - expected_z).length() < 1e-5);
     });
 
     // 2. Visible without hit point: shows beam, hides dot.
     reset_mock();
-    let vis_miss = LaserVisual {
-        visible: true,
-        transform: rigid,
-        v_max: 1.0,
-        hit_distance: 4.0,
-        hit_point: None,
-    };
+    let vis_miss = make_visual(true, rigid, 1.0, None);
     unsafe { apply_laser_visual(&tbl, laser_h, dot_h, &vis_miss) }.unwrap();
     MOCK.with(|m| {
         let s = m.borrow();
@@ -127,13 +124,7 @@ fn apply_laser_visual_updates_beam_and_dot_visibility_and_rejects_non_rigid() {
 
     // 3. Hidden visual: hides both beam and dot.
     reset_mock();
-    let hidden_vis = LaserVisual {
-        visible: false,
-        transform: rigid,
-        v_max: 0.5,
-        hit_distance: 2.0,
-        hit_point: Some(hit),
-    };
+    let hidden_vis = make_visual(false, rigid, 0.5, Some(hit));
     unsafe { apply_laser_visual(&tbl, laser_h, dot_h, &hidden_vis) }.unwrap();
     MOCK.with(|m| {
         let s = m.borrow();
@@ -143,13 +134,12 @@ fn apply_laser_visual_updates_beam_and_dot_visibility_and_rejects_non_rigid() {
 
     // 4. Non-rigid transform is rejected with InvalidArgument.
     reset_mock();
-    let bad_vis = LaserVisual {
-        visible: true,
-        transform: Affine3A::from_scale(Vec3::new(1.0, 2.0, 1.0)),
-        v_max: 0.5,
-        hit_distance: 2.0,
-        hit_point: None,
-    };
+    let bad_vis = make_visual(
+        true,
+        Affine3A::from_scale(Vec3::new(1.0, 2.0, 1.0)),
+        0.5,
+        None,
+    );
     let err = unsafe { apply_laser_visual(&tbl, laser_h, dot_h, &bad_vis) }.unwrap_err();
     assert!(matches!(err, VrError::InvalidArgument(_)));
 }

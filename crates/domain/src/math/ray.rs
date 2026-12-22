@@ -8,6 +8,7 @@ pub struct RayHit {
     pub distance: f32,
     pub uv: Vec2,
     pub world_point: Vec3,
+    pub world_normal: Vec3,
 }
 
 /// Extracts world-space ray origin and forward direction (`-Z`) from a controller pose.
@@ -68,10 +69,14 @@ pub fn ray_intersect_overlay(
         return None;
     }
 
+    let world_normal = overlay_transform
+        .transform_vector3(Vec3::Z)
+        .normalize_or(Vec3::Z);
     Some(RayHit {
         distance: t,
         uv: Vec2::new(u, v),
         world_point: ray_origin + dir * t,
+        world_normal,
     })
 }
 
@@ -136,6 +141,7 @@ pub fn compute_laser_visual(
         transform: laser_billboard_pose(ray_origin, ray_dir, hmd_pos),
         v_max: laser_uv_v_max(h.distance),
         hit_point: Some(h.world_point),
+        hit_normal: Some(h.world_normal),
         hit_distance: h.distance,
     }
 }

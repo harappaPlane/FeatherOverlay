@@ -1,11 +1,9 @@
 use glam::{Affine3A, Quat, Vec3};
 
-use crate::commands::{AppCommand, CommandBuffer};
 use crate::config::InputConfig;
-use crate::types::{ControllerSample, DEFAULT_OVERLAY_DISTANCE, FrameInput, Hand, OverlayId};
+use crate::types::{ControllerSample, DEFAULT_OVERLAY_DISTANCE, OverlayId};
 
 use super::helpers::{normalized_quat, safe_grab_bounds, smooth_grab_pose};
-use super::{AppState, InteractionMode};
 
 /// Active grab relative-transform state (prevents start-of-grab distance warp).
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -56,7 +54,7 @@ pub fn begin_grab(
         Vec3::NEG_Z
     };
     let base_dist = if raw_len.is_finite() {
-        raw_len.max(0.1)
+        raw_len.max(min_d)
     } else {
         DEFAULT_OVERLAY_DISTANCE
     };
@@ -111,81 +109,4 @@ pub fn step_grab(
         if world.is_finite() { world } else { rel }
     };
     smooth_grab_pose(anchor, target_pose, dt_secs, cfg)
-}
-
-impl AppState {
-    pub(super) fn start_grab(&mut self, hand: Hand, target: OverlayId, ctrl: &ControllerSample) {
-        self.pointer.scroll_accum = 0.0;
-        let pose = match target {
-            OverlayId::Keyboard => self.keyboard_pose,
-            _ => self.desktop_pose,
-        };
-        let a = begin_grab(ctrl.pose, pose, target, &self.config.input);
-        self.mode = InteractionMode::Grabbing {
-            hand,
-            target: a.target,
-            local_dir: a.local_dir,
-            local_rot: a.local_rot,
-            current_dist: a.current_dist,
-            smoothed_pose: a.smoothed_pose,
-        };
-    }
-
-    pub(super) fn step_active_grab(&mut self, input: &FrameInput, out: &mut CommandBuffer) {
-        let InteractionMode::Grabbing {
-            hand,
-            target,
-            local_dir,
-            local_rot,
-            current_dist,
-            smoothed_pose,
-        } = self.mode
-        else {
-            return;
-        };
-        let ctrl = *self.controller(input, hand);
-        if !ctrl.valid
-            || !ctrl.grab_pressed
-            || !self.desktop_visible
-            || (target == OverlayId::Keyboard && !self.keyboard_visible)
-        {
-            self.mode = if self.desktop_visible {
-                InteractionMode::Idle
-            } else {
-                InteractionMode::Hidden
-            };
-            return;
-        }
-        if !ctrl.pose.is_finite() || ctrl.pose.matrix3.determinant().abs() < 1e-6 {
-            return;
-        }
-        let mut anchor = GrabAnchor {
-            target,
-            local_dir,
-            local_rot,
-            current_dist,
-            smoothed_pose,
-        };
-        let new_pose = step_grab(&mut anchor, &ctrl, input.dt_secs, &self.config.input);
-        self.mode = InteractionMode::Grabbing {
-            hand,
-            target,
-            local_dir: anchor.local_dir,
-            local_rot: anchor.local_rot,
-            current_dist: anchor.current_dist,
-            smoothed_pose: anchor.smoothed_pose,
-        };
-        match target {
-            OverlayId::Keyboard => self.keyboard_pose = new_pose,
-            _ => {
-                self.desktop_pose = new_pose;
-                self.sync_keyboard_pose(out);
-                self.sync_desktop_bar_pose(out);
-            }
-        }
-        out.push(AppCommand::SetOverlayTransform {
-            target,
-            transform: new_pose,
-        });
-    }
 }

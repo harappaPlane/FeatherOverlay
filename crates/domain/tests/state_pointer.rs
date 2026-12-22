@@ -10,9 +10,11 @@ use glam::{Affine3A, Vec2};
 #[test]
 fn trigger_hysteresis_right_click_persistence_and_hover_dedup() {
     let mut cfg = AppConfig::default();
+    cfg.input.pointer_smoothing = 0.0;
     cfg.wrist.enabled = false;
     let mut state = AppState::new(cfg, single_monitor());
     let mut cmds = new_command_buffer();
+    common::ensure_window_zero(&mut state, &mut cmds);
     state.tick(&frame(0, ControllerSample::default()), &cfg, &mut cmds);
 
     // 0.799 stays Hovering and emits MoveMouseAbs; second identical tick deduplicates
@@ -79,9 +81,11 @@ fn trigger_hysteresis_right_click_persistence_and_hover_dedup() {
 #[test]
 fn double_click_snap_scroll_deadzone_and_hand_switch() {
     let mut cfg = AppConfig::default();
+    cfg.input.pointer_smoothing = 0.0;
     cfg.wrist.enabled = false;
     let mut state = AppState::new(cfg, single_monitor());
     let mut cmds = new_command_buffer();
+    common::ensure_window_zero(&mut state, &mut cmds);
     state.tick(&frame(0, ControllerSample::default()), &cfg, &mut cmds);
 
     // Click 1 at exact pixel (960, 540)
@@ -148,7 +152,8 @@ fn double_click_snap_scroll_deadzone_and_hand_switch() {
     c.trigger_value = 0.0;
     state.tick(&frame(820, c), &cfg, &mut cmds);
 
-    // Scroll deadzone <= 0.15 emits nothing; > 0.15 emits 120
+    // Desktop scroll requires right_click_mod; deadzone <= 0.15 emits nothing, > 0.15 emits 120
+    c.right_click_mod = true;
     c.stick.y = 0.15;
     for i in 0..20 {
         state.tick(&frame(900 + i * 11, c), &cfg, &mut cmds);

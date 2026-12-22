@@ -13,6 +13,7 @@ fn grab_no_warp_distance_clamping_and_pose_restore() {
     cfg.wrist.enabled = false;
     let mut state = AppState::new(cfg, dual_monitors());
     let mut cmds = new_command_buffer();
+    common::ensure_window_zero(&mut state, &mut cmds);
     state.tick(&frame(0, ControllerSample::default()), &cfg, &mut cmds);
 
     // Start grab from z = 0.3 -> initial distance = 1.8m (no warp!)
@@ -60,7 +61,7 @@ fn grab_no_warp_distance_clamping_and_pose_restore() {
 
     c.grab_pressed = false;
     state.tick(&frame(8000, c), &cfg, &mut cmds);
-    let grabbed_pose = state.desktop_pose;
+    let grabbed_pose = state.window(0).unwrap().pose;
 
     // Hide & show restores grabbed_pose
     c.toggle_overlay = true;
@@ -72,14 +73,14 @@ fn grab_no_warp_distance_clamping_and_pose_restore() {
     c.toggle_overlay = true;
     state.tick(&frame(8030, c), &cfg, &mut cmds);
     assert!(state.is_desktop_visible());
-    assert_eq!(state.desktop_pose, grabbed_pose);
+    assert_eq!(state.window(0).unwrap().pose, grabbed_pose);
     c.toggle_overlay = false;
     state.tick(&frame(8040, c), &cfg, &mut cmds);
 
     // reset_overlay_pose returns overlay to HMD front
     c.reset_overlay_pose = true;
     state.tick(&frame(8050, c), &cfg, &mut cmds);
-    assert!((state.desktop_pose.translation.z + DEFAULT_OVERLAY_DISTANCE).abs() < 1e-4);
+    assert!((state.window(0).unwrap().pose.translation.z + DEFAULT_OVERLAY_DISTANCE).abs() < 1e-4);
 }
 
 #[test]
@@ -88,6 +89,7 @@ fn monitor_switch_wrap_around_and_empty_edge_cases() {
     cfg.wrist.enabled = false;
     let mut state = AppState::new(cfg, dual_monitors());
     let mut cmds = new_command_buffer();
+    common::ensure_window_zero(&mut state, &mut cmds);
     state.tick(&frame(0, ControllerSample::default()), &cfg, &mut cmds);
 
     let mut c = ControllerSample {
@@ -96,12 +98,19 @@ fn monitor_switch_wrap_around_and_empty_edge_cases() {
         ..Default::default()
     };
     state.tick(&frame(10, c), &cfg, &mut cmds);
-    assert_eq!(state.current_monitor_idx, 1);
-    assert!(cmds.contains(&AppCommand::SwitchMonitor { index: 1 }));
+    assert_eq!(state.window(0).unwrap().monitor_idx, 1);
+    assert!(cmds.iter().any(|x| matches!(
+        x,
+        AppCommand::AttachWindowMonitor {
+            window_id: 0,
+            monitor_idx: 1,
+            ..
+        }
+    )));
     assert!(cmds.iter().any(|x| matches!(
         x,
         AppCommand::SetOverlayWidth {
-            target: OverlayId::Desktop,
+            target: OverlayId::Desktop(0),
             ..
         }
     )));
@@ -110,7 +119,7 @@ fn monitor_switch_wrap_around_and_empty_edge_cases() {
     state.tick(&frame(20, c), &cfg, &mut cmds);
     c.switch_monitor = true;
     state.tick(&frame(30, c), &cfg, &mut cmds);
-    assert_eq!(state.current_monitor_idx, 0);
+    assert_eq!(state.window(0).unwrap().monitor_idx, 0);
 
     // 0-monitor safety
     state.set_monitor_layout(MonitorLayout::default());
@@ -118,5 +127,5 @@ fn monitor_switch_wrap_around_and_empty_edge_cases() {
     state.tick(&frame(40, c), &cfg, &mut cmds);
     c.switch_monitor = true;
     state.tick(&frame(50, c), &cfg, &mut cmds);
-    assert_eq!(state.current_monitor_idx, 0);
+    assert_eq!(state.window(0).unwrap().monitor_idx, 0);
 }

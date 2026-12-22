@@ -1,29 +1,47 @@
 use crate::commands::CommandBuffer;
 use crate::config::AppConfig;
-use crate::types::{FrameInput, LaserVisual};
+use crate::math;
+use crate::types::{FrameInput, Hand, LaserVisual, WallClockKey, WristView};
 
 use super::helpers::hand_idx;
 use super::lifecycle::edges_of;
-use super::{AppState, InteractionMode, bar_step, wrist_step};
+use super::{AppState, InteractionMode, bar_drag, bar_step, wrist_step};
 
 impl AppState {
-    /// Advances the state machine by one frame using an explicit wall-clock second
-    /// for wrist watch clock redraws.
+    fn update_pointer_filters(&mut self, input: &FrameInput) {
+        let smoothing = self.config.input.pointer_smoothing;
+        let hands = [(Hand::Left, &input.left), (Hand::Right, &input.right)];
+        for (hand, ctrl) in hands {
+            let idx = hand_idx(hand);
+            if ctrl.valid {
+                let (origin, dir) = math::controller_ray(ctrl.pose);
+                let ray = self.pointer_filters[idx].filter(origin, dir, input.dt_secs, smoothing);
+                self.filtered_rays[idx] = Some(ray);
+            } else {
+                self.pointer_filters[idx].reset();
+                self.filtered_rays[idx] = None;
+            }
+        }
+    }
+
+    /// Advances the state machine by one frame using an explicit minute-granularity
+    /// wall-clock key for wrist watch clock redraws.
     pub fn tick_with_clock(
         &mut self,
         input: &FrameInput,
         cfg: &AppConfig,
-        wall_clock_sec: Option<u64>,
+        wall_clock: Option<WallClockKey>,
         out: &mut CommandBuffer,
     ) {
         out.clear();
         self.sync_external_config(cfg, out);
-        self.ensure_desktop_placed_and_sized(input, out);
+        self.update_pointer_filters(input);
+        self.flush_dirty_window_layouts(out);
 
         let (cur_trigger_down, trigger_rising) = self.compute_trigger_edges(input);
 
         self.handle_global_edges(input, out);
-        let wrist_hit = wrist_step::update_wrist_and_raycast(self, input, wall_clock_sec, out);
+        let wrist_hit = wrist_step::update_wrist_and_raycast(self, input, wall_clock, out);
         let mut laser = LaserVisual::default();
         let mut wrist_active = false;
 
@@ -31,6 +49,14 @@ impl AppState {
             self.step_active_grab(input, out);
         } else if matches!(self.mode, InteractionMode::ClickingOrDragging { .. }) {
             laser = self.step_active_click(input, out);
+        } else if matches!(
+            self.mode,
+            InteractionMode::BarInteracting {
+                dragging_opacity: true,
+                ..
+            }
+        ) {
+            laser = bar_drag::step_active_opacity_drag(self, input, out);
         } else if let Some((opp_hand, hit)) = wrist_hit {
             wrist_active = true;
             laser = wrist_step::step_wrist_hit(
@@ -41,13 +67,18 @@ impl AppState {
                 trigger_rising[hand_idx(opp_hand)],
                 out,
             );
-        } else if !self.desktop_visible {
+        } else if !self.is_desktop_visible() {
             self.mode = InteractionMode::Hidden;
         } else {
             laser = self.step_idle_or_hover(input, trigger_rising, out);
         }
 
         if !wrist_active {
+            if self.wrist.view == WristView::BatteryDetail
+                && (trigger_rising[0] || trigger_rising[1])
+            {
+                self.wrist.close_battery_detail();
+            }
             wrist_step::clear_wrist_interaction(self);
         }
         wrist_step::flush_wrist_redraw(self, out);
