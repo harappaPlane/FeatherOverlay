@@ -3,7 +3,7 @@ use domain::{
 };
 
 use super::zero_alloc_base::run_base;
-use super::zero_alloc_pack5::run_pack5_scenarios;
+use super::zero_alloc_multi_window::run_multi_window_scenarios;
 use super::zero_alloc_wrist::run_wrist_scenarios;
 
 #[derive(Default, Debug)]
@@ -91,7 +91,7 @@ pub fn run_simulation(
         &mut now_ms,
         &mut fired,
     );
-    run_pack5_scenarios(
+    run_multi_window_scenarios(
         cfg,
         state,
         cmds,

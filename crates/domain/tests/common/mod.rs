@@ -1,10 +1,10 @@
 #![allow(dead_code)]
 
 pub mod bar_sim;
-pub mod l1_support;
+pub mod pointer_haptics_support;
 pub mod sim;
 pub mod zero_alloc_base;
-pub mod zero_alloc_pack5;
+pub mod zero_alloc_multi_window;
 pub mod zero_alloc_sim;
 pub mod zero_alloc_wrist;
 

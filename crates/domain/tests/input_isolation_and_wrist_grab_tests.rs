@@ -1,6 +1,6 @@
 mod common;
-#[path = "common/l2_support.rs"]
-mod l2_support;
+#[path = "common/wrist_grab_support.rs"]
+mod wrist_grab_support;
 
 use common::{frame, ray_aimed_at_desktop, ray_missing_all, single_monitor, wrist_cfg_zero_offset};
 use domain::{
@@ -8,7 +8,7 @@ use domain::{
     OverlayId, new_command_buffer,
 };
 use glam::Vec2;
-use l2_support::run_wrist_grab;
+use wrist_grab_support::run_wrist_grab;
 
 fn no_wrist_cfg() -> AppConfig {
     let mut cfg = AppConfig::default();
