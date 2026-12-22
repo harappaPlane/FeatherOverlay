@@ -91,6 +91,10 @@ pub fn apply_quick_setting(action: WristButtonAction, cfg: &mut AppConfig) -> bo
             cfg.wrist.hand = cfg.wrist.hand.other();
             true
         }
+        WristButtonAction::ToggleBlockVrInput => {
+            cfg.input.block_vr_input = !cfg.input.block_vr_input;
+            true
+        }
         _ => false,
     }
 }

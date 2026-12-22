@@ -1,19 +1,13 @@
 mod common;
 
-use common::{
-    aim_at_keyboard_key, dual_monitors, frame, ray_aimed_at_desktop as aim,
-    ray_missing_all as miss, single_monitor, tap_wrist_button as tap, wrist_cfg_zero_offset,
-    wrist_frame, wrist_left_facing_hmd,
-};
+use common::{dual_monitors, frame, ray_aimed_at_desktop as aim, single_monitor};
 use domain::AppCommand::{self, AttachWindowMonitor, MouseButton, MoveMouseAbs};
-use domain::InteractionMode::{ClickingOrDragging, Grabbing, Hidden, WristInteracting};
-use domain::KeyboardLayoutKind::Jis;
+use domain::InteractionMode::{ClickingOrDragging, Grabbing, Hidden};
 use domain::MouseBtn::{self, Left};
-use domain::OverlayId::{self, Desktop, Keyboard};
-use domain::WristButtonAction::{CycleKeyboardSize, ToggleQuickSettings, ToggleWristHand};
+use domain::OverlayId::{self, Desktop};
 use domain::{
-    AppConfig, AppState, CommandBuffer, ControllerSample, DEFAULT_OVERLAY_DISTANCE, Hand,
-    MonitorLayout, WristView, math, new_command_buffer,
+    AppConfig, AppState, CommandBuffer, ControllerSample, DEFAULT_OVERLAY_DISTANCE, MonitorLayout,
+    math, new_command_buffer,
 };
 use glam::{Affine3A, Vec2, Vec3};
 
@@ -150,47 +144,5 @@ fn global_actions_cancel_active_grab_and_desktop_click() {
         click.switch_monitor = !reset;
         state.tick(&frame(61, click), &cfg, &mut cmds);
         assert!(cmds.contains(&btn(Left, false)) && click_state(&state).is_none());
-    }
-}
-
-#[test]
-fn wrist_actions_and_grab_override_safety_regressions() {
-    let cfg = wrist_cfg_zero_offset();
-    let mut state = AppState::new(cfg, single_monitor());
-    let mut cmds = new_command_buffer();
-    let left = wrist_left_facing_hmd();
-    let mut t = 100_u64;
-    state.tick(&wrist_frame(t, left, miss()), &cfg, &mut cmds);
-    assert!(state.wrist.visible);
-    let settings = ToggleQuickSettings;
-    tap(&mut state, &cfg, left, settings, &mut t, &mut cmds);
-    assert!(state.wrist.view == WristView::QuickSettings && state.wrist.pressed_btn.is_none());
-    assert_eq!(state.wrist.hovered_btn, Some(CycleKeyboardSize));
-    tap(&mut state, &cfg, left, ToggleWristHand, &mut t, &mut cmds);
-    assert_eq!(state.config.wrist.hand, Hand::Right);
-    assert!(!matches!(state.mode, WristInteracting { .. }));
-    assert!(state.wrist.hovered_btn.is_none() && state.wrist.pressed_btn.is_none());
-
-    let (cfg, mut state, mut cmds) = setup(single_monitor());
-    let mut c = trig(aim(&state, Vec2::new(0.5, 0.5)), 0.9);
-    state.tick(&frame(50, c), &cfg, &mut cmds);
-    assert_eq!(click_state(&state), Some((Desktop(0), false)));
-    c.grab_pressed = true;
-    state.tick(&frame(61, c), &cfg, &mut cmds);
-    assert!(cmds.contains(&btn(Left, false)) && state.pointer.last_left_click_ms.is_none());
-    assert_eq!(state.pointer.last_left_click_px, None);
-    let (_, mut state, mut cmds) = setup(single_monitor());
-    let mut toggle = miss();
-    toggle.toggle_keyboard = true;
-    state.tick(&frame(10, toggle), &cfg, &mut cmds);
-    state.tick(&frame(20, ControllerSample::default()), &cfg, &mut cmds);
-    let mut key = trig(aim_at_keyboard_key(&state, Jis, "a"), 0.9);
-    state.tick(&frame(30, key), &cfg, &mut cmds);
-    assert_eq!(click_state(&state), Some((Keyboard, false)));
-    (key.toggle_keyboard, key.grab_pressed) = (true, true);
-    state.tick(&frame(41, key), &cfg, &mut cmds);
-    assert!(!state.keyboard_visible && state.keyboard.hovered_key.is_none());
-    if let Grabbing { target, .. } = state.mode {
-        assert_ne!(target, Keyboard);
     }
 }

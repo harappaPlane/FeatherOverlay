@@ -84,7 +84,7 @@
         },
         {
           "inputs": {
-            "click": {
+            "touch": {
               "output": "/actions/overlay_active/in/right_click_mod"
             }
           },
@@ -93,7 +93,7 @@
         },
         {
           "inputs": {
-            "click": {
+            "touch": {
               "output": "/actions/overlay_active/in/right_click_mod"
             }
           },
@@ -107,7 +107,7 @@
         {
           "inputs": {
             "position": {
-              "output": "/actions/overlay_scroll/in/scroll_or_depth"
+              "output": "/actions/overlay_scroll/in/scroll"
             }
           },
           "mode": "joystick",
@@ -116,7 +116,29 @@
         {
           "inputs": {
             "position": {
-              "output": "/actions/overlay_scroll/in/scroll_or_depth"
+              "output": "/actions/overlay_scroll/in/scroll"
+            }
+          },
+          "mode": "joystick",
+          "path": "/user/hand/right/input/thumbstick"
+        }
+      ]
+    },
+    "/actions/overlay_grab_depth": {
+      "sources": [
+        {
+          "inputs": {
+            "position": {
+              "output": "/actions/overlay_grab_depth/in/grab_depth"
+            }
+          },
+          "mode": "joystick",
+          "path": "/user/hand/left/input/thumbstick"
+        },
+        {
+          "inputs": {
+            "position": {
+              "output": "/actions/overlay_grab_depth/in/grab_depth"
             }
           },
           "mode": "joystick",

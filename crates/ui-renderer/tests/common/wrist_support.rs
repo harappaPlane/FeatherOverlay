@@ -24,6 +24,7 @@ pub fn snapshot(view: WristView, clock: WallClockKey) -> WristRenderSnapshot {
         desktop_visible: true,
         keyboard_visible: false,
         can_add_window: true,
+        block_vr_input: false,
         theme_name: ThemeName::from("charcoal").expect("theme name"),
         reduce_transparency: false,
         diagonal_meters: 1.38,

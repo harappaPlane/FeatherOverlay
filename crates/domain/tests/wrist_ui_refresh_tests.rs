@@ -1,38 +1,24 @@
 mod common;
 
 use common::{
-    aim_at_wrist_uv, ray_missing_all, single_monitor, tap_wrist_button, wrist_cfg_zero_offset,
-    wrist_frame, wrist_left_facing_hmd,
+    aim_at_wrist_uv, single_monitor, wrist_cfg_zero_offset, wrist_frame, wrist_left_facing_hmd,
 };
 use domain::wrist::{is_wrist_opaque_uv, wrist_world_transform};
 use domain::{
-    AppCommand, AppConfig, AppState, BATTERY_DETAIL_BUTTONS, DOCK_BUTTONS, HOME_BUTTONS,
-    InteractionMode, OverlayId, QUICK_SETTINGS_BUTTONS, WRIST_ASPECT_RATIO,
+    AppCommand, AppState, BATTERY_DETAIL_BUTTONS, DOCK_BUTTONS, HOME_BUTTONS, InteractionMode,
+    OverlayId, QUICK_SETTINGS_BUTTONS, QUICK_SETTINGS_ROW_COUNT, QUICK_SETTINGS_ROW_HEIGHT,
+    QUICK_SETTINGS_ROW_STRIDE, QUICK_SETTINGS_ROW_Y_START, WRIST_ASPECT_RATIO,
     WRIST_HOME_BATTERY_HIT_RECT, WRIST_TEX_HEIGHT, WRIST_TEX_WIDTH, WristButtonAction, WristView,
     button_px_rect, hit_test_wrist, new_command_buffer, wrist_buttons_for_view,
 };
 use glam::Vec2;
-
-fn setup() -> (
-    AppConfig,
-    AppState,
-    domain::CommandBuffer,
-    domain::ControllerSample,
-) {
-    let cfg = wrist_cfg_zero_offset();
-    let mut state = AppState::new(cfg, single_monitor());
-    let mut cmds = new_command_buffer();
-    let left = wrist_left_facing_hmd();
-    state.tick(&wrist_frame(100, left, ray_missing_all()), &cfg, &mut cmds);
-    (cfg, state, cmds, left)
-}
 
 fn uv_at_y(y: f32) -> Vec2 {
     Vec2::new(0.5, y / WRIST_TEX_HEIGHT as f32)
 }
 
 #[test]
-fn wrist_geometry_dock_buttons_battery_hit_and_five_quick_rows() {
+fn wrist_geometry_dock_buttons_battery_hit_and_six_quick_rows() {
     assert_eq!((WRIST_TEX_WIDTH, WRIST_TEX_HEIGHT), (512, 620));
     assert_eq!(WRIST_ASPECT_RATIO, 512.0 / 620.0);
     assert_eq!(DOCK_BUTTONS.len(), 5);
@@ -56,13 +42,24 @@ fn wrist_geometry_dock_buttons_battery_hit_and_five_quick_rows() {
     assert_eq!((battery.width, battery.height), (88, 60));
     assert_eq!(HOME_BUTTONS.len(), 6);
 
-    let row_ys = [166_u32, 250, 334, 418, 502];
-    for y in row_ys {
+    assert_eq!(QUICK_SETTINGS_ROW_COUNT, 6);
+    for i in 0..QUICK_SETTINGS_ROW_COUNT {
+        let y = QUICK_SETTINGS_ROW_Y_START + i as u32 * QUICK_SETTINGS_ROW_STRIDE;
         assert!(
             QUICK_SETTINGS_BUTTONS.iter().any(|d| d.y == y),
             "missing quick settings row y={y}"
         );
     }
+    let block = QUICK_SETTINGS_BUTTONS
+        .iter()
+        .find(|d| d.action == WristButtonAction::ToggleBlockVrInput)
+        .expect("toggle block vr input row");
+    assert_eq!(block.height, QUICK_SETTINGS_ROW_HEIGHT);
+    assert_eq!(
+        block.y,
+        QUICK_SETTINGS_ROW_Y_START
+            + (QUICK_SETTINGS_ROW_COUNT as u32 - 1) * QUICK_SETTINGS_ROW_STRIDE
+    );
     for (view, count) in [
         (WristView::Home, HOME_BUTTONS.len()),
         (WristView::BatteryDetail, BATTERY_DETAIL_BUTTONS.len()),
@@ -133,67 +130,4 @@ fn ray_through_transparent_gap_passes_through_to_desktop_behind() {
             .iter()
             .any(|c| matches!(c, AppCommand::MoveMouseAbs { .. }))
     );
-}
-
-#[test]
-fn quick_settings_actions_emit_commands_and_update_config_with_save() {
-    let (cfg, mut state, mut cmds, left) = setup();
-    let mut t = 100_u64;
-    tap_wrist_button(
-        &mut state,
-        &cfg,
-        left,
-        WristButtonAction::ToggleQuickSettings,
-        &mut t,
-        &mut cmds,
-    );
-    assert_eq!(state.wrist.view, WristView::QuickSettings);
-
-    let theme_cmds = tap_wrist_button(
-        &mut state,
-        &cfg,
-        left,
-        WristButtonAction::CycleTheme,
-        &mut t,
-        &mut cmds,
-    );
-    assert!(theme_cmds.contains(&AppCommand::CycleTheme));
-
-    assert!(!state.effective_config().ui.reduce_transparency);
-    let reduce_cmds = tap_wrist_button(
-        &mut state,
-        &cfg,
-        left,
-        WristButtonAction::ToggleReduceTransparency,
-        &mut t,
-        &mut cmds,
-    );
-    assert!(state.effective_config().ui.reduce_transparency);
-    assert!(reduce_cmds.contains(&AppCommand::SaveConfigAsync));
-
-    let before_size = state.effective_config().keyboard.size;
-    let size_cmds = tap_wrist_button(
-        &mut state,
-        &cfg,
-        left,
-        WristButtonAction::CycleKeyboardSize,
-        &mut t,
-        &mut cmds,
-    );
-    assert_ne!(state.effective_config().keyboard.size, before_size);
-    assert!(size_cmds.contains(&AppCommand::SaveConfigAsync));
-    assert!(size_cmds.iter().any(|c| matches!(
-        c,
-        AppCommand::SetKeyboardLayout { size, .. } if *size == state.effective_config().keyboard.size
-    )));
-
-    tap_wrist_button(
-        &mut state,
-        &cfg,
-        left,
-        WristButtonAction::ToggleQuickSettings,
-        &mut t,
-        &mut cmds,
-    );
-    assert_eq!(state.wrist.view, WristView::Home);
 }

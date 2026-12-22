@@ -27,6 +27,7 @@ fn idle_hover_grab_and_lock_scope_hands() {
     assert_eq!(state.mode, InteractionMode::Idle);
     assert_eq!(state.high_priority_hand(), None);
     assert_eq!(state.scroll_action_hand(), None);
+    assert_eq!(state.grab_depth_hand(), None);
 
     // Right hover on desktop enables scrolling directly (without right_click_mod)
     // and scopes both active and scroll action sets to Right.
@@ -40,13 +41,15 @@ fn idle_hover_grab_and_lock_scope_hands() {
             .any(|c| matches!(c, AppCommand::MouseWheel { .. }));
         assert_eq!(state.high_priority_hand(), Some(Hand::Right));
         assert_eq!(state.scroll_action_hand(), Some(Hand::Right));
+        assert_eq!(state.grab_depth_hand(), None);
         if saw_wheel {
             break;
         }
     }
     assert!(saw_wheel, "desktop hover stick must emit MouseWheel");
 
-    // Grabbing desktop with Left hand scopes both action sets to Left.
+    // Grabbing desktop with Left hand scopes high-priority and depth actions to
+    // Left while scroll stays suspended until desktop hover resumes.
     let mut state = AppState::new(cfg, single_monitor());
     common::ensure_window_zero(&mut state, &mut cmds);
     state.tick(&frame(0, ControllerSample::default()), &cfg, &mut cmds);
@@ -68,7 +71,8 @@ fn idle_hover_grab_and_lock_scope_hands() {
         }
     ));
     assert_eq!(state.high_priority_hand(), Some(Hand::Left));
-    assert_eq!(state.scroll_action_hand(), Some(Hand::Left));
+    assert_eq!(state.scroll_action_hand(), None);
+    assert_eq!(state.grab_depth_hand(), Some(Hand::Left));
     state.tick(
         &FrameInput {
             now_ms: 111,
@@ -78,7 +82,8 @@ fn idle_hover_grab_and_lock_scope_hands() {
         &mut cmds,
     );
     assert_eq!(state.high_priority_hand(), Some(Hand::Left));
-    assert_eq!(state.scroll_action_hand(), Some(Hand::Left));
+    assert_eq!(state.scroll_action_hand(), None);
+    assert_eq!(state.grab_depth_hand(), Some(Hand::Left));
 
     // Locked mode suppresses hover, high-priority, scroll, and OS input.
     let mut state = AppState::new(cfg, single_monitor());
@@ -92,6 +97,7 @@ fn idle_hover_grab_and_lock_scope_hands() {
         assert_eq!(state.mode, InteractionMode::Idle);
         assert_eq!(state.high_priority_hand(), None);
         assert_eq!(state.scroll_action_hand(), None);
+        assert_eq!(state.grab_depth_hand(), None);
         assert!(!cmds.iter().any(|c| matches!(
             c,
             AppCommand::MouseWheel { .. } | AppCommand::MouseButton { .. }

@@ -94,12 +94,17 @@ pub(super) fn poll_input_and_tick(
     input_err_streak: &mut u64,
     cmd_buffer: &mut CommandBuffer,
 ) -> Option<WallClockKey> {
+    let scope = vr_openvr::PollInputScope {
+        active_hand: state.high_priority_hand(),
+        scroll_hand: state.scroll_action_hand(),
+        grab_depth_hand: state.grab_depth_hand(),
+        block_vr_input: cfg.input.block_vr_input,
+    };
     let polled = res.vr_input.poll_frame_input(
         &res.vr_ctx,
         poll.now_ms,
         poll.dt_secs,
-        state.high_priority_hand(),
-        state.scroll_action_hand(),
+        scope,
         poll.batteries,
     );
     match tick_with_polled_input(
