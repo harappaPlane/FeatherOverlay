@@ -1,5 +1,41 @@
 use glam::{Affine3A, Mat3, Quat, Vec3};
 
+/// Computes a roll-free world-space rotation whose front normal (`+Z`) faces `hmd_pos`
+/// from `overlay_pos`, allowing pitch tilt.
+///
+/// Falls back to `fallback_rot` (normalized, or `Quat::IDENTITY` if non-finite/zero)
+/// when inputs are non-finite, `overlay_pos` is nearly coincident with `hmd_pos`,
+/// or the direction is within the near-zenith/near-nadir pole cone (~5 deg).
+#[must_use]
+pub fn facing_hmd_rotation(overlay_pos: Vec3, hmd_pos: Vec3, fallback_rot: Quat) -> Quat {
+    let fallback = if fallback_rot.is_finite() && fallback_rot.length_squared() > 1e-8 {
+        fallback_rot.normalize()
+    } else {
+        Quat::IDENTITY
+    };
+    if !overlay_pos.is_finite() || !hmd_pos.is_finite() {
+        return fallback;
+    }
+    let to_hmd = hmd_pos - overlay_pos;
+    if !to_hmd.is_finite() || to_hmd.length_squared() < 1e-6 {
+        return fallback;
+    }
+    let z_axis = to_hmd.normalize();
+    let raw_x = Vec3::Y.cross(z_axis);
+    const POLE_SIN_SQ: f32 = 0.0076;
+    if !raw_x.is_finite() || raw_x.length_squared() < POLE_SIN_SQ {
+        return fallback;
+    }
+    let x_axis = raw_x.normalize();
+    let y_axis = z_axis.cross(x_axis).normalize();
+    let q = Quat::from_mat3(&Mat3::from_cols(x_axis, y_axis, z_axis));
+    if q.is_finite() && q.length_squared() > 1e-8 {
+        q.normalize()
+    } else {
+        fallback
+    }
+}
+
 /// Places an upright overlay `distance_meters` directly in front of the HMD's horizontal gaze.
 #[must_use]
 pub fn hmd_front_pose(hmd_pose: Affine3A, distance_meters: f32) -> Affine3A {

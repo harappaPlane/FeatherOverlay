@@ -69,7 +69,10 @@ pub fn ray_aimed_at_desktop(state: &AppState, uv: Vec2) -> ControllerSample {
     let local = Vec3::new((uv.x - 0.5) * w, (0.5 - uv.y) * h, 1.0);
     ControllerSample {
         valid: true,
-        pose: Affine3A::from_translation(win.pose.transform_point3(local)),
+        pose: Affine3A::from_mat3_translation(
+            win.pose.matrix3.into(),
+            win.pose.transform_point3(local),
+        ),
         ..Default::default()
     }
 }

@@ -4,7 +4,7 @@ use crate::commands::{AppCommand, CommandBuffer};
 use crate::desktop_bar::desktop_bar_relative_pose;
 use crate::types::{ControllerSample, FrameInput, Hand, OverlayId};
 
-use super::grab::{GrabAnchor, begin_grab, step_grab};
+use super::grab::{GrabAnchor, begin_grab, step_grab_facing_hmd};
 use super::{AppState, InteractionMode};
 
 impl AppState {
@@ -71,7 +71,13 @@ impl AppState {
         if !ctrl.pose.is_finite() || ctrl.pose.matrix3.determinant().abs() < 1e-6 {
             return;
         }
-        let new_pose = step_grab(&mut anchor, &ctrl, input.dt_secs, &self.config.input);
+        let new_pose = step_grab_facing_hmd(
+            &mut anchor,
+            &ctrl,
+            input.hmd_pose,
+            input.dt_secs,
+            &self.config.input,
+        );
         self.mode = InteractionMode::Grabbing {
             hand,
             target,
