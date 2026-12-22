@@ -6,9 +6,13 @@ use std::fs;
 use std::path::PathBuf;
 const GLOBAL: &str = "/actions/global";
 const ACTIVE: &str = "/actions/overlay_active";
+const SCROLL: &str = "/actions/overlay_scroll";
+const GRAB_DEPTH: &str = "/actions/overlay_grab_depth";
 const TOGGLE: &str = "/actions/global/in/toggle_overlay";
 const RIGHT: &str = "/actions/overlay_active/in/right_click_mod";
 const GRAB: &str = "/actions/overlay_active/in/grab";
+const SCROLL_OUT: &str = "/actions/overlay_scroll/in/scroll";
+const GRAB_DEPTH_OUT: &str = "/actions/overlay_grab_depth/in/grab_depth";
 
 fn load(name: &str) -> (String, JsonValue) {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -122,7 +126,8 @@ fn knuckles_bindings_uses_grab_mode_and_no_source_conflict() {
         let a = side_path(side, "a");
         let b = side_path(side, "b");
         assert!(has_binding(&doc, GLOBAL, &a, "double", TOGGLE));
-        assert!(has_binding(&doc, ACTIVE, &b, "click", RIGHT));
+        assert!(has_binding(&doc, ACTIVE, &b, "touch", RIGHT));
+        assert!(!has_binding(&doc, ACTIVE, &b, "click", RIGHT));
     }
     assert_no_source_overlap(&doc, "bindings_knuckles.json");
 }
@@ -136,10 +141,11 @@ fn oculus_touch_bindings_x_a_double_and_y_b_right_click() {
         assert!(has_binding(&doc, GLOBAL, path, kind, out));
     }
     for (path, kind, out) in [
-        ("/user/hand/left/input/y", "click", RIGHT),
-        ("/user/hand/right/input/b", "click", RIGHT),
+        ("/user/hand/left/input/y", "touch", RIGHT),
+        ("/user/hand/right/input/b", "touch", RIGHT),
     ] {
         assert!(has_binding(&doc, ACTIVE, path, kind, out));
+        assert!(!has_binding(&doc, ACTIVE, path, "click", out));
     }
     for side in ["left", "right"] {
         let grip = side_path(side, "grip");
@@ -156,10 +162,36 @@ fn vive_controller_bindings_no_source_conflict() {
     }
     let active = source_paths(&doc, ACTIVE);
     for side in ["left", "right"] {
-        for input in ["trigger", "grip", "trackpad"] {
+        for input in ["trigger", "grip", "application_menu"] {
             let path = side_path(side, input);
             assert!(active.contains(&path), "missing {path}");
         }
+        let menu = side_path(side, "application_menu");
+        assert!(has_binding(&doc, ACTIVE, &menu, "click", RIGHT));
+        let trackpad = side_path(side, "trackpad");
+        assert!(
+            !active.contains(&trackpad),
+            "trackpad in {ACTIVE}: {trackpad}"
+        );
+        assert!(has_binding(&doc, SCROLL, &trackpad, "position", SCROLL_OUT));
+        assert!(has_binding(
+            &doc,
+            GRAB_DEPTH,
+            &trackpad,
+            "position",
+            GRAB_DEPTH_OUT
+        ));
     }
-    assert_no_source_overlap(&doc, "bindings_vive_controller.json");
+    let scroll = source_paths(&doc, SCROLL);
+    let grab_depth = source_paths(&doc, GRAB_DEPTH);
+    for (name, paths) in [
+        ("overlay_scroll", &scroll),
+        ("overlay_grab_depth", &grab_depth),
+    ] {
+        let overlap: Vec<&String> = active.intersection(paths).collect();
+        assert!(
+            overlap.is_empty(),
+            "bindings_vive_controller.json: overlay_active overlaps {name}: {overlap:?}"
+        );
+    }
 }

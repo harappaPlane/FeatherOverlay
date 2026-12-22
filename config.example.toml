@@ -25,6 +25,7 @@ grab_smoothing = 0.65            # Grab pose smoothing [0.0 ..= 0.95] (0 = raw 1
 pointer_smoothing = 0.70         # Laser pointer One-Euro smoothing [0.0 ..= 0.95] (0 = off)
 haptics_enabled = true           # Enable controller haptic feedback on hover/click/key press
 haptics_intensity = 0.60         # Haptic amplitude multiplier [0.0 ..= 1.0]
+block_vr_input = false           # Block VR app input on hovered/grabbed hand (scroll always passes through)
 
 [keyboard]
 layout = "jis"                   # "jis" | "us"
