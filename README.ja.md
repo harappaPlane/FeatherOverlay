@@ -8,13 +8,13 @@ Pure Rust（`OpenVR` + `Windows Graphics Capture` + `Direct3D 11`）で実装し
 
 ## 主な機能（Phase 1 MVP）
 
-- **ゼロコピー GPU キャプチャ**: Windows Graphics Capture (WGC) → Direct3D 11 `BGRA8` トリプルバッファ → OpenVR `IVROverlay` へ直接転送。`capture_fps`（既定 30 FPS）スロットリングおよび非表示時の自動キャプチャ一時停止に対応。
-- **超低遅延・0 アロケーション入力ループ**: 高分解能タイマーによる 90 Hz（アクティブ時）/ 15 Hz（待機時）制御。Pure Rust コア `domain::AppState::tick` は **約 0.16 µs / tick・ヒープ確保 0 回**。Win32 `SendInput` のアトミックバッチ送信、ダブルクリックスナップ、非表示・`VREvent_Quit`・`Ctrl+C`・パニック時の押しっぱなし入力自動解放を実装。
-- **マルチモニター・混在 DPI 対応**: プロセス起動最優先処理およびマニフェストでの Per-Monitor DPI Awareness V2（`asInvoker`）、負座標を含む仮想デスクトップ正規化、動的解像度変更追従、WGC `Closed` 切断復旧、ハイブリッド GPU ノート PC 向けの OpenVR 同一 DXGI アダプタ自動選択に対応。
-- **デスクトップ操作バー**: デスクトップ直下に配置されるコンパクトなアイコンバー。**操作ロック**（VR ゲーム操作を阻害しない入力透過モード）と**出力モニター選択ドロップダウン**を搭載。
-- **手首ウォッチ UI**: 自然な腕時計確認姿勢での自動表示／非表示、壁時計表示、最大 8 デバイス（HMD・左右コントローラー・FBT トラッカー最大 5 台）のバッテリー表示、簡易設定パネルと `config.toml` へのアトミック自動保存に対応。
-- **VR ソフトウェアキーボード**: JIS 109 / US 104 配列、ハードウェアスキャンコード送信、Sticky 修飾キー（`Off → OneShot → Locked`）、`半/全`・`Alt+Grave` による IME 切替に対応。
-- **設定のライブホットリロード**: バックグラウンド 1 秒ポーリング + ロックフリー `ArcSwap` により、`config.toml` 編集を再起動なしで即時反映。
+- **ゼロコピー複数ウィンドウ GPU キャプチャ**: 起動時は 0 枚スタート（GPU/WGC 負荷ゼロ）。最大 8 枚のデスクトップウィンドウ間で同一モニター（`HMONITOR`）の WGC セッション＋D3D11 `BGRA8` トリプルバッファを `MonitorCaptureHub` によりゼロコピー共有し、参照中ウィンドウの最大 FPS で同期稼働・削除時の個別 FPS 自動復帰・全削除時の WGC 自動解放を行います。
+- **超低遅延・0 アロケーション入力ループ**: 高分解能タイマーによる 90 Hz（アクティブ時）/ 15 Hz（待機時）制御。Pure Rust コア `domain::AppState::tick` は **1 µs 未満 / tick・ヒープ確保 0 回**。Win32 `SendInput` のアトミックバッチ送信、ダブルクリックスナップ、非表示・`VREvent_Quit`・`Ctrl+C`・パニック時の押しっぱなし入力自動解放を実装。
+- **マルチモニター・混在 DPI 対応**: プロセス起動最優先処理およびマニフェストでの Per-Monitor DPI Awareness V2（`asInvoker`）、負座標を含む仮想デスクトップ正規化、3 フレーム遅延解放付きの動的解像度変更追従、WGC `Closed` 切断復旧、ハイブリッド GPU ノート PC 向けの OpenVR 同一 DXGI アダプタ自動選択に対応。
+- **デスクトップ操作バー（固定 `640×480`）**: 各ウィンドウ直下に配置される 3 ボタン操作バー。**個別操作ロック**（VR ゲーム操作を阻害しない入力透過モード、バーの解除・削除は継続操作可能）、**統合ウィンドウ設定ポップオーバー**（モニター選択・FPS 30/60/90・透過度 10%〜100% 1% 刻みスライダー〔ドラッグ中即時反映・ドロップ時原子的保存〕）、**ウィンドウ削除**を搭載。
+- **手首ウォッチ UI（`512×620` 2 枚分離プレート）**: 自然な腕時計確認姿勢での自動表示／非表示（50°/65° ヒステリシス）、分更新のみ部分転送する時計表示（`Sora` + `IBM Plex Sans JP`）、透明隙間パススルー、非表示中保持→視認時 6 秒表示の低バッテリートースト（20%/25% ヒステリシス）、最大 8 デバイスバッテリー一覧、5 ボタン独立ピルドック（`+ 追加`・`表示トグル`・`キーボード`・`正面リセット / 2 列グリッドピッカー`・`簡易設定`）、1 画面 5 行完結の簡易設定を搭載。
+- **VR ソフトウェアキーボード（3 サイズ対応）**: JIS / US 配列 × 3 サイズ（`minimum` / `compact` 既定 / `full-size`）、ハードウェアスキャンコード送信、Sticky 修飾キー（`Off → OneShot → Locked`）、`半/全`・`Alt+Grave` による IME 切替に対応。
+- **設定・テーマのライブホットリロード**: バックグラウンド 1 秒ポーリング + ロックフリー `ArcSwap` により、`config.toml` および `themes.toml`（初期 4 テーマ `charcoal` / `paper` / `stone` / `midnight`、`reduce_transparency`、テーマ連動レーザー色）を再起動なしで即時反映。
 
 ---
 
@@ -58,13 +58,17 @@ vr-overlay/
 ├── vr-overlay.exe
 ├── openvr_api.dll          # 64-bit OpenVR ランタイム DLL（必須）
 ├── config.toml             # 初回起動時にコメント付きテンプレートから自動生成
+├── themes.toml             # 初回起動時に自動生成される 4 テーマ定義（1 秒ホットリロード）
 ├── THIRD_PARTY_NOTICES.md
 └── assets/
     ├── manifest.vrmanifest
     ├── actions.json
     ├── bindings_knuckles.json
     ├── bindings_oculus_touch.json
-    └── bindings_vive_controller.json
+    ├── bindings_vive_controller.json
+    └── fonts/
+        ├── OFL-Sora.txt
+        └── OFL-IBMPlexSansJP.txt
 ```
 
 ### SteamVR 自動起動の登録（任意）

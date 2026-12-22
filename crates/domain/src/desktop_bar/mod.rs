@@ -8,7 +8,7 @@ pub use layout::{
     DESKTOP_BAR_TEX_WIDTH, DESKTOP_BAR_WIDTH_METERS, OPACITY_SLIDER_HIT_PX,
     OPACITY_SLIDER_TRACK_PX, alpha_to_opacity_percent, bar_button_px_rect,
     desktop_bar_relative_pose, fps_chip_px_rect, monitor_chip_px_rect, opacity_percent_from_uv,
-    opacity_percent_to_alpha, px_rect_to_uv,
+    opacity_percent_to_alpha, px_rect_to_uv, quantize_opacity_percent,
 };
 
 use crate::types::DesktopBarAction;

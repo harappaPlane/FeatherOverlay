@@ -2,6 +2,7 @@ use glam::{Affine3A, Vec2, Vec3};
 
 use crate::types::{
     DESKTOP_FPS_PRESETS, DesktopBarAction, MAX_MONITORS, MAX_OPACITY_PERCENT, MIN_OPACITY_PERCENT,
+    OPACITY_STEP_PERCENT,
 };
 
 /// Fixed desktop control bar texture width in pixels (upper bar + popover canvas).
@@ -107,6 +108,30 @@ pub fn px_rect_to_uv((x, y, w, h): (u32, u32, u32, u32)) -> (f32, f32, f32, f32)
     )
 }
 
+/// Clamps `raw_percent` to `MIN_OPACITY_PERCENT..=MAX_OPACITY_PERCENT` and snaps to
+/// the nearest `step`-percent increment anchored at `MIN_OPACITY_PERCENT`.
+#[must_use]
+pub const fn quantize_opacity_percent(raw_percent: u8, step: u8) -> u8 {
+    let clamped = if raw_percent < MIN_OPACITY_PERCENT {
+        MIN_OPACITY_PERCENT
+    } else if raw_percent > MAX_OPACITY_PERCENT {
+        MAX_OPACITY_PERCENT
+    } else {
+        raw_percent
+    };
+    if step <= 1 {
+        return clamped;
+    }
+    let offset = clamped - MIN_OPACITY_PERCENT;
+    let snapped_offset = ((offset as u16 + (step as u16) / 2) / (step as u16)) * (step as u16);
+    let snapped = MIN_OPACITY_PERCENT as u16 + snapped_offset;
+    if snapped > MAX_OPACITY_PERCENT as u16 {
+        MAX_OPACITY_PERCENT
+    } else {
+        snapped as u8
+    }
+}
+
 /// Maps a bar UV coordinate to a clamped integer opacity percentage (`10..=100`, 1% steps).
 #[must_use]
 pub fn opacity_percent_from_uv(uv: Vec2) -> u8 {
@@ -118,7 +143,7 @@ pub fn opacity_percent_from_uv(uv: Vec2) -> u8 {
     let t = ((px_x - track_x as f32) / track_w as f32).clamp(0.0, 1.0);
     let span = (MAX_OPACITY_PERCENT - MIN_OPACITY_PERCENT) as f32;
     let pct = (MIN_OPACITY_PERCENT as f32 + t * span).round() as u8;
-    pct.clamp(MIN_OPACITY_PERCENT, MAX_OPACITY_PERCENT)
+    quantize_opacity_percent(pct, OPACITY_STEP_PERCENT)
 }
 
 /// Converts an integer opacity percentage (`10..=100`) to normalized alpha (`0.10..=1.00`).

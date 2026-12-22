@@ -1,6 +1,6 @@
 mod common;
 
-use common::l1_support::{
+use common::pointer_haptics_support::{
     aim_key, any_haptic, assert_close, base_cfg, config_with, dir_yaw, has_haptic, open_keyboard,
     stddev, yaw_of,
 };

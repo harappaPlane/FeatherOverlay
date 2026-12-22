@@ -55,7 +55,7 @@ impl Runner<'_> {
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(super) fn run_pack5_scenarios(
+pub(super) fn run_multi_window_scenarios(
     cfg: &AppConfig,
     state: &mut AppState,
     cmds: &mut CommandBuffer,

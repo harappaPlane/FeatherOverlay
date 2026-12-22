@@ -13,6 +13,9 @@ pub const MIN_OPACITY_PERCENT: u8 = 10;
 /// Maximum selectable window opacity percentage (`100%`).
 pub const MAX_OPACITY_PERCENT: u8 = 100;
 
+/// Opacity slider step granularity in percentage points (`1` = 1% steps; tunable to `5` for coarser stepping).
+pub const OPACITY_STEP_PERCENT: u8 = 1;
+
 /// Exclusive popover state across all desktop window control bars.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum DesktopBarPopover {
