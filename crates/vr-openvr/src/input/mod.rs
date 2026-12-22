@@ -8,9 +8,15 @@ use std::cell::Cell;
 use std::ffi::CStr;
 use std::path::Path;
 
-pub use self::active_sets::{build_active_action_sets, build_active_action_sets_scoped};
+pub use self::active_sets::{
+    ScopedActionSetDevices, ScopedActionSetHandles, build_active_action_sets,
+    build_active_action_sets_scoped,
+};
+pub use self::adapter::PollInputScope;
 use crate::error::{VrError, VrResult};
-pub use crate::input::actions::{ACT_HAPTIC, ACTION_SET_OVERLAY_SCROLL, trigger_haptic_from_table};
+pub use crate::input::actions::{
+    ACT_HAPTIC, ACTION_SET_OVERLAY_GRAB_DEPTH, ACTION_SET_OVERLAY_SCROLL, trigger_haptic_from_table,
+};
 use crate::openvr_capi::{VRActionHandle_t, VRActionSetHandle_t, VRInputValueHandle_t};
 use glam::Affine3A;
 
@@ -51,6 +57,7 @@ pub struct VrInputAdapter {
     set_global: VRActionSetHandle_t,
     set_overlay_active: VRActionSetHandle_t,
     set_overlay_scroll: VRActionSetHandle_t,
+    set_overlay_grab_depth: VRActionSetHandle_t,
     left_source: VRInputValueHandle_t,
     right_source: VRInputValueHandle_t,
     pose_hand: VRActionHandle_t,
@@ -58,7 +65,8 @@ pub struct VrInputAdapter {
     trigger: VRActionHandle_t,
     grab: VRActionHandle_t,
     right_click_mod: VRActionHandle_t,
-    scroll_or_depth: VRActionHandle_t,
+    scroll: VRActionHandle_t,
+    grab_depth: VRActionHandle_t,
     haptic: VRActionHandle_t,
     last_hmd_pose: Cell<Affine3A>,
 }

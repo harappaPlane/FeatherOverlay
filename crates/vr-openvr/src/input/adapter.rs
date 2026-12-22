@@ -6,13 +6,14 @@ use glam::{Affine3A, Vec2};
 use crate::context::{VrContext, path_to_cstring};
 use crate::error::{VrError, VrResult};
 use crate::input::actions::{
-    ACT_GRAB, ACT_HAPTIC, ACT_POSE_HAND, ACT_RIGHT_CLICK_MOD, ACT_SCROLL_OR_DEPTH,
+    ACT_GRAB, ACT_GRAB_DEPTH, ACT_HAPTIC, ACT_POSE_HAND, ACT_RIGHT_CLICK_MOD, ACT_SCROLL,
     ACT_TOGGLE_OVERLAY, ACT_TRIGGER, SOURCE_LEFT_HAND, SOURCE_RIGHT_HAND, get_action,
     get_action_set, get_input_source, read_analog, read_digital, read_pose,
 };
 use crate::input::pose::poll_device_poses;
 use crate::input::{
-    ACTION_SET_GLOBAL, ACTION_SET_OVERLAY_ACTIVE, ACTION_SET_OVERLAY_SCROLL,
+    ACTION_SET_GLOBAL, ACTION_SET_OVERLAY_ACTIVE, ACTION_SET_OVERLAY_GRAB_DEPTH,
+    ACTION_SET_OVERLAY_SCROLL, ScopedActionSetDevices, ScopedActionSetHandles,
     build_active_action_sets_scoped,
 };
 use crate::openvr_capi::{
@@ -21,6 +22,15 @@ use crate::openvr_capi::{
 use domain::{ControllerSample, DeviceBattery, FrameInput, Hand, MAX_TRACKED_DEVICES};
 
 use super::VrInputAdapter;
+
+/// Per-tick hand scoping and SteamVR input-suppression policy.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct PollInputScope {
+    pub active_hand: Option<Hand>,
+    pub scroll_hand: Option<Hand>,
+    pub grab_depth_hand: Option<Hand>,
+    pub block_vr_input: bool,
+}
 
 impl VrInputAdapter {
     /// Registers `actions.json` and resolves all action set, source, and action handles.
@@ -48,6 +58,7 @@ impl VrInputAdapter {
             set_global: get_action_set(input, ACTION_SET_GLOBAL)?,
             set_overlay_active: get_action_set(input, ACTION_SET_OVERLAY_ACTIVE)?,
             set_overlay_scroll: get_action_set(input, ACTION_SET_OVERLAY_SCROLL)?,
+            set_overlay_grab_depth: get_action_set(input, ACTION_SET_OVERLAY_GRAB_DEPTH)?,
             left_source: get_input_source(input, SOURCE_LEFT_HAND)?,
             right_source: get_input_source(input, SOURCE_RIGHT_HAND)?,
             pose_hand: get_action(input, ACT_POSE_HAND)?,
@@ -55,7 +66,8 @@ impl VrInputAdapter {
             trigger: get_action(input, ACT_TRIGGER)?,
             grab: get_action(input, ACT_GRAB)?,
             right_click_mod: get_action(input, ACT_RIGHT_CLICK_MOD)?,
-            scroll_or_depth: get_action(input, ACT_SCROLL_OR_DEPTH)?,
+            scroll: get_action(input, ACT_SCROLL)?,
+            grab_depth: get_action(input, ACT_GRAB_DEPTH)?,
             haptic: get_action(input, ACT_HAPTIC)?,
             last_hmd_pose: Cell::new(Affine3A::IDENTITY),
         })
@@ -67,8 +79,7 @@ impl VrInputAdapter {
         ctx: &VrContext,
         now_ms: u64,
         dt_secs: f32,
-        active_hand: Option<Hand>,
-        scroll_hand: Option<Hand>,
+        scope: PollInputScope,
         batteries: [DeviceBattery; MAX_TRACKED_DEVICES],
     ) -> VrResult<FrameInput> {
         // SAFETY: `input_fn` is valid for the lifetime of `ctx`.
@@ -85,13 +96,19 @@ impl VrInputAdapter {
             Some(Hand::Right) => Some(self.right_source),
             None => None,
         };
-        let mut active_sets = build_active_action_sets_scoped(
-            self.set_global,
-            self.set_overlay_active,
-            self.set_overlay_scroll,
-            device_for(active_hand),
-            device_for(scroll_hand),
-        );
+        let handles = ScopedActionSetHandles {
+            global: self.set_global,
+            overlay_active: self.set_overlay_active,
+            overlay_scroll: self.set_overlay_scroll,
+            overlay_grab_depth: self.set_overlay_grab_depth,
+        };
+        let devices = ScopedActionSetDevices {
+            active: device_for(scope.active_hand),
+            scroll: device_for(scope.scroll_hand),
+            grab_depth: device_for(scope.grab_depth_hand),
+            block_vr_input: scope.block_vr_input,
+        };
+        let mut active_sets = build_active_action_sets_scoped(handles, devices);
         // SAFETY: `active_sets` is a valid contiguous buffer of `VRActiveActionSet_t`.
         let err = unsafe {
             update_fn(
@@ -111,22 +128,8 @@ impl VrInputAdapter {
         let mut last_hmd_pose = self.last_hmd_pose.get();
         let hmd_pose = crate::input::resolve_hmd_pose(hmd_raw, &mut last_hmd_pose);
         self.last_hmd_pose.set(last_hmd_pose);
-        let left = self.sample_hand(
-            input,
-            self.left_source,
-            Hand::Left,
-            active_hand,
-            scroll_hand,
-            left_raw,
-        );
-        let right = self.sample_hand(
-            input,
-            self.right_source,
-            Hand::Right,
-            active_hand,
-            scroll_hand,
-            right_raw,
-        );
+        let left = self.sample_hand(input, self.left_source, Hand::Left, scope, left_raw);
+        let right = self.sample_hand(input, self.right_source, Hand::Right, scope, right_raw);
 
         Ok(FrameInput {
             now_ms,
@@ -144,15 +147,14 @@ impl VrInputAdapter {
         input: &VR_IVRInput_FnTable,
         source: VRInputValueHandle_t,
         hand: Hand,
-        active_hand: Option<Hand>,
-        scroll_hand: Option<Hand>,
+        scope: PollInputScope,
         raw_pose: Option<Affine3A>,
     ) -> ControllerSample {
         let (valid, pose) = match read_pose(input, self.pose_hand, source) {
             Some(p) => (true, p),
             None => (false, Affine3A::IDENTITY),
         };
-        let is_active = active_hand == Some(hand);
+        let is_active = scope.active_hand == Some(hand);
         let (trigger_value, right_click_mod, grab_pressed) = if is_active {
             let trig = read_analog(input, self.trigger, source).x.clamp(0.0, 1.0);
             let rclick = read_digital(input, self.right_click_mod, source);
@@ -161,8 +163,11 @@ impl VrInputAdapter {
         } else {
             (0.0, false, false)
         };
-        let stick = if scroll_hand == Some(hand) {
-            let s = read_analog(input, self.scroll_or_depth, source);
+        let stick = if scope.grab_depth_hand == Some(hand) {
+            let s = read_analog(input, self.grab_depth, source);
+            Vec2::new(s.x, s.y)
+        } else if scope.scroll_hand == Some(hand) {
+            let s = read_analog(input, self.scroll, source);
             Vec2::new(s.x, s.y)
         } else {
             Vec2::ZERO

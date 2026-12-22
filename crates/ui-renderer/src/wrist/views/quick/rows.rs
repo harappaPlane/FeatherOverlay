@@ -1,10 +1,13 @@
-use domain::{Hand, KeyboardLayoutKind, KeyboardSize, ThemePalette, WristButtonAction};
+use domain::{
+    Hand, KeyboardLayoutKind, KeyboardSize, QUICK_SETTINGS_ROW_STRIDE, QUICK_SETTINGS_ROW_Y_START,
+    ThemePalette, WristButtonAction,
+};
 
 use crate::{FontCache, FontRole, GlassSurface};
 
 use super::super::super::WristRenderSnapshot;
 use super::super::super::text::{self, StackStr};
-use super::{QUICK_ROW_STRIDE, QUICK_ROW_Y_START, draw_quick_button, draw_quick_label};
+use super::{draw_quick_button, draw_quick_label};
 
 fn draw_diagonal_row(
     surface: &mut GlassSurface,
@@ -39,7 +42,7 @@ fn draw_diagonal_row(
         18.0,
         val,
         366.0 - width * 0.5,
-        y + 36.0,
+        y + 34.0,
         palette.text_secondary,
         None,
     );
@@ -87,7 +90,7 @@ pub(in super::super::super) fn draw_quick_row(
     fonts: &mut FontCache,
     row: usize,
 ) {
-    let y = (QUICK_ROW_Y_START + row as u32 * QUICK_ROW_STRIDE) as f32;
+    let y = (QUICK_SETTINGS_ROW_Y_START + row as u32 * QUICK_SETTINGS_ROW_STRIDE) as f32;
     match row {
         0 => {
             draw_quick_label(surface, fonts, palette, "テーマ", y);
@@ -131,6 +134,22 @@ pub(in super::super::super) fn draw_quick_row(
                 fonts,
                 WristButtonAction::ToggleWristHand,
                 hand,
+            );
+        }
+        5 => {
+            draw_quick_label(surface, fonts, palette, "VR入力ブロック", y);
+            let v = if snap.block_vr_input {
+                "有効"
+            } else {
+                "無効"
+            };
+            draw_quick_button(
+                surface,
+                snap,
+                palette,
+                fonts,
+                WristButtonAction::ToggleBlockVrInput,
+                v,
             );
         }
         _ => {}

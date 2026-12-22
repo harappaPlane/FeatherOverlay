@@ -21,12 +21,14 @@ fn actions_json_includes_en_us_and_ja_jp_localization_for_all_actions() {
         "/actions/global",
         "/actions/overlay_active",
         "/actions/overlay_scroll",
+        "/actions/overlay_grab_depth",
         "/actions/global/in/pose_hand",
         "/actions/global/in/toggle_overlay",
         "/actions/overlay_active/in/trigger",
         "/actions/overlay_active/in/grab",
         "/actions/overlay_active/in/right_click_mod",
-        "/actions/overlay_scroll/in/scroll_or_depth",
+        "/actions/overlay_scroll/in/scroll",
+        "/actions/overlay_grab_depth/in/grab_depth",
         "/actions/global/out/haptic",
     ];
 
@@ -42,12 +44,15 @@ fn actions_json_includes_en_us_and_ja_jp_localization_for_all_actions() {
                 .unwrap_or_else(|| panic!("{tag} missing localized label for {key}"));
             assert!(!label.is_empty(), "{tag} empty label for {key}");
         }
-        assert!(
-            entry
-                .get("/actions/overlay_active/in/scroll_or_depth")
-                .is_none(),
-            "{tag} must not keep legacy scroll_or_depth key"
-        );
+        for legacy in [
+            "/actions/overlay_scroll/in/scroll_or_depth",
+            "/actions/overlay_active/in/scroll_or_depth",
+        ] {
+            assert!(
+                entry.get(legacy).is_none(),
+                "{tag} must not keep legacy scroll_or_depth key {legacy}"
+            );
+        }
     }
 
     const { assert!(domain::KEYBOARD_ASPECT_RATIO > 0.0) };

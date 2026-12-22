@@ -1,7 +1,7 @@
 use domain::{
-    DOCK_BUTTONS, DeviceBattery, MAX_TRACKED_DEVICES, ThemePalette, WRIST_CLOCK_DIRTY_RECT,
-    WRIST_HOME_BATTERY_DIRTY_RECT, WRIST_TOAST_RECT, WristButtonAction, WristView,
-    battery_detail_row_rect, button_px_rect,
+    DOCK_BUTTONS, DeviceBattery, MAX_TRACKED_DEVICES, QUICK_SETTINGS_ROW_COUNT, ThemePalette,
+    WRIST_CLOCK_DIRTY_RECT, WRIST_HOME_BATTERY_DIRTY_RECT, WRIST_TOAST_RECT, WristButtonAction,
+    WristView, battery_detail_row_rect, button_px_rect,
 };
 
 use crate::{DirtyRect, FontCache, GlassSurface};
@@ -129,6 +129,10 @@ fn quick_row_changed(prev: &WristRenderSnapshot, cur: &WristRenderSnapshot, row:
             prev.wrist_hand != cur.wrist_hand
                 || hover_press_changed(prev, cur, WristButtonAction::ToggleWristHand)
         }
+        5 => {
+            prev.block_vr_input != cur.block_vr_input
+                || hover_press_changed(prev, cur, WristButtonAction::ToggleBlockVrInput)
+        }
         _ => false,
     }
 }
@@ -147,7 +151,7 @@ fn apply_quick(
         views::draw_quick_back(surface, cur, palette, fonts);
         dirty = dirty.union(r);
     }
-    for row in 0..5 {
+    for row in 0..QUICK_SETTINGS_ROW_COUNT {
         if quick_row_changed(prev, cur, row) {
             let r = DirtyRect::from_tuple(views::quick_row_rect(row));
             surface.restore_rect_from_base(r);
