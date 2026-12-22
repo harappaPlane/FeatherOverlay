@@ -2,7 +2,7 @@ mod pose;
 mod ray;
 
 pub use pose::{
-    hmd_front_pose, keyboard_relative_pose, keyboard_relative_pose_for_aspect,
+    facing_hmd_rotation, hmd_front_pose, keyboard_relative_pose, keyboard_relative_pose_for_aspect,
     keyboard_relative_pose_for_width,
 };
 pub use ray::{
