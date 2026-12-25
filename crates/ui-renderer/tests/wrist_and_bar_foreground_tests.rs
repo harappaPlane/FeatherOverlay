@@ -59,7 +59,7 @@ fn battery_detail_labels_each_present_slot_and_localizes_left_right() {
     let ja_frame = render_wrist_fresh(&ja, &palette, &mut fonts);
     for slot in 0..4 {
         let (_, row_y, _, _) = battery_detail_row_rect(slot).expect("row rect");
-        let label_rect = (24, row_y, 110, 48);
+        let label_rect = (52, row_y, 96, 48);
         assert!(
             changed_in(&absent_frame, &ja_frame, label_rect) > 0,
             "slot {slot} left label missing"
@@ -71,7 +71,7 @@ fn battery_detail_labels_each_present_slot_and_localizes_left_right() {
     for slot in [1usize, 2] {
         let (_, row_y, _, _) = battery_detail_row_rect(slot).expect("row rect");
         assert!(
-            changed_in(&ja_frame, &en_frame, (24, row_y, 110, 48)) > 0,
+            changed_in(&ja_frame, &en_frame, (52, row_y, 96, 48)) > 0,
             "slot {slot} left label must differ between Ja and En"
         );
     }
