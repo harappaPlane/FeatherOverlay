@@ -4,7 +4,7 @@ mod validate;
 use core::fmt;
 use serde::{Deserialize, Serialize};
 
-pub use self::ui::{ThemeName, UiConfig, default_theme_name};
+pub use self::ui::{Language, ThemeName, UiConfig, default_theme_name};
 use crate::types::{Hand, KeyboardLayoutKind, KeyboardSize};
 
 /// Validation failure for [`AppConfig`] and its sub-configurations.
