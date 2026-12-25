@@ -34,6 +34,7 @@ impl AppState {
         };
         let grab_override = self.grab_rising(hand, &ctrl) && target_valid;
         let released = !ctrl.valid
+            || !ctrl.actions_sampled
             || !ctrl.trigger_value.is_finite()
             || ctrl.trigger_value <= self.config.input.trigger_release_threshold
             || !target_valid;

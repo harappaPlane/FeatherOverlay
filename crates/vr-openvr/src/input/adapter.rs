@@ -8,7 +8,8 @@ use crate::error::{VrError, VrResult};
 use crate::input::actions::{
     ACT_GRAB, ACT_GRAB_DEPTH, ACT_HAPTIC, ACT_POSE_HAND, ACT_RIGHT_CLICK_MOD, ACT_SCROLL,
     ACT_TOGGLE_OVERLAY, ACT_TRIGGER, SOURCE_LEFT_HAND, SOURCE_RIGHT_HAND, get_action,
-    get_action_set, get_input_source, read_analog, read_digital, read_pose,
+    get_action_set, get_input_source, read_analog, read_analog_state, read_digital,
+    read_digital_state, read_pose,
 };
 use crate::input::pose::poll_device_poses;
 use crate::input::{
@@ -160,15 +161,11 @@ impl VrInputAdapter {
             Some(p) => (true, p),
             None => (false, Affine3A::IDENTITY),
         };
-        let sampled = super::active_sets::hand_actions_sampled(scope.active_hand, hand);
-        let (trigger_value, right_click_mod, grab_pressed) = if sampled {
-            let trig = read_analog(input, self.trigger, source).x.clamp(0.0, 1.0);
-            let rclick = read_digital(input, self.right_click_mod, source);
-            let grab = read_digital(input, self.grab, source);
-            (trig, rclick, grab)
-        } else {
-            (0.0, false, false)
-        };
+        let (trig_active, trig_data) = read_analog_state(input, self.trigger, source);
+        let trigger_value = trig_data.x.clamp(0.0, 1.0);
+        let right_click_mod = read_digital(input, self.right_click_mod, source);
+        let (grab_active, grab_pressed) = read_digital_state(input, self.grab, source);
+        let actions_sampled = valid && (trig_active || grab_active);
         let stick = if scope.grab_depth_hand == Some(hand) {
             let s = read_analog(input, self.grab_depth, source);
             Vec2::new(s.x, s.y)
@@ -185,7 +182,7 @@ impl VrInputAdapter {
             trigger_value,
             right_click_mod,
             grab_pressed,
-            actions_sampled: sampled,
+            actions_sampled,
             stick,
             toggle_overlay: read_digital(input, self.toggle_overlay, source),
             toggle_keyboard: false,

@@ -2,6 +2,7 @@ mod common;
 #[path = "common/wrist_grab_support.rs"]
 mod wrist_grab_support;
 
+use common::hand_switch_support::{clicked, clicking, hovering};
 use common::{frame, ray_aimed_at_desktop, ray_missing_all, single_monitor, wrist_cfg_zero_offset};
 use domain::{
     AppCommand, AppConfig, AppState, ControllerSample, FrameInput, Hand, InteractionMode,
@@ -106,7 +107,7 @@ fn idle_hover_grab_and_lock_scope_hands() {
 }
 
 #[test]
-fn hand_switch_waits_for_grace_unless_other_trigger_rises() {
+fn hand_switch_requires_press_and_first_press_does_not_click() {
     let cfg = no_wrist_cfg();
     let mut state = AppState::new(cfg, single_monitor());
     let mut cmds = new_command_buffer();
@@ -128,52 +129,53 @@ fn hand_switch_waits_for_grace_unless_other_trigger_rises() {
         &mut cmds,
     );
     assert_eq!(state.active_hand, Hand::Right);
-    assert!(matches!(
-        state.mode,
-        InteractionMode::Hovering {
-            hand: Hand::Right,
-            ..
-        }
-    ));
-
-    // 100ms < 300ms grace: left hit without trigger must not steal.
-    state.tick(&input(200, left_hit, ray_missing_all()), &cfg, &mut cmds);
-    assert_eq!(state.active_hand, Hand::Right);
-    assert_eq!(state.mode, InteractionMode::Idle);
-
-    // 350ms >= 300ms grace: switch to left.
-    state.tick(&input(450, left_hit, ray_missing_all()), &cfg, &mut cmds);
-    assert_eq!(state.active_hand, Hand::Left);
-    assert!(matches!(
-        state.mode,
-        InteractionMode::Hovering {
-            hand: Hand::Left,
-            ..
-        }
-    ));
-
-    // Fresh state: trigger rising on left while right still hits switches immediately.
-    let mut state = AppState::new(cfg, single_monitor());
-    common::ensure_window_zero(&mut state, &mut cmds);
-    state.tick(&frame(0, ControllerSample::default()), &cfg, &mut cmds);
-    let right_hit = ray_aimed_at_desktop(&state, Vec2::new(0.5, 0.5));
+    assert!(hovering(&state, Hand::Right, OverlayId::Desktop(0)));
+    // Hover-only opposite hand never switches, even after several seconds.
+    for i in 0..300_u64 {
+        state.tick(
+            &input(200 + i * 11, left_hit, ray_missing_all()),
+            &cfg,
+            &mut cmds,
+        );
+        assert_eq!(state.active_hand, Hand::Right);
+        assert_eq!(state.mode, InteractionMode::Idle);
+        assert!(!clicked(&cmds));
+    }
+    // Trigger rising switches on that press without clicking.
     let mut left_trigger = ray_aimed_at_desktop(&state, Vec2::new(0.35, 0.5));
     left_trigger.trigger_value = 0.9;
     state.tick(
-        &input(100, ControllerSample::default(), right_hit),
+        &input(4000, left_trigger, ray_missing_all()),
         &cfg,
         &mut cmds,
     );
-    assert_eq!(state.active_hand, Hand::Right);
-    state.tick(&input(120, left_trigger, right_hit), &cfg, &mut cmds);
     assert_eq!(state.active_hand, Hand::Left);
-    assert!(matches!(
-        state.mode,
-        InteractionMode::ClickingOrDragging {
-            hand: Hand::Left,
-            ..
-        }
-    ));
+    assert!(hovering(&state, Hand::Left, OverlayId::Desktop(0)));
+    assert!(!clicked(&cmds));
+    // Holding emits nothing; release and pull again clicks.
+    state.tick(
+        &input(4011, left_trigger, ray_missing_all()),
+        &cfg,
+        &mut cmds,
+    );
+    assert!(!clicked(&cmds));
+    left_trigger.trigger_value = 0.0;
+    state.tick(
+        &input(4022, left_trigger, ray_missing_all()),
+        &cfg,
+        &mut cmds,
+    );
+    left_trigger.trigger_value = 0.9;
+    state.tick(
+        &input(4033, left_trigger, ray_missing_all()),
+        &cfg,
+        &mut cmds,
+    );
+    assert!(clicking(&state, Hand::Left, false));
+    assert!(cmds.contains(&AppCommand::MouseButton {
+        button: domain::MouseBtn::Left,
+        pressed: true,
+    }));
 }
 
 #[test]

@@ -1,20 +1,10 @@
 use arrayvec::ArrayVec;
-use domain::Hand;
 
 use crate::input::{PRIORITY_GLOBAL, PRIORITY_OVERLAY_ACTIVE};
 use crate::openvr_capi::{
     INVALID_ACTION_SET_HANDLE, INVALID_INPUT_VALUE_HANDLE, VRActionSetHandle_t,
     VRActiveActionSet_t, VRInputValueHandle_t,
 };
-
-/// Whether `hand`'s action inputs are covered by the active/passive scoping.
-#[must_use]
-pub(crate) fn hand_actions_sampled(active_hand: Option<Hand>, hand: Hand) -> bool {
-    match active_hand {
-        Some(active) => active == hand || active.other() == hand,
-        None => true,
-    }
-}
 
 /// Resolved action set handles for scoped activation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

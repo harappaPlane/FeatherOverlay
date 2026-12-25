@@ -15,6 +15,10 @@ impl AppState {
                     dragging_opacity: true,
                     ..
                 }
+                | InteractionMode::BarInteracting {
+                    pressed: Some(_),
+                    ..
+                }
                 | InteractionMode::WristInteracting {
                     pressed_btn: Some(_),
                     ..
@@ -48,15 +52,20 @@ impl AppState {
                 if prev_grab[idx] {
                     self.grab_rearm[idx] = true;
                 }
-            } else if ctrl.actions_sampled {
-                if !cur_trigger_down[idx] {
-                    self.trigger_rearm[idx] = false;
+                if !ctrl.actions_sampled {
+                    self.prev_actions_sampled[idx] = false;
                 }
-                if !ctrl.grab_pressed {
-                    self.grab_rearm[idx] = false;
+            } else {
+                if ctrl.actions_sampled {
+                    if !cur_trigger_down[idx] {
+                        self.trigger_rearm[idx] = false;
+                    }
+                    if !ctrl.grab_pressed {
+                        self.grab_rearm[idx] = false;
+                    }
                 }
+                self.prev_actions_sampled[idx] = ctrl.actions_sampled;
             }
-            self.prev_actions_sampled[idx] = ctrl.actions_sampled;
         }
     }
 }

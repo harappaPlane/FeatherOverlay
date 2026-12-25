@@ -38,6 +38,7 @@ pub(super) fn step_active_opacity_drag(
     }
 
     let released = !ctrl.valid
+        || !ctrl.actions_sampled
         || !ctrl.trigger_value.is_finite()
         || ctrl.trigger_value <= state.config.input.trigger_release_threshold;
     if released {

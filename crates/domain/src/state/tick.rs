@@ -3,7 +3,7 @@ use crate::config::AppConfig;
 use crate::math;
 use crate::types::{FrameInput, Hand, LaserVisual, WallClockKey, WristView};
 
-use super::helpers::{hand_idx, sample_ready};
+use super::helpers::hand_idx;
 use super::lifecycle::edges_of;
 use super::{AppState, InteractionMode, bar_drag, bar_step, wrist_grab, wrist_step};
 

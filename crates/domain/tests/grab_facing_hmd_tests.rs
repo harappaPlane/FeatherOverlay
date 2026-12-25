@@ -181,7 +181,7 @@ fn grab_facing_invariants_bar_lock_depth_and_app_non_finite() {
     let mut h = H::new(cfg(0.0), Vec3::new(0.0, 1.6, 0.0));
     h.st.window_mut(0).unwrap().locked = true; let mut c = h.aim(); c.grab_pressed = true;
     let before = h.win().pose; h.tick(c, 1); assert!(!grabbing(&h.st, OverlayId::Desktop(0))); close(h.win().pose, before, 1e-6);
-    h.st.window_mut(0).unwrap().locked = false; h.tick(ControllerSample::default(), 1); h.start();
+    h.st.window_mut(0).unwrap().locked = false; h.tick(ControllerSample { valid: true, grab_pressed: false, ..Default::default() }, 1); h.start();
     let p = h.hp + Vec3::new(0.4, 0.0, -1.2); let mut c = h.ctrl_to(p); c.stick = Vec2::new(0.0, 1.0);
     let (_, d0) = grab_parts(&h.st); let y0 = h.win().pose.translation.y; h.tick(c, 15);
     assert!(grab_parts(&h.st).1 > d0 + 0.1 && (h.win().pose.translation.y - y0).abs() < 1e-3);
