@@ -11,7 +11,7 @@ pub struct DeviceBattery {
 }
 
 /// Per-frame snapshot of a single controller's pose and OpenVR input actions.
-#[derive(Debug, Clone, Copy, Default, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ControllerSample {
     pub valid: bool,
     pub pose: Affine3A,
@@ -19,11 +19,31 @@ pub struct ControllerSample {
     pub trigger_value: f32,
     pub right_click_mod: bool,
     pub grab_pressed: bool,
+    pub actions_sampled: bool,
     pub stick: Vec2,
     pub toggle_overlay: bool,
     pub toggle_keyboard: bool,
     pub switch_monitor: bool,
     pub reset_overlay_pose: bool,
+}
+
+impl Default for ControllerSample {
+    fn default() -> Self {
+        Self {
+            valid: false,
+            pose: Affine3A::default(),
+            raw_pose: None,
+            trigger_value: 0.0,
+            right_click_mod: false,
+            grab_pressed: false,
+            actions_sampled: true,
+            stick: Vec2::ZERO,
+            toggle_overlay: false,
+            toggle_keyboard: false,
+            switch_monitor: false,
+            reset_overlay_pose: false,
+        }
+    }
 }
 
 impl ControllerSample {

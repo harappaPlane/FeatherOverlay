@@ -6,7 +6,7 @@ use crate::types::{FrameInput, HapticKind, LaserVisual, MouseBtn, OverlayId};
 
 use super::helpers::hand_idx;
 use super::interaction_choice::{HitChoice, best_choice};
-use super::{AppState, HAND_SWITCH_GRACE_MS, InteractionMode, bar_step};
+use super::{AppState, InteractionMode, bar_step};
 
 impl AppState {
     pub(super) fn step_idle_or_hover(
@@ -17,11 +17,13 @@ impl AppState {
     ) -> LaserVisual {
         let kb_layout = self.keyboard_layout();
         for hand in [self.active_hand, self.active_hand.other()] {
+            if hand != self.active_hand && self.active_hand_busy() {
+                break;
+            }
             let ctrl = *self.controller(input, hand);
-            if ctrl.valid
-                && ctrl.grab_pressed
-                && !self.prev_edges(hand)[0]
+            if self.grab_rising(hand, &ctrl)
                 && let Some((target, overlay_hit)) = self.raycast_best(hand, &ctrl)
+                && matches!(target, OverlayId::Desktop(_) | OverlayId::Keyboard)
             {
                 let bar_blocks =
                     self.raycast_desktop_bar_opaque(hand, &ctrl)
@@ -34,7 +36,6 @@ impl AppState {
                         self.commit_gather(wid, out);
                     }
                     self.active_hand = hand;
-                    self.last_active_hit_ms = Some(input.now_ms);
                     self.pointer.scroll_accum = 0.0;
                     self.keyboard.update_hover(kb_layout, None, out);
                     self.start_grab(hand, target, &ctrl);
@@ -48,21 +49,12 @@ impl AppState {
         let other_ctrl = *self.controller(input, other_hand);
         let cur_choice = best_choice(self, self.active_hand, &cur_ctrl);
         let other_choice = best_choice(self, other_hand, &other_ctrl);
-        if cur_choice.is_some() {
-            self.last_active_hit_ms = Some(input.now_ms);
-        }
-        let grace_elapsed = self
-            .last_active_hit_ms
-            .is_none_or(|t| input.now_ms.saturating_sub(t) >= HAND_SWITCH_GRACE_MS);
-        let mut switched = false;
-        if other_choice.is_some()
-            && (trigger_rising[hand_idx(other_hand)]
-                || !cur_ctrl.valid
-                || (cur_choice.is_none() && grace_elapsed))
-        {
+
+        let switched = other_choice.is_some()
+            && trigger_rising[hand_idx(other_hand)]
+            && !self.active_hand_busy();
+        if switched {
             self.active_hand = other_hand;
-            self.last_active_hit_ms = Some(input.now_ms);
-            switched = true;
         }
 
         let hand = self.active_hand;
@@ -73,6 +65,7 @@ impl AppState {
             self.mode = InteractionMode::Idle;
             return LaserVisual::default();
         };
+        let rising = !switched && trigger_rising[hand_idx(hand)];
 
         match choice {
             HitChoice::Bar(window_id, hit) => {
@@ -84,13 +77,12 @@ impl AppState {
                     hand,
                     &ctrl,
                     hit,
-                    trigger_rising[hand_idx(hand)],
+                    rising,
                     input.hmd_pose,
                     out,
                 )
             }
             HitChoice::Overlay(OverlayId::Desktop(window_id), hit) => {
-                let rising = trigger_rising[hand_idx(hand)];
                 if rising {
                     self.close_popover();
                     self.commit_gather(window_id, out);
@@ -138,7 +130,7 @@ impl AppState {
             }
             HitChoice::Overlay(target, hit) => {
                 self.pointer.scroll_accum = 0.0;
-                if trigger_rising[hand_idx(hand)] {
+                if rising {
                     self.close_popover();
                 }
                 let prev_hovered = self.keyboard.hovered_key;
@@ -147,7 +139,7 @@ impl AppState {
                 {
                     emit_haptic(self, hand, HapticKind::HoverTick, out);
                 }
-                if trigger_rising[hand_idx(hand)] {
+                if rising {
                     if let Some((_, key_def)) = kb_layout.hit_test(hit.uv) {
                         self.keyboard
                             .press_key(key_def, self.config.keyboard.layout, out);
