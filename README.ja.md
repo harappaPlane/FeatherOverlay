@@ -32,10 +32,17 @@ Pure Rust（`OpenVR` + `Windows Graphics Capture` + `Direct3D 11`）で実装し
 **Visual Studio x64 Native Tools Command Prompt**（または `vcvars64.bat` を読み込み、Git for Windows の `/usr/bin/link.exe` より先に MSVC `link.exe` が解決される環境）で実行してください：
 
 ```powershell
+# 推奨: リリースビルド＋assets/・THIRD_PARTY_NOTICES.md・openvr_api.dll を一括同期
+powershell -ExecutionPolicy Bypass -File scripts/build_dist.ps1
+
+# 任意の配布ディレクトリへまとめて出力する場合
+powershell -ExecutionPolicy Bypass -File scripts/build_dist.ps1 -OutDir dist\vr-overlay
+
+# バイナリのみビルドする場合（assets/ や openvr_api.dll は同期されません）
 cargo build --release
 ```
 
-ビルド完了後、`target\release\vr-overlay.exe` が生成されます。
+`scripts/build_dist.ps1` は最新の `assets/`・`THIRD_PARTY_NOTICES.md` を `target\release\`（または `-OutDir`）へ同期し、`openvr_api.dll` も自動配置します（`-OpenVrDll`・環境変数 `OPENVR_API_DLL`・リポジトリ直下・`target/` にあるローカル DLL を優先利用し、無ければ固定タグの OpenVR SDK 公式 GitHub から SHA256 検証付きで 64-bit 版を自動取得します）。主なオプション: `-Profile debug`, `-SkipBuild`, `-SkipDownload`。
 
 ### 品質ゲート・ベンチマーク実行
 
@@ -59,6 +66,7 @@ vr-overlay/
 ├── openvr_api.dll          # 64-bit OpenVR ランタイム DLL（必須）
 ├── config.toml             # 初回起動時にコメント付きテンプレートから自動生成
 ├── themes.toml             # 初回起動時に自動生成される 4 テーマ定義（1 秒ホットリロード）
+├── LICENSE
 ├── THIRD_PARTY_NOTICES.md
 └── assets/
     ├── manifest.vrmanifest

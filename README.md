@@ -32,10 +32,17 @@ An ultra-lightweight, low-latency SteamVR desktop overlay for Windows, written i
 Open a **Visual Studio x64 Native Tools Command Prompt** (or load `vcvars64.bat` so MSVC `link.exe` precedes Git for Windows `/usr/bin/link.exe` in `PATH`):
 
 ```powershell
+# Recommended: build release binary + sync assets/, THIRD_PARTY_NOTICES.md, and openvr_api.dll
+powershell -ExecutionPolicy Bypass -File scripts/build_dist.ps1
+
+# Or build into a standalone portable directory
+powershell -ExecutionPolicy Bypass -File scripts/build_dist.ps1 -OutDir dist\vr-overlay
+
+# Binary only (without syncing assets/ or openvr_api.dll)
 cargo build --release
 ```
 
-The compiled executable is placed at `target\release\vr-overlay.exe`.
+`scripts/build_dist.ps1` syncs the latest `assets/` and `THIRD_PARTY_NOTICES.md` into `target\release\` (or `-OutDir`) and places `openvr_api.dll` (reusing a local copy via `-OpenVrDll` / `OPENVR_API_DLL` / repo root / `target/`, or downloading the SHA256-verified 64-bit DLL from the pinned OpenVR SDK release if not found locally). Useful flags: `-Profile debug`, `-SkipBuild`, `-SkipDownload`.
 
 ### Verification & Benchmarks
 
@@ -59,6 +66,7 @@ vr-overlay/
 ├── openvr_api.dll          # 64-bit OpenVR runtime DLL (required)
 ├── config.toml             # Auto-generated from config.example.toml on first launch
 ├── themes.toml             # Auto-generated 4-theme catalog (hot-reloaded every 1s)
+├── LICENSE
 ├── THIRD_PARTY_NOTICES.md
 └── assets/
     ├── manifest.vrmanifest

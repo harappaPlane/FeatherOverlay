@@ -1,0 +1,97 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release-windows:
+    name: Build & Package (Windows x64)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@v2
+
+      - name: Run quality gate
+        shell: pwsh
+        run: |
+          powershell -ExecutionPolicy Bypass -File scripts/check_quality.ps1
+
+      - name: Build release and stage distribution files
+        shell: pwsh
+        run: |
+          powershell -ExecutionPolicy Bypass -File scripts/build_dist.ps1 -OutDir dist/vr-overlay
+
+      - name: Package zip and SHA256SUMS
+        id: package
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          if ($env:GITHUB_REF -like "refs/tags/*") {
+            $version = $env:GITHUB_REF_NAME
+          } else {
+            $cargoToml = Get-Content Cargo.toml -Raw
+            $match = [regex]::Match($cargoToml, '(?m)^version\s*=\s*"([^"]+)"')
+            $version = if ($match.Success) { "v$($match.Groups[1].Value)-dev" } else { "v0.0.0-dev" }
+          }
+          $zipName = "vr-overlay-$version-windows-x64.zip"
+          $zipPath = Join-Path "dist" $zipName
+          if (Test-Path $zipPath) {
+            Remove-Item $zipPath -Force
+          }
+          Compress-Archive -Path "dist/vr-overlay" -DestinationPath $zipPath -CompressionLevel Optimal
+          $hash = (Get-FileHash -Path $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
+          $sumPath = Join-Path "dist" "SHA256SUMS.txt"
+          [System.IO.File]::WriteAllText($sumPath, "$hash  $zipName`n", [System.Text.Encoding]::ASCII)
+
+          "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "zip_name=$zipName" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "zip_path=$zipPath" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "sum_path=$sumPath" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+
+      - name: Upload workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: vr-overlay-${{ steps.package.outputs.version }}-windows-x64
+          path: |
+            ${{ steps.package.outputs.zip_path }}
+            ${{ steps.package.outputs.sum_path }}
+          if-no-files-found: error
+
+      - name: Create or update Draft GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG_NAME: ${{ github.ref_name }}
+          ZIP_PATH: ${{ steps.package.outputs.zip_path }}
+          SUM_PATH: ${{ steps.package.outputs.sum_path }}
+        run: |
+          $ErrorActionPreference = "Continue"
+          gh release view $env:TAG_NAME *> $null
+          $exists = ($LASTEXITCODE -eq 0)
+          $ErrorActionPreference = "Stop"
+          if ($exists) {
+            gh release upload $env:TAG_NAME $env:ZIP_PATH $env:SUM_PATH --clobber
+          } else {
+            gh release create $env:TAG_NAME $env:ZIP_PATH $env:SUM_PATH `
+              --draft `
+              --title "VR Desktop Overlay $env:TAG_NAME" `
+              --generate-notes
+          }
+          if ($LASTEXITCODE -ne 0) {
+            throw "gh release failed with exit code $LASTEXITCODE"
+          }
