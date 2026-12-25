@@ -104,7 +104,7 @@ function Install-OpenVrDll {
 $ResolvedOutDir = if ($OutDir) { Resolve-NormalizedPath $OutDir } else { $TargetDir }
 
 if (-not $SkipBuild) {
-    Write-Host "==> Building vr-overlay ($Profile)" -ForegroundColor Cyan
+    Write-Host "==> Building FeatherOverlay ($Profile)" -ForegroundColor Cyan
     Push-Location $RepoRoot
     try {
         if ($Profile -eq "release") {
@@ -124,13 +124,13 @@ if (-not (Test-Path -LiteralPath $ResolvedOutDir)) {
     New-Item -ItemType Directory -Force -Path $ResolvedOutDir | Out-Null
 }
 
-$BuiltExe = Join-Path $TargetDir "vr-overlay.exe"
-$OutExe = Join-Path $ResolvedOutDir "vr-overlay.exe"
+$BuiltExe = Join-Path $TargetDir "FeatherOverlay.exe"
+$OutExe = Join-Path $ResolvedOutDir "FeatherOverlay.exe"
 if ($ResolvedOutDir -ine $TargetDir) {
-    Write-Host "==> Copying vr-overlay.exe" -ForegroundColor Cyan
+    Write-Host "==> Copying FeatherOverlay.exe" -ForegroundColor Cyan
     Copy-RequiredFile -Source $BuiltExe -Destination $OutExe
 } elseif (-not (Test-Path -LiteralPath $BuiltExe -PathType Leaf)) {
-    Write-Warning "vr-overlay.exe not found at $BuiltExe (continuing because -SkipBuild was set)."
+    Write-Warning "FeatherOverlay.exe not found at $BuiltExe (continuing because -SkipBuild was set)."
 }
 
 Write-Host "==> Syncing runtime assets and notices" -ForegroundColor Cyan

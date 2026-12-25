@@ -110,7 +110,7 @@ fn vrmanifest_is_valid_json_with_required_overlay_metadata() {
         Some(&JsonValue::Bool(true))
     );
     assert_eq!(field("launch_type"), Some("binary"));
-    assert_eq!(field("binary_path_windows"), Some("../vr-overlay.exe"));
+    assert_eq!(field("binary_path_windows"), Some("../FeatherOverlay.exe"));
     assert_eq!(field("action_manifest_path"), Some("actions.json"));
     let strings = app.get("strings").and_then(JsonValue::as_object).unwrap();
     assert!(strings.contains_key("en_us"));

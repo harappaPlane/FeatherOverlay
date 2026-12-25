@@ -58,11 +58,11 @@ cargo bench -p domain --bench tick_bench
 
 ## Distribution Layout & Setup
 
-`assets/manifest.vrmanifest` references `vr-overlay.exe` relative to `assets/` (`../vr-overlay.exe`). Place files in the following layout:
+`assets/manifest.vrmanifest` references `FeatherOverlay.exe` relative to `assets/` (`../FeatherOverlay.exe`). Place files in the following layout:
 
 ```text
-vr-overlay/
-├── vr-overlay.exe
+FeatherOverlay/
+├── FeatherOverlay.exe
 ├── openvr_api.dll          # 64-bit OpenVR runtime DLL (required)
 ├── config.toml             # Auto-generated from config.example.toml on first launch
 ├── themes.toml             # Auto-generated 4-theme catalog (hot-reloaded every 1s)
@@ -84,7 +84,7 @@ vr-overlay/
 With SteamVR running:
 
 ```powershell
-.\vr-overlay.exe --register-manifest
+.\FeatherOverlay.exe --register-manifest
 ```
 
 This registers `assets\manifest.vrmanifest` and enables SteamVR auto-launch for `vr_overlay.desktop_overlay`.
