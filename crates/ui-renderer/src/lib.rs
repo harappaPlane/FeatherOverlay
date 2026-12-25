@@ -95,8 +95,8 @@ impl DirtyRect {
         let y0 = (i64::from(self.y) - m).clamp(0, max_y);
         let x1 = (i64::from(self.x) + i64::from(self.width) + m).clamp(0, max_x);
         let y1 = (i64::from(self.y) + i64::from(self.height) + m).clamp(0, max_y);
-        let width = (x1 - x0).max(0) as u32;
-        let height = (y1 - y0).max(0) as u32;
+        let width = (x1 - x0) as u32;
+        let height = (y1 - y0) as u32;
         if width == 0 || height == 0 {
             return Self::empty();
         }
@@ -111,12 +111,12 @@ impl DirtyRect {
         }
         let right = self.x.saturating_add(self.width).min(max_w);
         let bottom = self.y.saturating_add(self.height).min(max_h);
-        let width = right.saturating_sub(self.x);
-        let height = bottom.saturating_sub(self.y);
-        if width == 0 || height == 0 {
-            return Self::empty();
-        }
-        Self::new(self.x, self.y, width, height)
+        Self::new(
+            self.x,
+            self.y,
+            right.saturating_sub(self.x),
+            bottom.saturating_sub(self.y),
+        )
     }
 
     const fn empty() -> Self {
