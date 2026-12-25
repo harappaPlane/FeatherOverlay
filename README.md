@@ -36,7 +36,7 @@ Open a **Visual Studio x64 Native Tools Command Prompt** (or load `vcvars64.bat`
 powershell -ExecutionPolicy Bypass -File scripts/build_dist.ps1
 
 # Or build into a standalone portable directory
-powershell -ExecutionPolicy Bypass -File scripts/build_dist.ps1 -OutDir dist\vr-overlay
+powershell -ExecutionPolicy Bypass -File scripts/build_dist.ps1 -OutDir dist\FeatherOverlay
 
 # Binary only (without syncing assets/ or openvr_api.dll)
 cargo build --release

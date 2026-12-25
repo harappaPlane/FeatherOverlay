@@ -36,7 +36,7 @@ Pure Rust（`OpenVR` + `Windows Graphics Capture` + `Direct3D 11`）で実装し
 powershell -ExecutionPolicy Bypass -File scripts/build_dist.ps1
 
 # 任意の配布ディレクトリへまとめて出力する場合
-powershell -ExecutionPolicy Bypass -File scripts/build_dist.ps1 -OutDir dist\vr-overlay
+powershell -ExecutionPolicy Bypass -File scripts/build_dist.ps1 -OutDir dist\FeatherOverlay
 
 # バイナリのみビルドする場合（assets/ や openvr_api.dll は同期されません）
 cargo build --release
