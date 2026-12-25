@@ -1,5 +1,6 @@
 #![allow(dead_code)]
 
+pub mod foreground_support;
 pub mod wrist_support;
 
 use domain::{PANEL_RADIUS_PX, ThemePalette, UiConfig};
