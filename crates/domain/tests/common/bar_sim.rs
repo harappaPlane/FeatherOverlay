@@ -62,7 +62,10 @@ pub fn aim_at_bar_uv(state: &AppState, wid: WindowId, uv: Vec2) -> ControllerSam
     let local = Vec3::new((uv.x - 0.5) * w, (0.5 - uv.y) * h, 1.0);
     ControllerSample {
         valid: true,
-        pose: Affine3A::from_translation(win.bar_pose.transform_point3(local)),
+        pose: Affine3A::from_mat3_translation(
+            win.bar_pose.matrix3.into(),
+            win.bar_pose.transform_point3(local),
+        ),
         ..Default::default()
     }
 }

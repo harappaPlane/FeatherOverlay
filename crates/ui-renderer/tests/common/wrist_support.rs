@@ -1,8 +1,8 @@
 #![allow(dead_code)]
 
 use domain::{
-    DeviceBattery, Hand, KeyboardLayoutKind, KeyboardSize, MAX_TRACKED_DEVICES, ThemeName,
-    ThemePalette, WallClockKey, WristView,
+    DeviceBattery, Hand, KeyboardLayoutKind, KeyboardSize, Language, MAX_TRACKED_DEVICES,
+    ThemeName, ThemePalette, WallClockKey, WristView,
 };
 use ui_renderer::{DirtyRect, FontCache, WristRenderSnapshot, WristRenderer};
 
@@ -24,12 +24,14 @@ pub fn snapshot(view: WristView, clock: WallClockKey) -> WristRenderSnapshot {
         desktop_visible: true,
         keyboard_visible: false,
         can_add_window: true,
+        block_vr_input: false,
         theme_name: ThemeName::from("charcoal").expect("theme name"),
         reduce_transparency: false,
         diagonal_meters: 1.38,
         keyboard_layout: KeyboardLayoutKind::Jis,
         keyboard_size: KeyboardSize::Compact,
         wrist_hand: Hand::Left,
+        language: Language::Ja,
     }
 }
 

@@ -52,6 +52,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 | `glam` | MIT OR Apache-2.0 | https://github.com/bitshifter/glam-rs |
 | `libloading` | ISC | https://github.com/nagisa/rust_libloading |
 | `serde` | MIT OR Apache-2.0 | https://github.com/serde-rs/serde |
+| `serde_json` | MIT OR Apache-2.0 | https://github.com/serde-rs/json |
 | `tiny-skia` | BSD-3-Clause | https://github.com/linebender/tiny-skia |
 | `toml` | MIT OR Apache-2.0 | https://github.com/toml-rs/toml |
 | `windows` | MIT OR Apache-2.0 | https://github.com/microsoft/windows-rs |
@@ -67,16 +68,16 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ## Bundled Fonts & Icon Geometry
 
-### Sora (`assets/fonts/Sora-Light.ttf`, subset)
+### Sora (`assets/fonts/Sora-Light.ttf`, `0-9:` subset; no Reserved Font Name)
 
 - **Source**: https://github.com/google/fonts/tree/main/ofl/sora
-- **Copyright**: Copyright 2020 The Sora Project Authors (https://github.com/sora-xor/sora-font)
+- **Copyright**: Copyright 2019 The Sora Project Authors (https://github.com/sora-xor/sora-font)
 - **License**: SIL Open Font License, Version 1.1 (full text in `assets/fonts/OFL-Sora.txt`)
 
-### IBM Plex Sans JP (`assets/fonts/IBMPlexSansJP-Regular.ttf`, `IBMPlexSansJP-Medium.ttf`, subset)
+### IBM Plex Sans JP (`assets/fonts/IBMPlexSansJP-Regular.ttf`, `IBMPlexSansJP-Medium.ttf`, unmodified full font)
 
 - **Source**: https://github.com/google/fonts/tree/main/ofl/ibmplexsansjp
-- **Copyright**: Copyright (c) 2017 IBM Corp.
+- **Copyright**: Copyright © 2017 IBM Corp. with Reserved Font Name "Plex"
 - **License**: SIL Open Font License, Version 1.1 (full text in `assets/fonts/OFL-IBMPlexSansJP.txt`)
 
 ### Tabler Icons (Static Vector Path Geometry in `crates/ui-renderer/src/icons.rs`)

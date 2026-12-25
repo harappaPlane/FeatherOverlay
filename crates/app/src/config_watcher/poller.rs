@@ -6,15 +6,18 @@ use arc_swap::ArcSwap;
 use domain::AppConfig;
 
 use super::RuntimeBundle;
-use super::io::{atomic_write_config, atomic_write_text, file_mtime, load_config_file};
+use super::io::{
+    atomic_write_config, atomic_write_text, backup_invalid_config, file_mtime, load_config_file,
+};
 use super::state::{SharedControl, publish_external_config, publish_themes};
 use crate::theme_loader::load_themes_file;
 
 /// Commented default `config.toml` template written on first launch when missing.
 const DEFAULT_CONFIG_TEMPLATE: &str = include_str!("../../../../config.example.toml");
 
-/// Loads `path` (or writes a default `config.toml` when missing) and returns its initial mtime.
-pub(super) fn load_or_init(path: &Path) -> (AppConfig, Option<SystemTime>) {
+/// Loads `path` (or writes a default `config.toml` when missing) and returns its
+/// initial mtime plus whether the on-disk config is currently invalid.
+pub(super) fn load_or_init(path: &Path) -> (AppConfig, Option<SystemTime>, bool) {
     if !path.exists() {
         let default_cfg = AppConfig::default();
         let mtime = match atomic_write_text(path, DEFAULT_CONFIG_TEMPLATE) {
@@ -26,14 +29,14 @@ pub(super) fn load_or_init(path: &Path) -> (AppConfig, Option<SystemTime>) {
                 None
             }
         };
-        return (default_cfg, mtime);
+        return (default_cfg, mtime, false);
     }
     let mtime = file_mtime(path);
     match load_config_file(path) {
-        Ok(cfg) => (cfg, mtime),
+        Ok(cfg) => (cfg, mtime, false),
         Err(err) => {
             eprintln!("[config] initial load failed ({err}); using default config");
-            (AppConfig::default(), mtime)
+            (AppConfig::default(), mtime, true)
         }
     }
 }
@@ -42,6 +45,7 @@ pub(super) fn load_or_init(path: &Path) -> (AppConfig, Option<SystemTime>) {
 pub(super) struct WatchMtimes {
     pub(super) config: Option<SystemTime>,
     pub(super) themes: Option<SystemTime>,
+    pub(super) disk_invalid: bool,
 }
 
 /// Background poller: services pending atomic write-backs and reloads on external
@@ -70,13 +74,38 @@ pub(super) fn poller_loop(
         };
 
         if let Some(cfg) = pending_save {
-            match atomic_write_config(path, &cfg) {
-                Ok(written_mtime) => {
-                    mtimes.config = written_mtime;
-                    control.save_count.fetch_add(1, Ordering::Release);
+            let pre_save_mtime = file_mtime(path);
+            if pre_save_mtime.is_some() && pre_save_mtime != mtimes.config {
+                mtimes.config = pre_save_mtime;
+                mtimes.disk_invalid = load_config_file(path).is_err();
+            }
+            let mut backup_ok = true;
+            if mtimes.disk_invalid && path.exists() {
+                match backup_invalid_config(path) {
+                    Ok(bak_path) => {
+                        eprintln!(
+                            "[config] backed up invalid config to {}",
+                            bak_path.display()
+                        );
+                    }
+                    Err(err) => {
+                        eprintln!(
+                            "[config] backup failed ({err}); aborting config overwrite to protect user settings"
+                        );
+                        backup_ok = false;
+                    }
                 }
-                Err(err) => {
-                    eprintln!("[config] atomic write failed: {err}");
+            }
+            if backup_ok {
+                match atomic_write_config(path, &cfg) {
+                    Ok(written_mtime) => {
+                        mtimes.config = written_mtime;
+                        mtimes.disk_invalid = false;
+                        control.save_count.fetch_add(1, Ordering::Release);
+                    }
+                    Err(err) => {
+                        eprintln!("[config] atomic write failed: {err}");
+                    }
                 }
             }
         }
@@ -91,6 +120,7 @@ pub(super) fn poller_loop(
             mtimes.config = current_mtime;
             match load_config_file(path) {
                 Ok(cfg) => {
+                    mtimes.disk_invalid = false;
                     if publish_external_config(cfg, seen_save_seq, store, bundle_store, control) {
                         control.reload_count.fetch_add(1, Ordering::Release);
                         eprintln!("[config] reloaded {}", path.display());
@@ -102,6 +132,7 @@ pub(super) fn poller_loop(
                     }
                 }
                 Err(err) => {
+                    mtimes.disk_invalid = true;
                     eprintln!("[config] hot-reload ignored ({err}); keeping previous valid config");
                 }
             }

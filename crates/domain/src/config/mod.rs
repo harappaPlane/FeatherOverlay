@@ -4,7 +4,7 @@ mod validate;
 use core::fmt;
 use serde::{Deserialize, Serialize};
 
-pub use self::ui::{ThemeName, UiConfig, default_theme_name};
+pub use self::ui::{Language, ThemeName, UiConfig, default_theme_name};
 use crate::types::{Hand, KeyboardLayoutKind, KeyboardSize};
 
 /// Validation failure for [`AppConfig`] and its sub-configurations.
@@ -82,6 +82,7 @@ pub struct InputConfig {
     pub pointer_smoothing: f32,
     pub haptics_enabled: bool,
     pub haptics_intensity: f32,
+    pub block_vr_input: bool,
 }
 
 impl Default for InputConfig {
@@ -100,6 +101,7 @@ impl Default for InputConfig {
             pointer_smoothing: 0.70,
             haptics_enabled: true,
             haptics_intensity: 0.60,
+            block_vr_input: false,
         }
     }
 }

@@ -75,6 +75,82 @@ pub(super) fn smooth_grab_pose(
     }
 }
 
+pub(super) fn smooth_grab_facing_pose(
+    anchor: &mut GrabAnchor,
+    target_pos: Vec3,
+    hmd_pos: Vec3,
+    dt_secs: f32,
+    cfg: &InputConfig,
+) -> Affine3A {
+    const GRAB_FACING_ROT_TAU_SECS: f32 = 0.05;
+    let s = if cfg.grab_smoothing.is_finite() {
+        cfg.grab_smoothing.clamp(0.0, 0.95)
+    } else {
+        0.0
+    };
+    let was_finite = anchor.smoothed_pose.is_finite();
+    let prev_pos = if was_finite {
+        Vec3::from(anchor.smoothed_pose.translation)
+    } else {
+        target_pos
+    };
+    let prev_rot = if was_finite {
+        normalized_quat(Quat::from_affine3(&anchor.smoothed_pose))
+    } else {
+        Quat::IDENTITY
+    };
+    if !dt_secs.is_finite() || dt_secs <= 0.0 {
+        if was_finite && s > 1e-5 && dt_secs <= 0.0 {
+            return anchor.smoothed_pose;
+        }
+        let next_pos = if s <= 1e-5 || !was_finite {
+            target_pos
+        } else {
+            prev_pos
+        };
+        let fallback = Affine3A::from_rotation_translation(prev_rot, next_pos);
+        let fallback = if fallback.is_finite() {
+            fallback
+        } else {
+            Affine3A::IDENTITY
+        };
+        anchor.smoothed_pose = fallback;
+        return fallback;
+    }
+    let next_pos = if s <= 1e-5 {
+        target_pos
+    } else {
+        let alpha_pos = (1.0 - s.powf(dt_secs * 90.0)).clamp(0.0, 1.0);
+        prev_pos.lerp(target_pos, alpha_pos)
+    };
+    let target_rot = crate::math::facing_hmd_rotation(next_pos, hmd_pos, prev_rot);
+    let alpha_rot = (1.0 - (-dt_secs / GRAB_FACING_ROT_TAU_SECS).exp()).clamp(0.0, 1.0);
+    let target_rot = if prev_rot.dot(target_rot) < 0.0 {
+        -target_rot
+    } else {
+        target_rot
+    };
+    let next_rot = normalized_quat(prev_rot.slerp(target_rot, alpha_rot));
+    let smoothed = Affine3A::from_rotation_translation(next_rot, next_pos);
+    if smoothed.is_finite() {
+        anchor.smoothed_pose = smoothed;
+        smoothed
+    } else {
+        let fallback = Affine3A::from_rotation_translation(prev_rot, target_pos);
+        let fallback = if fallback.is_finite() {
+            fallback
+        } else {
+            Affine3A::IDENTITY
+        };
+        anchor.smoothed_pose = fallback;
+        fallback
+    }
+}
+
+pub(super) const fn sample_ready(ctrl: &ControllerSample) -> bool {
+    ctrl.valid && ctrl.actions_sampled
+}
+
 fn next_trigger_down(prev: bool, ctrl: &ControllerSample, ic: &InputConfig) -> bool {
     if !ctrl.valid
         || !ctrl.trigger_value.is_finite()
@@ -91,11 +167,20 @@ fn next_trigger_down(prev: bool, ctrl: &ControllerSample, ic: &InputConfig) -> b
 impl AppState {
     pub(super) fn compute_trigger_edges(&self, input: &FrameInput) -> ([bool; 2], [bool; 2]) {
         let ic = &self.config.input;
-        let p = self.prev_trigger_down;
-        let cur = [
-            next_trigger_down(p[0], &input.left, ic),
-            next_trigger_down(p[1], &input.right, ic),
-        ];
-        (cur, [!p[0] && cur[0], !p[1] && cur[1]])
+        let mut down = [false; 2];
+        let mut rising = [false; 2];
+        for (idx, ctrl) in [&input.left, &input.right].into_iter().enumerate() {
+            if !sample_ready(ctrl) {
+                continue;
+            }
+            if self.prev_actions_sampled[idx] && !self.trigger_rearm[idx] {
+                down[idx] = next_trigger_down(self.prev_trigger_down[idx], ctrl, ic);
+                rising[idx] = !self.prev_trigger_down[idx] && down[idx];
+            } else {
+                down[idx] = ctrl.trigger_value.is_finite()
+                    && ctrl.trigger_value > ic.trigger_release_threshold;
+            }
+        }
+        (down, rising)
     }
 }

@@ -19,10 +19,13 @@ pub(crate) const ACT_TOGGLE_OVERLAY: &CStr = c"/actions/global/in/toggle_overlay
 pub(crate) const ACT_TRIGGER: &CStr = c"/actions/overlay_active/in/trigger";
 pub(crate) const ACT_GRAB: &CStr = c"/actions/overlay_active/in/grab";
 pub(crate) const ACT_RIGHT_CLICK_MOD: &CStr = c"/actions/overlay_active/in/right_click_mod";
-pub(crate) const ACT_SCROLL_OR_DEPTH: &CStr = c"/actions/overlay_scroll/in/scroll_or_depth";
+pub(crate) const ACT_SCROLL: &CStr = c"/actions/overlay_scroll/in/scroll";
+pub(crate) const ACT_GRAB_DEPTH: &CStr = c"/actions/overlay_grab_depth/in/grab_depth";
 pub const ACT_HAPTIC: &CStr = c"/actions/global/out/haptic";
-/// Scroll/depth action set path, scoped to the hand that needs it.
+/// Scroll action set path, scoped to the hand that needs it.
 pub const ACTION_SET_OVERLAY_SCROLL: &CStr = c"/actions/overlay_scroll";
+/// Grab-depth action set path, scoped to the hand that needs it.
+pub const ACTION_SET_OVERLAY_GRAB_DEPTH: &CStr = c"/actions/overlay_grab_depth";
 
 pub(crate) fn get_action_set(
     input: &VR_IVRInput_FnTable,
@@ -85,41 +88,63 @@ pub(crate) fn get_input_source(
     Ok(handle)
 }
 
-pub(crate) fn read_digital(
+/// Reads a digital action and returns `(active, state)`.
+pub fn read_digital_state(
     input: &VR_IVRInput_FnTable,
     action: VRActionHandle_t,
     source: VRInputValueHandle_t,
-) -> bool {
+) -> (bool, bool) {
     let Some(f) = input.GetDigitalActionData else {
-        return false;
+        return (false, false);
     };
     let mut data = InputDigitalActionData_t::default();
     let sz = std::mem::size_of::<InputDigitalActionData_t>() as u32;
     // SAFETY: `data` and `sz` match `InputDigitalActionData_t`.
     let err = unsafe { f(action, &mut data, sz, source) };
-    err == VR_INPUT_ERROR_NONE && data.bActive != 0 && data.bState != 0
+    let active = err == VR_INPUT_ERROR_NONE && data.bActive != 0;
+    (active, active && data.bState != 0)
 }
 
-pub(crate) fn read_analog(
+/// Reads a digital action's current pressed state.
+pub fn read_digital(
     input: &VR_IVRInput_FnTable,
     action: VRActionHandle_t,
     source: VRInputValueHandle_t,
-) -> InputAnalogActionData_t {
+) -> bool {
+    read_digital_state(input, action, source).1
+}
+
+/// Reads an analog action and returns `(active, data)`.
+pub fn read_analog_state(
+    input: &VR_IVRInput_FnTable,
+    action: VRActionHandle_t,
+    source: VRInputValueHandle_t,
+) -> (bool, InputAnalogActionData_t) {
     let Some(f) = input.GetAnalogActionData else {
-        return InputAnalogActionData_t::default();
+        return (false, InputAnalogActionData_t::default());
     };
     let mut data = InputAnalogActionData_t::default();
     let sz = std::mem::size_of::<InputAnalogActionData_t>() as u32;
     // SAFETY: `data` and `sz` match `InputAnalogActionData_t`.
     let err = unsafe { f(action, &mut data, sz, source) };
     if err == VR_INPUT_ERROR_NONE && data.bActive != 0 {
-        data
+        (true, data)
     } else {
-        InputAnalogActionData_t::default()
+        (false, InputAnalogActionData_t::default())
     }
 }
 
-pub(crate) fn read_pose(
+/// Reads an analog action's current data.
+pub fn read_analog(
+    input: &VR_IVRInput_FnTable,
+    action: VRActionHandle_t,
+    source: VRInputValueHandle_t,
+) -> InputAnalogActionData_t {
+    read_analog_state(input, action, source).1
+}
+
+/// Reads a pose action relative to now and converts it to an affine transform.
+pub fn read_pose(
     input: &VR_IVRInput_FnTable,
     action: VRActionHandle_t,
     source: VRInputValueHandle_t,

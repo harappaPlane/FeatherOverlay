@@ -126,13 +126,15 @@ pub enum WristButtonAction {
     ToggleQuickSettings,
     // バッテリー詳細トグル（Home 右下 88x60 領域 / BatteryDetail プレート再タップ）
     ToggleBatteryDetail,
-    // 5行完結 QuickSettings
+    // 7行完結 QuickSettings
     CycleTheme,
     ToggleReduceTransparency,
     AdjustDiagonal(i8),
     ToggleKeyboardLayout,
     CycleKeyboardSize,
     ToggleWristHand,
+    ToggleBlockVrInput,
+    ToggleLanguage,
 }
 
 pub type WristHitTarget = WristButtonAction;

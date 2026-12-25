@@ -67,11 +67,12 @@ pub(super) fn draw_popover(
     palette: &ThemePalette,
     fonts: &mut FontCache,
 ) {
-    draw_section_title(surface, fonts, palette, "モニター", 132.0);
+    let s = crate::i18n::strings(snap.language);
+    draw_section_title(surface, fonts, palette, &s.bar_monitor, 132.0);
     for idx in 0..snap.monitor_count.min(MAX_MONITORS) {
         draw_monitor_chip(surface, snap, palette, fonts, idx);
     }
-    draw_section_title(surface, fonts, palette, "FPS", 300.0);
+    draw_section_title(surface, fonts, palette, &s.bar_fps, 300.0);
     for idx in 0..DESKTOP_FPS_PRESETS.len() {
         draw_fps_chip(surface, snap, palette, fonts, idx);
     }
@@ -170,8 +171,8 @@ pub(super) fn draw_opacity_section(
     let pct = clamp_opacity(snap.opacity_percent);
     let span = f32::from(MAX_OPACITY_PERCENT - MIN_OPACITY_PERCENT);
     let ratio = f32::from(pct - MIN_OPACITY_PERCENT) / span;
-
-    draw_section_title(surface, fonts, palette, "透過度", 402.0);
+    let s = crate::i18n::strings(snap.language);
+    draw_section_title(surface, fonts, palette, &s.bar_opacity, 402.0);
     let mut buf = [0u8; 4];
     let pct_str = format_percent(pct, &mut buf);
     let text_w = fonts.measure_text(FontRole::UiMedium, 18.0, pct_str);

@@ -118,6 +118,11 @@ impl AppState {
         if keyboard_pose_dirty {
             self.sync_keyboard_pose(out);
         }
+        if prev.ui.language != cfg.ui.language {
+            for win in self.windows.iter_mut().flatten() {
+                win.bar.dirty = true;
+            }
+        }
         self.wrist.dirty = true;
     }
 }

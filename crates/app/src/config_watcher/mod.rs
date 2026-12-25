@@ -12,7 +12,8 @@ use arc_swap::{ArcSwap, Guard};
 use domain::AppConfig;
 
 pub use self::io::{
-    ConfigLoadError, atomic_write_config, file_mtime, load_config_file, retry_io_op,
+    ConfigLoadError, atomic_write_config, backup_config_path_for, file_mtime, load_config_file,
+    retry_io_op,
 };
 pub use self::state::RuntimeBundle;
 
@@ -56,7 +57,7 @@ impl ConfigWatcher {
     ) -> Self {
         let path = config_path.into();
         let themes_path = themes_path.into();
-        let (initial_cfg, initial_mtime) = poller::load_or_init(&path);
+        let (initial_cfg, initial_mtime, initial_disk_invalid) = poller::load_or_init(&path);
         let (initial_catalog, initial_themes_mtime) = ThemeCatalog::load_or_init(&themes_path);
         let initial_palette = initial_catalog.resolve(&initial_cfg.ui);
         let initial_bundle = RuntimeBundle {
@@ -100,6 +101,7 @@ impl ConfigWatcher {
                     poller::WatchMtimes {
                         config: initial_mtime,
                         themes: initial_themes_mtime,
+                        disk_invalid: initial_disk_invalid,
                     },
                 );
             }) {

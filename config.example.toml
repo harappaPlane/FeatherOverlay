@@ -25,6 +25,7 @@ grab_smoothing = 0.65            # Grab pose smoothing [0.0 ..= 0.95] (0 = raw 1
 pointer_smoothing = 0.70         # Laser pointer One-Euro smoothing [0.0 ..= 0.95] (0 = off)
 haptics_enabled = true           # Enable controller haptic feedback on hover/click/key press
 haptics_intensity = 0.60         # Haptic amplitude multiplier [0.0 ..= 1.0]
+block_vr_input = false           # Block VR app input on hovered/grabbed hand (scroll always passes through)
 
 [keyboard]
 layout = "jis"                   # "jis" | "us"
@@ -34,6 +35,7 @@ tilt_degrees = 25.0              # Upward tilt angle (deg) [0.0 ..= 60.0]
 
 [ui]
 theme = "charcoal"               # Theme name from themes.toml (fallback: "charcoal")
+language = "ja"                  # UI language: "ja" | "en"
 reduce_transparency = false      # Raise panel_bg alpha to >= 224 and halve glass sheen
 panel_opacity = 1.0              # Panel alpha multiplier [0.3 ..= 1.0]
 border_strength = 1.0            # Border alpha multiplier [0.0 ..= 2.0] (0.0 = borderless)

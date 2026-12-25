@@ -42,6 +42,10 @@ impl AppState {
 
     pub(super) fn pick_new_window_monitor(&self) -> usize {
         let count = self.monitor_layout.monitors.len();
+        if self.window_count() == 0 {
+            let initial = self.config.display.initial_monitor;
+            return if initial < count { initial } else { 0 };
+        }
         for idx in 0..count {
             let used = self
                 .windows

@@ -3,7 +3,9 @@ use glam::{Affine3A, Quat, Vec3};
 use crate::config::InputConfig;
 use crate::types::{ControllerSample, DEFAULT_OVERLAY_DISTANCE, OverlayId};
 
-use super::helpers::{normalized_quat, safe_grab_bounds, smooth_grab_pose};
+use super::helpers::{
+    normalized_quat, safe_grab_bounds, smooth_grab_facing_pose, smooth_grab_pose,
+};
 
 /// Active grab relative-transform state (prevents start-of-grab distance warp).
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -69,6 +71,43 @@ pub fn begin_grab(
     }
 }
 
+fn update_grab_dist(anchor: &mut GrabAnchor, ctrl: &ControllerSample, dt: f32, cfg: &InputConfig) {
+    let (min_d, max_d) = safe_grab_bounds(cfg);
+    if !anchor.current_dist.is_finite() {
+        anchor.current_dist = DEFAULT_OVERLAY_DISTANCE.clamp(min_d, max_d);
+    }
+    if dt.is_finite()
+        && dt > 0.0
+        && ctrl.stick.y.is_finite()
+        && cfg.stick_deadzone.is_finite()
+        && cfg.grab_depth_speed.is_finite()
+        && ctrl.stick.y.abs() > cfg.stick_deadzone
+    {
+        let next = anchor.current_dist + ctrl.stick.y * cfg.grab_depth_speed * dt;
+        if next.is_finite() {
+            anchor.current_dist = next.clamp(min_d, max_d);
+        }
+    } else {
+        anchor.current_dist = anchor.current_dist.clamp(min_d, max_d);
+    }
+}
+
+fn grab_target_pose(anchor: &GrabAnchor, ctrl: &ControllerSample) -> Affine3A {
+    let local_dir = if anchor.local_dir.is_finite() && anchor.local_dir.length_squared() > 1e-8 {
+        anchor.local_dir.normalize()
+    } else {
+        Vec3::NEG_Z
+    };
+    let local_rot = normalized_quat(anchor.local_rot);
+    let rel = Affine3A::from_rotation_translation(local_rot, local_dir * anchor.current_dist);
+    if !ctrl.pose.is_finite() || ctrl.pose.matrix3.determinant().abs() < 1e-6 {
+        rel
+    } else {
+        let world = ctrl.pose * rel;
+        if world.is_finite() { world } else { rel }
+    }
+}
+
 /// Updates grab depth from `stick.y` and returns the new world-space overlay transform.
 #[must_use]
 pub fn step_grab(
@@ -77,36 +116,23 @@ pub fn step_grab(
     dt_secs: f32,
     cfg: &InputConfig,
 ) -> Affine3A {
-    let (min_d, max_d) = safe_grab_bounds(cfg);
-    if !anchor.current_dist.is_finite() {
-        anchor.current_dist = DEFAULT_OVERLAY_DISTANCE.clamp(min_d, max_d);
-    }
-    if dt_secs.is_finite()
-        && dt_secs > 0.0
-        && ctrl.stick.y.is_finite()
-        && cfg.stick_deadzone.is_finite()
-        && cfg.grab_depth_speed.is_finite()
-        && ctrl.stick.y.abs() > cfg.stick_deadzone
-    {
-        let next = anchor.current_dist + ctrl.stick.y * cfg.grab_depth_speed * dt_secs;
-        if next.is_finite() {
-            anchor.current_dist = next.clamp(min_d, max_d);
-        }
-    } else {
-        anchor.current_dist = anchor.current_dist.clamp(min_d, max_d);
-    }
-    let local_dir = if anchor.local_dir.is_finite() && anchor.local_dir.length_squared() > 1e-8 {
-        anchor.local_dir.normalize()
-    } else {
-        Vec3::NEG_Z
-    };
-    let local_rot = normalized_quat(anchor.local_rot);
-    let rel = Affine3A::from_rotation_translation(local_rot, local_dir * anchor.current_dist);
-    let target_pose = if !ctrl.pose.is_finite() || ctrl.pose.matrix3.determinant().abs() < 1e-6 {
-        rel
-    } else {
-        let world = ctrl.pose * rel;
-        if world.is_finite() { world } else { rel }
-    };
+    update_grab_dist(anchor, ctrl, dt_secs, cfg);
+    let target_pose = grab_target_pose(anchor, ctrl);
     smooth_grab_pose(anchor, target_pose, dt_secs, cfg)
+}
+
+/// Like `step_grab`, but orients the overlay's front face toward the HMD position.
+#[must_use]
+pub fn step_grab_facing_hmd(
+    anchor: &mut GrabAnchor,
+    ctrl: &ControllerSample,
+    hmd_pose: Affine3A,
+    dt_secs: f32,
+    cfg: &InputConfig,
+) -> Affine3A {
+    update_grab_dist(anchor, ctrl, dt_secs, cfg);
+    let target = grab_target_pose(anchor, ctrl);
+    let target_pos = Vec3::from(target.translation);
+    let hmd_pos = Vec3::from(hmd_pose.translation);
+    smooth_grab_facing_pose(anchor, target_pos, hmd_pos, dt_secs, cfg)
 }

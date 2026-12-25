@@ -30,7 +30,7 @@ param(
     [string]$VerifyCmd = "",
     [switch]$DryRun,
 
-    [string]$Model = $(if ($env:OPENCODE_MODEL) { $env:OPENCODE_MODEL } else { "opencode-go/deepseek-v4.1-flash-fast" }),
+    [string]$Model = $(if ($env:OPENCODE_MODEL) { $env:OPENCODE_MODEL } else { "opencode-go/deepseek-v4.1-flash" }),
     [int]$TimeoutSec = 600,
     [string]$LogDir = ".tasks/logs",
 

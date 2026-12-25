@@ -2,7 +2,7 @@ mod common;
 
 use common::{palette_with, premul_ok};
 use domain::{
-    DESKTOP_BAR_TEX_HEIGHT, DESKTOP_BAR_TEX_WIDTH, DesktopBarAction, ThemePalette,
+    DESKTOP_BAR_TEX_HEIGHT, DESKTOP_BAR_TEX_WIDTH, DesktopBarAction, Language, ThemePalette,
     bar_button_px_rect, fps_chip_px_rect, monitor_chip_px_rect,
 };
 use ui_renderer::{DesktopBarRenderSnapshot, DesktopBarRenderer, DirtyRect, FontCache};
@@ -21,6 +21,7 @@ fn base_snap(settings_open: bool) -> DesktopBarRenderSnapshot {
         opacity_percent: 100,
         hovered: None,
         pressed: None,
+        language: Language::Ja,
     }
 }
 

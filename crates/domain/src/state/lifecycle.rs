@@ -7,12 +7,12 @@ use crate::types::{ControllerSample, FrameInput, Hand, LaserVisual, OverlayId};
 
 use super::{AppState, InteractionMode};
 
-pub(super) fn edges_of(c: &ControllerSample) -> [bool; 5] {
+pub(super) const fn edges_of(c: &ControllerSample) -> [bool; 5] {
     if !c.valid {
         return [false; 5];
     }
     [
-        c.grab_pressed,
+        c.grab_pressed && c.actions_sampled,
         c.toggle_overlay,
         c.toggle_keyboard,
         c.switch_monitor,
@@ -55,16 +55,24 @@ impl AppState {
         self.high_priority_hand().is_some()
     }
 
-    /// Returns the hand that should drive the scoped scroll/depth action set.
+    /// Returns the hand that should drive the scoped scroll action set while hovering a desktop.
     #[must_use]
-    pub fn scroll_action_hand(&self) -> Option<Hand> {
+    pub const fn scroll_action_hand(&self) -> Option<Hand> {
         match self.mode {
-            InteractionMode::Grabbing { hand, .. }
-            | InteractionMode::Hovering {
+            InteractionMode::Hovering {
                 hand,
                 target: OverlayId::Desktop(_),
                 ..
             } => Some(hand),
+            _ => None,
+        }
+    }
+
+    /// Returns the hand that should drive the grab depth action set while grabbing.
+    #[must_use]
+    pub const fn grab_depth_hand(&self) -> Option<Hand> {
+        match self.mode {
+            InteractionMode::Grabbing { hand, .. } => Some(hand),
             _ => None,
         }
     }

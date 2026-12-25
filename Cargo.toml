@@ -21,6 +21,7 @@ tiny-skia = "0.11"
 fontdue = "0.9"
 libloading = "0.8"
 serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
 toml = "0.8"
 criterion = "0.5"
 dhat = "0.3"
@@ -44,6 +45,9 @@ windows = { version = "0.58", features = [
     "Win32_UI_Input_KeyboardAndMouse",
     "Win32_UI_WindowsAndMessaging",
 ] }
+
+[profile.dev.package."*"]
+opt-level = 2
 
 [profile.release]
 opt-level = 3

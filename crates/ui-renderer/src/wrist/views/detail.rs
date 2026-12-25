@@ -19,11 +19,12 @@ pub(in super::super) fn draw_battery_detail(
         2.2,
         palette.text_primary,
     );
+    let s = crate::i18n::strings(snap.language);
     surface.draw_text(
         fonts,
         FontRole::UiMedium,
         22.0,
-        "戻る",
+        &s.back,
         64.0,
         122.0,
         palette.text_primary,
@@ -33,7 +34,7 @@ pub(in super::super) fn draw_battery_detail(
         fonts,
         FontRole::UiMedium,
         26.0,
-        "バッテリー",
+        &s.battery_title,
         190.0,
         122.0,
         palette.text_primary,
@@ -61,8 +62,8 @@ pub(in super::super) fn draw_battery_row(
     let (fx, fy) = (x as f32, y as f32);
     let color = text::battery_color(bat, palette);
     surface.draw_circle(fx + 20.0, fy + 26.0, 7.0, color);
-    let mut label_buf = StackStr::<8>::new();
-    let label = text::device_label(slot, &mut label_buf);
+    let mut label_buf = StackStr::<16>::new();
+    let label = text::device_label(slot, snap.language, &mut label_buf);
     surface.draw_text(
         fonts,
         FontRole::UiMedium,
@@ -74,15 +75,12 @@ pub(in super::super) fn draw_battery_row(
         None,
     );
     let (gx, gy, gw, gh) = (fx + 154.0, fy + 19.0, 190.0, 14.0);
-    surface.draw_pill(RectF::new(gx, gy, gw, gh), palette.surface_muted, None);
-    let ratio = if bat.level.is_finite() {
-        bat.level.clamp(0.0, 1.0)
-    } else {
-        0.0
-    };
-    if ratio > 0.0 {
-        surface.draw_pill(RectF::new(gx, gy, gw * ratio, gh), color, None);
-    }
+    surface.draw_pill_progress(
+        RectF::new(gx, gy, gw, gh),
+        bat.level,
+        palette.surface_muted,
+        color,
+    );
     if bat.is_charging {
         surface.draw_icon(
             IconId::Bolt,

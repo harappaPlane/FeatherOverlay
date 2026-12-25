@@ -71,6 +71,11 @@ pub(super) fn execute_wrist_action(
                         }
                         state.sync_keyboard_pose(out);
                     }
+                    WristButtonAction::ToggleLanguage => {
+                        for win in state.windows.iter_mut().flatten() {
+                            win.bar.dirty = true;
+                        }
+                    }
                     _ => {}
                 }
             }

@@ -5,7 +5,7 @@ use crate::types::{FrameInput, Hand, LaserVisual, WallClockKey, WristView};
 
 use super::helpers::hand_idx;
 use super::lifecycle::edges_of;
-use super::{AppState, InteractionMode, bar_drag, bar_step, wrist_step};
+use super::{AppState, InteractionMode, bar_drag, bar_step, wrist_grab, wrist_step};
 
 impl AppState {
     fn update_pointer_filters(&mut self, input: &FrameInput) {
@@ -57,20 +57,39 @@ impl AppState {
             }
         ) {
             laser = bar_drag::step_active_opacity_drag(self, input, out);
-        } else if let Some((opp_hand, hit)) = wrist_hit {
-            wrist_active = true;
-            laser = wrist_step::step_wrist_hit(
-                self,
-                opp_hand,
-                hit,
-                input,
-                trigger_rising[hand_idx(opp_hand)],
-                out,
-            );
-        } else if !self.is_desktop_visible() {
-            self.mode = InteractionMode::Hidden;
         } else {
-            laser = self.step_idle_or_hover(input, trigger_rising, out);
+            if let Some((opp_hand, hit)) = wrist_hit {
+                let opp = *self.controller(input, opp_hand);
+                let opp_idx = hand_idx(opp_hand);
+                if self.active_hand == opp_hand {
+                    wrist_active = true;
+                    laser = wrist_step::step_wrist_hit(
+                        self,
+                        opp_hand,
+                        hit,
+                        input,
+                        trigger_rising[opp_idx],
+                        out,
+                    );
+                } else if !self.active_hand_busy() {
+                    if self.grab_rising(opp_hand, &opp) {
+                        self.active_hand = opp_hand;
+                        wrist_active = true;
+                        wrist_grab::start_wrist_grab(self, opp_hand, &opp, input, out);
+                    } else if trigger_rising[opp_idx] {
+                        self.active_hand = opp_hand;
+                        wrist_active = true;
+                        laser = wrist_step::step_wrist_hit(self, opp_hand, hit, input, false, out);
+                    }
+                }
+            }
+            if !wrist_active {
+                if !self.is_desktop_visible() {
+                    self.mode = InteractionMode::Hidden;
+                } else {
+                    laser = self.step_idle_or_hover(input, trigger_rising, out);
+                }
+            }
         }
 
         if !wrist_active {
@@ -85,6 +104,7 @@ impl AppState {
         bar_step::clear_bar_interaction(self);
         bar_step::flush_bar_redraw(self, out);
         self.sync_high_priority_and_laser(laser, out);
+        self.update_input_latches(input, cur_trigger_down);
         self.prev_left = edges_of(&input.left);
         self.prev_right = edges_of(&input.right);
         self.prev_trigger_down = cur_trigger_down;

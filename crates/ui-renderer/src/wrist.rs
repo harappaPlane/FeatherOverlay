@@ -34,6 +34,8 @@ pub struct WristRenderSnapshot {
     pub keyboard_layout: KeyboardLayoutKind,
     pub keyboard_size: KeyboardSize,
     pub wrist_hand: Hand,
+    pub block_vr_input: bool,
+    pub language: domain::Language,
 }
 
 impl WristRenderSnapshot {
@@ -57,6 +59,8 @@ impl WristRenderSnapshot {
             keyboard_layout: cfg.keyboard.layout,
             keyboard_size: cfg.keyboard.size,
             wrist_hand: cfg.wrist.hand,
+            block_vr_input: cfg.input.block_vr_input,
+            language: cfg.ui.language,
         }
     }
 }
@@ -120,6 +124,7 @@ impl WristRenderer {
                 prev.view != snap.view
                     || prev.theme_name != snap.theme_name
                     || prev.reduce_transparency != snap.reduce_transparency
+                    || prev.language != snap.language
             });
         if !full && let Some(prev) = self.last_snapshot {
             let dirty = diff::apply_partial(&mut self.surface, &prev, snap, palette, fonts);

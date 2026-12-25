@@ -1,5 +1,7 @@
 use domain::{
-    QUICK_SETTINGS_BUTTONS, ThemePalette, WristButtonAction, WristButtonDef, button_px_rect,
+    QUICK_SETTINGS_BUTTONS, QUICK_SETTINGS_ROW_COUNT, QUICK_SETTINGS_ROW_HEIGHT,
+    QUICK_SETTINGS_ROW_STRIDE, QUICK_SETTINGS_ROW_Y_START, ThemePalette, WristButtonAction,
+    WristButtonDef, button_px_rect,
 };
 
 use crate::{FontCache, FontRole, GlassSurface, IconId, RectF};
@@ -11,10 +13,6 @@ mod rows;
 
 pub(in super::super) use rows::draw_quick_row;
 
-const QUICK_ROW_Y_START: u32 = 166;
-const QUICK_ROW_STRIDE: u32 = 84;
-const QUICK_ROW_HEIGHT: u32 = 60;
-
 fn quick_def(action: WristButtonAction) -> Option<WristButtonDef> {
     QUICK_SETTINGS_BUTTONS
         .iter()
@@ -23,8 +21,8 @@ fn quick_def(action: WristButtonAction) -> Option<WristButtonDef> {
 }
 
 pub(in super::super) fn quick_row_rect(row: usize) -> (u32, u32, u32, u32) {
-    let y = QUICK_ROW_Y_START + row as u32 * QUICK_ROW_STRIDE;
-    (16, y, 480, QUICK_ROW_HEIGHT)
+    let y = QUICK_SETTINGS_ROW_Y_START + row as u32 * QUICK_SETTINGS_ROW_STRIDE;
+    (16, y, 480, QUICK_SETTINGS_ROW_HEIGHT)
 }
 
 pub(in super::super) fn quick_back_rect() -> (u32, u32, u32, u32) {
@@ -46,7 +44,7 @@ fn draw_quick_label(
         22.0,
         label,
         32.0,
-        row_y + 38.0,
+        row_y + 34.0,
         palette.text_primary,
         None,
     );
@@ -118,7 +116,7 @@ fn draw_quick_button(
         22.0,
         shown,
         fx + (fw - width) * 0.5,
-        fy + 38.0,
+        fy + 34.0,
         palette.text_primary,
         None,
     );
@@ -156,7 +154,7 @@ pub(in super::super) fn draw_quick_back(
         fonts,
         FontRole::UiMedium,
         22.0,
-        "戻る",
+        &crate::i18n::strings(snap.language).back,
         fx + 46.0,
         fy + 38.0,
         palette.text_primary,
@@ -175,13 +173,13 @@ pub(in super::super) fn draw_quick_settings(
         fonts,
         FontRole::UiMedium,
         26.0,
-        "簡易設定",
-        190.0,
+        &crate::i18n::strings(snap.language).settings_title,
+        224.0,
         124.0,
         palette.text_primary,
         None,
     );
-    for row in 0..5 {
+    for row in 0..QUICK_SETTINGS_ROW_COUNT {
         draw_quick_row(surface, snap, palette, fonts, row);
     }
 }

@@ -1,6 +1,7 @@
 use domain::{
-    AppCommand::RedrawWristUi, AppConfig, AppState, CommandBuffer, ControllerSample, DeviceRole,
-    WallClockKey, WristButtonAction, WristToast, WristView,
+    AppCommand::{RedrawWristUi, SaveConfigAsync},
+    AppConfig, AppState, CommandBuffer, ControllerSample, DeviceRole, WallClockKey,
+    WristButtonAction, WristToast, WristView,
 };
 
 use super::aim_at_wrist_button;
@@ -106,7 +107,65 @@ pub(super) fn run_wrist_scenarios(
     tick_at(state, cfg, cmds, wrist_left, right, now_ms, clock1, None);
     assert!(!cmds.contains(&RedrawWristUi));
 
-    for _ in 0..2_993 {
+    // Language toggle from QuickSettings: press/release toggles config + saves.
+    let wa = |action: WristButtonAction, view: WristView, value: f32| {
+        let mut c = aim_at_wrist_button(wrist_world, cfg, action, view);
+        c.trigger_value = value;
+        c
+    };
+    for value in [0.9_f32, 0.0] {
+        tick_at(
+            state,
+            cfg,
+            cmds,
+            wrist_left,
+            wa(
+                WristButtonAction::ToggleQuickSettings,
+                WristView::Home,
+                value,
+            ),
+            now_ms,
+            clock1,
+            None,
+        );
+    }
+    assert_eq!(state.wrist.view, WristView::QuickSettings);
+    let before = state.config.ui.language;
+    tick_at(
+        state,
+        cfg,
+        cmds,
+        wrist_left,
+        wa(
+            WristButtonAction::ToggleLanguage,
+            WristView::QuickSettings,
+            0.9,
+        ),
+        now_ms,
+        clock1,
+        None,
+    );
+    assert_eq!(state.config.ui.language, before);
+    tick_at(
+        state,
+        cfg,
+        cmds,
+        wrist_left,
+        wa(
+            WristButtonAction::ToggleLanguage,
+            WristView::QuickSettings,
+            0.0,
+        ),
+        now_ms,
+        clock1,
+        None,
+    );
+    assert_ne!(state.config.ui.language, before);
+    assert!(cmds.contains(&SaveConfigAsync));
+    assert!(cmds.contains(&RedrawWristUi));
+    fired.toggle_language += 1;
+
+    for _ in 0..2_989 {
         let right = ray_missing_all();
         tick_at(state, cfg, cmds, wrist_left, right, now_ms, clock1, None);
     }

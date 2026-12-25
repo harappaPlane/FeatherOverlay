@@ -20,8 +20,8 @@ pub use commands::{
     AppCommand, CommandBuffer, INITIAL_COMMAND_CAPACITY, emit_haptic, new_command_buffer,
 };
 pub use config::{
-    AppConfig, ConfigError, DisplayConfig, InputConfig, KeyboardConfig, PerformanceConfig,
-    ThemeName, UiConfig, WristConfig, default_theme_name,
+    AppConfig, ConfigError, DisplayConfig, InputConfig, KeyboardConfig, Language,
+    PerformanceConfig, ThemeName, UiConfig, WristConfig, default_theme_name,
 };
 pub use desktop_bar::{
     BAR_DELETE_BUTTON_PX, BAR_LOCK_BUTTON_PX, BAR_POPOVER_CARD_PX, BAR_SETTINGS_BUTTON_PX,
@@ -38,7 +38,7 @@ pub use keyboard_layout::{
 pub use math::RayHit;
 pub use monitor::{MonitorLayout, MonitorRect};
 pub use pointer_filter::PointerFilter;
-pub use state::{AppState, DesktopWindowState, HAND_SWITCH_GRACE_MS, InteractionMode};
+pub use state::{AppState, DesktopWindowState, InteractionMode};
 pub use theme::{
     BUILTIN_CHARCOAL, BUILTIN_MIDNIGHT, BUILTIN_PAPER, BUILTIN_STONE, DEFAULT_THEME_NAME, Rgba8,
     ThemePalette, ThemeSpec, builtin_theme_spec, resolve_palette,
@@ -60,8 +60,9 @@ pub use ui_tokens::{
 pub use wrist::{
     BATTERY_DETAIL_AUTO_CLOSE_MS, BATTERY_DETAIL_BACK_RECT, BATTERY_DETAIL_BUTTONS,
     BATTERY_DETAIL_ROW_HEIGHT, BATTERY_DETAIL_ROW_STRIDE, BATTERY_DETAIL_ROW_Y_START, DOCK_BUTTONS,
-    HOME_BUTTONS, QUICK_SETTINGS_BUTTONS, WRIST_ASPECT_RATIO, WRIST_CLOCK_DIRTY_RECT,
-    WRIST_DOCK_PLATE_RECT, WRIST_EXPANDED_PLATE_RECT, WRIST_GAP_Y_RANGE,
+    HOME_BUTTONS, QUICK_SETTINGS_BUTTONS, QUICK_SETTINGS_ROW_COUNT, QUICK_SETTINGS_ROW_HEIGHT,
+    QUICK_SETTINGS_ROW_STRIDE, QUICK_SETTINGS_ROW_Y_START, WRIST_ASPECT_RATIO,
+    WRIST_CLOCK_DIRTY_RECT, WRIST_DOCK_PLATE_RECT, WRIST_EXPANDED_PLATE_RECT, WRIST_GAP_Y_RANGE,
     WRIST_HOME_BATTERY_DIRTY_RECT, WRIST_HOME_BATTERY_HIT_RECT, WRIST_TEX_HEIGHT, WRIST_TEX_WIDTH,
     WRIST_TOAST_DURATION_MS, WRIST_TOAST_RECT, WRIST_UPPER_PLATE_RECT, WristButtonDef, WristState,
     apply_quick_setting, batteries_changed, battery_detail_row_rect, button_px_rect,

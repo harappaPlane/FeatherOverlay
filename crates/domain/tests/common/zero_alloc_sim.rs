@@ -16,6 +16,7 @@ pub struct Fired {
     pub cycle_theme: usize,
     pub reduce_transparency: usize,
     pub cycle_keyboard_size: usize,
+    pub toggle_language: usize,
     pub clock_minute: usize,
     pub win_added: usize,
     pub win_deleted: usize,
@@ -38,6 +39,7 @@ impl Fired {
             && self.cycle_theme > 0
             && self.reduce_transparency > 0
             && self.cycle_keyboard_size > 0
+            && self.toggle_language > 0
             && self.clock_minute > 0
             && self.win_added >= 7
             && self.win_deleted >= 7

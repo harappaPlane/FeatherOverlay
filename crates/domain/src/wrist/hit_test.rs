@@ -3,8 +3,8 @@ use glam::Vec2;
 use crate::types::{WristButtonAction, WristView};
 use WristButtonAction::{
     AddWindow, AdjustDiagonal, CycleKeyboardSize, CycleTheme, ResetPose, ToggleBatteryDetail,
-    ToggleDesktop, ToggleKeyboard, ToggleKeyboardLayout, ToggleQuickSettings,
-    ToggleReduceTransparency, ToggleWristHand,
+    ToggleBlockVrInput, ToggleDesktop, ToggleKeyboard, ToggleKeyboardLayout, ToggleLanguage,
+    ToggleQuickSettings, ToggleReduceTransparency, ToggleWristHand,
 };
 
 pub const WRIST_TEX_WIDTH: u32 = 512;
@@ -23,6 +23,10 @@ pub const BATTERY_DETAIL_BACK_RECT: (u32, u32, u32, u32) = (16, 84, 140, 60);
 pub const BATTERY_DETAIL_ROW_Y_START: u32 = 152;
 pub const BATTERY_DETAIL_ROW_STRIDE: u32 = 54;
 pub const BATTERY_DETAIL_ROW_HEIGHT: u32 = 48;
+pub const QUICK_SETTINGS_ROW_COUNT: usize = 7;
+pub const QUICK_SETTINGS_ROW_Y_START: u32 = 154;
+pub const QUICK_SETTINGS_ROW_STRIDE: u32 = 62;
+pub const QUICK_SETTINGS_ROW_HEIGHT: u32 = 52;
 
 /// Button region on the wrist watch UI in both pixels and normalized UV `[0, 1]^2`.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -83,20 +87,22 @@ pub const BATTERY_DETAIL_BUTTONS: &[WristButtonDef] =
 
 pub const QUICK_SETTINGS_BUTTONS: &[WristButtonDef] = &[
     btn_px(ToggleQuickSettings, "戻る", 16, 86, 140, 60),
-    btn_px(CycleTheme, "テーマ", 240, 166, 252, 60),
+    btn_px(CycleTheme, "テーマ", 240, 154, 252, 52),
     btn_px(
         ToggleReduceTransparency,
         "透明度を下げる",
         340,
-        250,
+        216,
         152,
-        60,
+        52,
     ),
-    btn_px(AdjustDiagonal(-1), "-", 240, 334, 72, 60),
-    btn_px(AdjustDiagonal(1), "+", 420, 334, 72, 60),
-    btn_px(ToggleKeyboardLayout, "JIS/US", 240, 418, 116, 60),
-    btn_px(CycleKeyboardSize, "サイズ", 368, 418, 124, 60),
-    btn_px(ToggleWristHand, "装着腕", 340, 502, 152, 60),
+    btn_px(AdjustDiagonal(-1), "-", 240, 278, 72, 52),
+    btn_px(AdjustDiagonal(1), "+", 420, 278, 72, 52),
+    btn_px(ToggleKeyboardLayout, "JIS/US", 240, 340, 116, 52),
+    btn_px(CycleKeyboardSize, "サイズ", 368, 340, 124, 52),
+    btn_px(ToggleWristHand, "装着腕", 340, 402, 152, 52),
+    btn_px(ToggleBlockVrInput, "VR入力ブロック", 340, 464, 152, 52),
+    btn_px(ToggleLanguage, "言語", 340, 526, 152, 52),
 ];
 
 #[must_use]
