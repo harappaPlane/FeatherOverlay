@@ -33,7 +33,7 @@ jobs:
       - name: Build release and stage distribution files
         shell: pwsh
         run: |
-          powershell -ExecutionPolicy Bypass -File scripts/build_dist.ps1 -OutDir dist/vr-overlay
+          powershell -ExecutionPolicy Bypass -File scripts/build_dist.ps1 -OutDir dist/FeatherOverlay
 
       - name: Package zip and SHA256SUMS
         id: package
@@ -47,12 +47,12 @@ jobs:
             $match = [regex]::Match($cargoToml, '(?m)^version\s*=\s*"([^"]+)"')
             $version = if ($match.Success) { "v$($match.Groups[1].Value)-dev" } else { "v0.0.0-dev" }
           }
-          $zipName = "vr-overlay-$version-windows-x64.zip"
+          $zipName = "FeatherOverlay-$version-windows-x64.zip"
           $zipPath = Join-Path "dist" $zipName
           if (Test-Path $zipPath) {
             Remove-Item $zipPath -Force
           }
-          Compress-Archive -Path "dist/vr-overlay" -DestinationPath $zipPath -CompressionLevel Optimal
+          Compress-Archive -Path "dist/FeatherOverlay" -DestinationPath $zipPath -CompressionLevel Optimal
           $hash = (Get-FileHash -Path $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
           $sumPath = Join-Path "dist" "SHA256SUMS.txt"
           [System.IO.File]::WriteAllText($sumPath, "$hash  $zipName`n", [System.Text.Encoding]::ASCII)
@@ -65,7 +65,7 @@ jobs:
       - name: Upload workflow artifact
         uses: actions/upload-artifact@v4
         with:
-          name: vr-overlay-${{ steps.package.outputs.version }}-windows-x64
+          name: FeatherOverlay-${{ steps.package.outputs.version }}-windows-x64
           path: |
             ${{ steps.package.outputs.zip_path }}
             ${{ steps.package.outputs.sum_path }}
@@ -89,7 +89,7 @@ jobs:
           } else {
             gh release create $env:TAG_NAME $env:ZIP_PATH $env:SUM_PATH `
               --draft `
-              --title "VR Desktop Overlay $env:TAG_NAME" `
+              --title "FeatherOverlay $env:TAG_NAME" `
               --generate-notes
           }
           if ($LASTEXITCODE -ne 0) {
