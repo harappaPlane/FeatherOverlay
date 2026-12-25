@@ -24,7 +24,7 @@ fn four_themes_and_reduce_transparency_render_valid_premultiplied_pixels() {
                 RectF::new(20.0, 20.0, 72.0, 24.0),
                 RectF::new(110.0, 128.0, 100.0, 6.0),
             );
-            s.draw_pill(pr, pal.accent, Some((pal.border, 1.0)));
+            s.draw_pill(pr, pal.accent);
             s.draw_circle(56.0, 92.0, 10.0, pal.accent);
             s.draw_slider(sr, 0.5, &pal);
             s.draw_icon(IconId::Settings, 188.0, 100.0, 24.0, 2.0, tp);
