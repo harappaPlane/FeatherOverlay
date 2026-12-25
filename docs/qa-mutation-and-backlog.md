@@ -1,8 +1,7 @@
 # QA・ミューテーションテスト結果 & 残タスク引き継ぎメモ
 
-- 作成日: 2026-12-25
-- 対象ブランチ: `feat/vr-input-block-toggle`（`origin/feat/vr-input-block-toggle` より 7 コミット先行）
-- ベース比較範囲: `98bc7ce..82b41b0`
+- 更新日: 2026-12-25（PR #43 マージ後反映）
+- ベースブランチ: `develop`（`2564af9`）
 
 ---
 
@@ -14,6 +13,7 @@
 | **Track C (#4 + i18n)** | `IBMPlexSansJP-{Regular,Medium}.ttf` フル版同梱、`assets/locales/{ja,en}.json` 導入、手首 7 行 QuickSettings（`ToggleLanguage` 追加）、`FontCache::has_glyph` ＆グリフ網羅テスト | `32a9f66`, `eaa0622` | `check_quality.ps1` PASS / `auditor` PASS (P0/P1: 0) |
 | **Track B (#3)** | 無効な `config.toml`（起動時・ホットリロード・ポーリング間隔内外部破壊・非 UTF-8 含む）を上書き前に `config.toml.bak` へ生バイト原子退避（退避失敗時は上書き中止） | `4c9a530` | `check_quality.ps1` PASS / `auditor-b` PASS (P0〜P3: 0) |
 | **Track A (#1 + #2 + #7)** | `ControllerSample.actions_sampled` 追加、未読取・押下中追跡瞬断の `trigger_rearm`/`grab_rearm` 抑止、自動ハンド切替廃止（押下切替のみ・トリガー1回目は切替のみ・グリップ即掴み・手首も押下切替のみ）、`vr-openvr` 両手読取＋アクティブ手のみ VR 入力ブロック優先度＋`bActive` 反映、`docs/design.md` 更新 | `de3e889`, `172e735`, `704d72c`, `82b41b0` | `check_quality.ps1` PASS / `auditor-a` PASS (P0〜P3: 0) |
+| **PR #43（Priority 1〜3 + カテゴリ 2・3）** | ミューテーションテスト Priority 1〜3 解消（`ui-renderer` / `domain` / `vr-openvr` モック `FnTable`）、`partial_redraw_walk_tests.rs` 追加、`Cargo.toml` `opt-level = 2`、スキル補強、**#6** `initial_monitor` 実装、**#8** 見た目 3 件（枠線 0.5px インセット・電池 7% 以下クリップ・二重マスク解消）、**#9** 不要コード整理 | `2564af9`（PR #43） | `check_quality.ps1` PASS / `cargo mutants` Priority 1〜3 95.0%・カテゴリ 3 実質 100% キル / `auditor` 2 回とも PASS (P0/P1: 0) |
 
 ---
 
@@ -36,7 +36,7 @@
   - FFI 直結 20 件を除くキル率: **78.1%**（132 / 169）
   - テストの細工・改ざんによる素通りはなし。ただし以下に挙げる「テスト観点の抜け」が検出された。
 
-### 次会話で優先して潰すべき `MISSED` リスト
+### Priority 1〜3 `MISSED` リスト（すべて PR #43 にて解消済み）
 
 #### Priority 1: `ui-renderer`（テスト強化の費用対効果が最も高い）
 1. **`crates/ui-renderer/src/font_cache.rs:120` (`FontCache::has_glyph -> true`)**
@@ -72,22 +72,21 @@
 
 ## 3. 未着手の残タスク一覧
 
-### 実機スモーク確認（優先）
+### 実機スモーク確認（v0.0.1 リリース前・残タスクはこれのみ）
 - **#1**: トリガー／グリップ押しっぱなしでウィンドウ・手首 UI にレーザーを当てても誤操作しないこと。
 - **#2**: 反対の手を当てただけでは切り替わらず、トリガー 1 回目は切替のみ（2 回目でクリック）、グリップで切替＋即掴み。VR アプリ側で反対の手がブロックされないこと。
 - **#3**: `config.toml` に範囲外値を入れて起動→手首 UI で設定変更したとき、元設定が `config.toml.bak` に残ること。
 - **#4 + i18n**: 手首 7 行目「言語 / Language」で `日本語` ⇄ `English` 切替と「VR入力ブロック」の文字抜けがないこと。
 - **#5（再現確認）**: 30fps 設定でメモ帳に 1 文字ずつ打って手を止めたとき、最後の文字が VR 側に出ない現象が起きるか実機確認（再現するなら `platform-win/src/capture/frame_handler.rs` に最終フレーム遅延コピーを追加）。
+- **#6 / #8（目視確認）**: `initial_monitor` 指定で初回ウィンドウが対象モニターに開くこと、手首 UI / デスクトップバーの 1px 枠線が欠けないこと、電池 7% 以下でバーが角丸からはみ出さないこと。
 
-### いつでも導入できるテスト・開発体験・スキル補強
-- `crates/ui-renderer/tests/partial_redraw_walk_tests.rs` の追加（差分描画ランダムウォーク検証）。
-- ルート `Cargo.toml` に `[profile.dev.package."*"] opt-level = 2` を追加（デバッグテスト高速化）。
-- `.agents/skills/swarm-tester/SKILL.md`・`.agents/skills/vr-overlay-audit/SKILL.md` に、入力側の境界契約チェック（未読取→`0`/`false` 化け）と `config.example.toml` 未使用項目／上書き保護チェックを追記。
-
-### v0.0.1 配布後
-- **#6**: `initial_monitor` の実装または設定削除。
-- **#8**: 見た目 3 件（手首 UI / デスクトップバー枠線の 0.5px インセット、電池 7% 以下残量バーのクリップ、`paint_glass_panel` 二重マスク解消）。
-- **#9**: 不要コード整理（`with_margin`, `clamp_to`, `draw_pill`）。
+### 完了済み（PR #43 で対応完了）
+- ~~`crates/ui-renderer/tests/partial_redraw_walk_tests.rs` の追加~~
+- ~~ルート `Cargo.toml` に `[profile.dev.package."*"] opt-level = 2` を追加~~
+- ~~`.agents/skills/swarm-tester/SKILL.md`・`.agents/skills/vr-overlay-audit/SKILL.md` のチェック項目追記~~
+- ~~**#6**: `initial_monitor` の実装（`AppState::pick_new_window_monitor`、範囲外は 0 フォールバック）~~
+- ~~**#8**: 見た目 3 件（枠線 0.5px インセット、電池 7% 以下クリップ、`paint_glass_panel` 二重マスク解消）~~
+- ~~**#9**: 不要コード整理（`with_margin`, `clamp_to`, `draw_pill`）~~
 
 ---
 
