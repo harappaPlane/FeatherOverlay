@@ -53,8 +53,8 @@ fn battery_detail_labels_each_present_slot_and_localizes_left_right() {
     let absent = snapshot(WristView::BatteryDetail, clock(12, 34));
     let absent_frame = render_wrist_fresh(&absent, &palette, &mut fonts);
     let mut ja = absent;
-    for slot in 0..4 {
-        ja.batteries[slot] = present_battery();
+    for bat in ja.batteries.iter_mut().take(4) {
+        *bat = present_battery();
     }
     let ja_frame = render_wrist_fresh(&ja, &palette, &mut fonts);
     for slot in 0..4 {
