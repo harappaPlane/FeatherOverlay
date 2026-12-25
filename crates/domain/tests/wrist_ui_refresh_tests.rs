@@ -18,7 +18,7 @@ fn uv_at_y(y: f32) -> Vec2 {
 }
 
 #[test]
-fn wrist_geometry_dock_buttons_battery_hit_and_six_quick_rows() {
+fn wrist_geometry_dock_buttons_battery_hit_and_seven_quick_rows() {
     assert_eq!((WRIST_TEX_WIDTH, WRIST_TEX_HEIGHT), (512, 620));
     assert_eq!(WRIST_ASPECT_RATIO, 512.0 / 620.0);
     assert_eq!(DOCK_BUTTONS.len(), 5);
@@ -42,7 +42,7 @@ fn wrist_geometry_dock_buttons_battery_hit_and_six_quick_rows() {
     assert_eq!((battery.width, battery.height), (88, 60));
     assert_eq!(HOME_BUTTONS.len(), 6);
 
-    assert_eq!(QUICK_SETTINGS_ROW_COUNT, 6);
+    assert_eq!(QUICK_SETTINGS_ROW_COUNT, 7);
     for i in 0..QUICK_SETTINGS_ROW_COUNT {
         let y = QUICK_SETTINGS_ROW_Y_START + i as u32 * QUICK_SETTINGS_ROW_STRIDE;
         assert!(
@@ -57,6 +57,16 @@ fn wrist_geometry_dock_buttons_battery_hit_and_six_quick_rows() {
     assert_eq!(block.height, QUICK_SETTINGS_ROW_HEIGHT);
     assert_eq!(
         block.y,
+        QUICK_SETTINGS_ROW_Y_START
+            + (QUICK_SETTINGS_ROW_COUNT as u32 - 2) * QUICK_SETTINGS_ROW_STRIDE
+    );
+    let language = QUICK_SETTINGS_BUTTONS
+        .iter()
+        .find(|d| d.action == WristButtonAction::ToggleLanguage)
+        .expect("toggle language row");
+    assert_eq!(language.height, QUICK_SETTINGS_ROW_HEIGHT);
+    assert_eq!(
+        language.y,
         QUICK_SETTINGS_ROW_Y_START
             + (QUICK_SETTINGS_ROW_COUNT as u32 - 1) * QUICK_SETTINGS_ROW_STRIDE
     );

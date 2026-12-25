@@ -1,6 +1,7 @@
 #![allow(dead_code)]
 
 pub mod bar_sim;
+pub mod language_wire;
 pub mod pointer_haptics_support;
 pub mod sim;
 pub mod zero_alloc_base;

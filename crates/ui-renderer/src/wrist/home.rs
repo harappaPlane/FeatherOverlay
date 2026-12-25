@@ -29,7 +29,7 @@ pub(super) fn draw_clock(
     fonts: &mut FontCache,
 ) {
     let mut date = StackStr::<24>::new();
-    let date_text = text::format_date(snap.clock, &mut date);
+    let date_text = text::format_date(snap.clock, snap.language, &mut date);
     let date_color = text::with_alpha(palette.text_primary, 0.6);
     surface.draw_text(
         fonts,
@@ -171,7 +171,7 @@ pub(super) fn draw_toast(
     surface.draw_work_glass_panel(RectF::new(8.0, 2.0, 496.0, 60.0), 20.0, palette);
     surface.draw_circle(32.0, 32.0, 6.0, palette.danger);
     let mut buf = StackStr::<128>::new();
-    let label = text::format_toast(toast, &mut buf);
+    let label = text::format_toast(toast, snap.language, &mut buf);
     surface.draw_text(
         fonts,
         FontRole::UiMedium,

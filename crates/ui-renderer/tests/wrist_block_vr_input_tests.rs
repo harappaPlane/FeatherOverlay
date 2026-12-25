@@ -25,7 +25,7 @@ fn block_vr_input_button_rect() -> (u32, u32, u32, u32) {
 #[test]
 fn quick_settings_block_vr_input_render_changes_row_five_pixels() {
     let row5 = quick_row_five_rect();
-    assert_eq!(row5, (16, 518, 480, 56));
+    assert_eq!(row5, (16, 464, 480, 52));
     let target = block_vr_input_button_rect();
     let palette = palette_with("charcoal", false, 1.0);
     let mut renderer = WristRenderer::new();

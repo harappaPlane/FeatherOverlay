@@ -114,6 +114,12 @@ impl FontCache {
         advance
     }
 
+    /// Returns `true` when the embedded font for `role` contains a glyph for `ch`.
+    #[must_use]
+    pub fn has_glyph(&self, role: FontRole, ch: char) -> bool {
+        self.font_for(role).lookup_glyph_index(ch) != 0
+    }
+
     /// Returns the number of cached glyph raster entries.
     #[must_use]
     pub fn cached_glyph_count(&self) -> usize {

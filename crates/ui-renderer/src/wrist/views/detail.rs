@@ -19,11 +19,12 @@ pub(in super::super) fn draw_battery_detail(
         2.2,
         palette.text_primary,
     );
+    let s = crate::i18n::strings(snap.language);
     surface.draw_text(
         fonts,
         FontRole::UiMedium,
         22.0,
-        "戻る",
+        &s.back,
         64.0,
         122.0,
         palette.text_primary,
@@ -33,7 +34,7 @@ pub(in super::super) fn draw_battery_detail(
         fonts,
         FontRole::UiMedium,
         26.0,
-        "バッテリー",
+        &s.battery_title,
         190.0,
         122.0,
         palette.text_primary,
@@ -61,8 +62,8 @@ pub(in super::super) fn draw_battery_row(
     let (fx, fy) = (x as f32, y as f32);
     let color = text::battery_color(bat, palette);
     surface.draw_circle(fx + 20.0, fy + 26.0, 7.0, color);
-    let mut label_buf = StackStr::<8>::new();
-    let label = text::device_label(slot, &mut label_buf);
+    let mut label_buf = StackStr::<16>::new();
+    let label = text::device_label(slot, snap.language, &mut label_buf);
     surface.draw_text(
         fonts,
         FontRole::UiMedium,

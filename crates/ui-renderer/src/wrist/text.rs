@@ -1,7 +1,7 @@
 use core::fmt::{self, Write};
 
 use domain::{
-    DeviceBattery, DeviceRole, Rgba8, ThemePalette, ToastKind, WallClockKey, WristToast,
+    DeviceBattery, DeviceRole, Language, Rgba8, ThemePalette, ToastKind, WallClockKey, WristToast,
     normalize_battery,
 };
 
@@ -87,26 +87,9 @@ pub(super) fn float_changed(a: f32, b: f32) -> bool {
     }
 }
 
-fn weekday_char(weekday: u8) -> char {
-    match weekday {
-        0 => '日',
-        1 => '月',
-        2 => '火',
-        3 => '水',
-        4 => '木',
-        5 => '金',
-        _ => '土',
-    }
-}
-
-pub(super) fn format_date(clock: WallClockKey, buf: &mut StackStr<24>) -> &str {
-    let _ = write!(
-        buf,
-        "{:02}/{:02} ({})",
-        clock.month,
-        clock.day,
-        weekday_char(clock.weekday)
-    );
+pub(super) fn format_date(clock: WallClockKey, lang: Language, buf: &mut StackStr<24>) -> &str {
+    let weekday = &crate::i18n::strings(lang).weekdays[usize::from(clock.weekday.min(6))];
+    let _ = write!(buf, "{:02}/{:02} ({weekday})", clock.month, clock.day);
     buf.as_str()
 }
 
@@ -133,11 +116,12 @@ pub(super) fn format_diagonal(meters: f32, buf: &mut StackStr<16>) -> &str {
     buf.as_str()
 }
 
-pub(super) fn device_label(slot: usize, buf: &mut StackStr<8>) -> &str {
+pub(super) fn device_label(slot: usize, lang: Language, buf: &mut StackStr<16>) -> &str {
+    let s = crate::i18n::strings(lang);
     match slot {
-        0 => buf.push_str("HMD"),
-        1 => buf.push_str("左手"),
-        2 => buf.push_str("右手"),
+        0 => buf.push_str(&s.device_hmd),
+        1 => buf.push_str(&s.device_left_hand),
+        2 => buf.push_str(&s.device_right_hand),
         3..=7 => {
             let _ = write!(buf, "T{}", slot - 2);
         }
@@ -146,20 +130,22 @@ pub(super) fn device_label(slot: usize, buf: &mut StackStr<8>) -> &str {
     buf.as_str()
 }
 
-pub(super) fn format_toast(toast: WristToast, buf: &mut StackStr<128>) -> &str {
+pub(super) fn format_toast(toast: WristToast, lang: Language, buf: &mut StackStr<128>) -> &str {
+    let s = crate::i18n::strings(lang);
+    let suffix = &s.low_battery_suffix;
     match toast.kind {
         ToastKind::LowBattery { role, percent } => match role {
             DeviceRole::Hmd => {
-                let _ = write!(buf, "HMD 残量低下 {percent}%");
+                let _ = write!(buf, "{} {suffix} {percent}%", s.device_hmd);
             }
             DeviceRole::LeftController => {
-                let _ = write!(buf, "左手 残量低下 {percent}%");
+                let _ = write!(buf, "{} {suffix} {percent}%", s.device_left_hand);
             }
             DeviceRole::RightController => {
-                let _ = write!(buf, "右手 残量低下 {percent}%");
+                let _ = write!(buf, "{} {suffix} {percent}%", s.device_right_hand);
             }
             DeviceRole::Tracker(n) => {
-                let _ = write!(buf, "T{} 残量低下 {percent}%", u16::from(n) + 1);
+                let _ = write!(buf, "T{} {suffix} {percent}%", u16::from(n) + 1);
             }
         },
         ToastKind::Notice(msg) => buf.push_str(msg.as_str()),
