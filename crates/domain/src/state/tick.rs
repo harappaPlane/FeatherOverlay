@@ -104,9 +104,9 @@ impl AppState {
         bar_step::clear_bar_interaction(self);
         bar_step::flush_bar_redraw(self, out);
         self.sync_high_priority_and_laser(laser, out);
+        self.update_input_latches(input, cur_trigger_down);
         self.prev_left = edges_of(&input.left);
         self.prev_right = edges_of(&input.right);
         self.prev_trigger_down = cur_trigger_down;
-        self.prev_sample_ready = [sample_ready(&input.left), sample_ready(&input.right)];
     }
 }

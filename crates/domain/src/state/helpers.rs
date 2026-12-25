@@ -173,7 +173,7 @@ impl AppState {
             if !sample_ready(ctrl) {
                 continue;
             }
-            if self.prev_sample_ready[idx] {
+            if self.prev_actions_sampled[idx] && !self.trigger_rearm[idx] {
                 down[idx] = next_trigger_down(self.prev_trigger_down[idx], ctrl, ic);
                 rising[idx] = !self.prev_trigger_down[idx] && down[idx];
             } else {

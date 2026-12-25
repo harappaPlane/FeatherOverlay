@@ -17,7 +17,8 @@ use crate::input::{
     build_active_action_sets_scoped,
 };
 use crate::openvr_capi::{
-    VR_INPUT_ERROR_NONE, VR_IVRInput_FnTable, VRActiveActionSet_t, VRInputValueHandle_t,
+    INVALID_INPUT_VALUE_HANDLE, VR_INPUT_ERROR_NONE, VR_IVRInput_FnTable, VRActiveActionSet_t,
+    VRInputValueHandle_t,
 };
 use domain::{ControllerSample, DeviceBattery, FrameInput, Hand, MAX_TRACKED_DEVICES};
 
@@ -102,8 +103,13 @@ impl VrInputAdapter {
             overlay_scroll: self.set_overlay_scroll,
             overlay_grab_depth: self.set_overlay_grab_depth,
         };
+        let passive = match scope.active_hand {
+            Some(h) => device_for(Some(h.other())),
+            None => Some(INVALID_INPUT_VALUE_HANDLE),
+        };
         let devices = ScopedActionSetDevices {
             active: device_for(scope.active_hand),
+            passive,
             scroll: device_for(scope.scroll_hand),
             grab_depth: device_for(scope.grab_depth_hand),
             block_vr_input: scope.block_vr_input,
@@ -154,8 +160,8 @@ impl VrInputAdapter {
             Some(p) => (true, p),
             None => (false, Affine3A::IDENTITY),
         };
-        let is_active = scope.active_hand == Some(hand);
-        let (trigger_value, right_click_mod, grab_pressed) = if is_active {
+        let sampled = super::active_sets::hand_actions_sampled(scope.active_hand, hand);
+        let (trigger_value, right_click_mod, grab_pressed) = if sampled {
             let trig = read_analog(input, self.trigger, source).x.clamp(0.0, 1.0);
             let rclick = read_digital(input, self.right_click_mod, source);
             let grab = read_digital(input, self.grab, source);
@@ -179,6 +185,7 @@ impl VrInputAdapter {
             trigger_value,
             right_click_mod,
             grab_pressed,
+            actions_sampled: sampled,
             stick,
             toggle_overlay: read_digital(input, self.toggle_overlay, source),
             toggle_keyboard: false,
