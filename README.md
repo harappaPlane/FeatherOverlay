@@ -12,9 +12,9 @@ An ultra-lightweight, low-latency SteamVR desktop overlay for Windows, written i
 - **Ultra-Low-Latency Input Loop**: 90 Hz active / 15 Hz idle high-resolution waitable timer, pure-Rust `domain::AppState::tick` (**< 1 µs / tick**, **0 heap allocations**), atomic Win32 `SendInput` batching, double-click coordinate snap, and automatic stuck-input release on hide, `VREvent_Quit`, `Ctrl+C`, or panic.
 - **Multi-Monitor & Mixed-DPI Ready**: Per-Monitor DPI Awareness V2 at process startup and PE manifest (`asInvoker`), virtual-desktop coordinate normalization, dynamic resize handling with 3-frame deferred GPU release, WGC `Closed` disconnect recovery, and OpenVR DXGI GPU adapter matching for hybrid-GPU laptops.
 - **Desktop Control Bar (`640×480` Fixed Canvas)**: Per-window floating bar below each desktop overlay with **Individual Interaction Lock** (pass-through viewing mode so VR games keep full control while unlock/delete stay active), **Window Settings Popover** (monitor selector, 30/60/90 FPS, and 10%–100% 1%-step opacity slider with instant alpha preview and atomic drop-save), and **Delete Window**.
-- **Wrist Watch UI (`512×620` Split Glass Plates)**: Natural watch-check gaze auto-show/hide (`50°`/`65°` hysteresis), minute-granularity partial-diff clock (`Sora` + `IBM Plex Sans JP`), transparent gap pass-through, deferred 6-second low-battery toast (20%/25% hysteresis), up to 8 tracked device batteries, 5-button pill dock (`+ Add`, `Toggle`, `Keyboard`, `Front Reset / 2-Column Gather Picker`, `Settings`), and 6-row Settings (including a **VR Input Block** toggle, off by default).
+- **Wrist Watch UI (`512×620` Split Glass Plates)**: Natural watch-check gaze auto-show/hide (`50°`/`65°` hysteresis), minute-granularity partial-diff clock (`Sora` + unmodified full `IBM Plex Sans JP`), transparent gap pass-through, deferred 6-second low-battery toast (20%/25% hysteresis), up to 8 tracked device batteries, 5-button pill dock (`+ Add`, `Toggle`, `Keyboard`, `Front Reset / 2-Column Gather Picker`, `Settings`), and 7-row Settings (including live **Language (`日本語` / `English`)** switching and a **VR Input Block** toggle, off by default).
 - **VR Software Keyboard (3 Sizes)**: JIS / US layouts in `minimum`, `compact` (default), and `full-size` presets with hardware scancode dispatch, Sticky modifiers (`Off -> OneShot -> Locked`), and `半/全` / `Alt+Grave` IME toggle support.
-- **Live Config & Theme Hot-Reload**: 1-second background polling of `config.toml` and `themes.toml` (4 built-in themes: `charcoal`, `paper`, `stone`, `midnight` + `reduce_transparency` and theme-synced laser color) via lock-free `ArcSwap`.
+- **Live Config & Theme Hot-Reload with Backup Protection**: 1-second background polling of `config.toml` (including `display.initial_monitor` and `ui.language`) and `themes.toml` (4 built-in themes: `charcoal`, `paper`, `stone`, `midnight` + `reduce_transparency` and theme-synced laser color) via lock-free `ArcSwap`. Invalid or corrupted `config.toml` files are atomically backed up byte-for-byte to `config.toml.bak` before any UI-triggered save overwrites them.
 
 ---
 
@@ -107,8 +107,9 @@ This registers `assets\manifest.vrmanifest` and enables SteamVR auto-launch for 
 | **Grab & Move Overlay** | Grip (while hovering) | Grip Grab (while hovering) | Grip (while hovering) |
 | **Scroll / Grab Depth** | Thumbstick | Thumbstick | Trackpad Position |
 
+- **Explicit Hand Switching & Entry Guards**: Pointing the opposite hand never steals focus automatically. Pressing the trigger on the opposite hand switches the active hand without misfiring a click (press again to click), while pressing grip switches and grabs immediately. Moving onto an overlay or recovering from tracking loss while holding trigger/grip never triggers unintended clicks or grabs.
 - By default (`input.block_vr_input = false`), overlay actions do **not** block VR app input so movement/controls keep reaching VR apps.
-- Enabling **VR Input Block** (from the Wrist UI **Settings** screen or `config.toml`) blocks trigger/grip/right-click modifier and grab depth on the active hand only, while hover scroll and the non-hovered hand still pass through to VR apps.
+- Enabling **VR Input Block** (from the Wrist UI **Settings** screen or `config.toml`) blocks trigger/grip/right-click modifier and grab depth on the active hand only, while hover scroll and the opposite hand still pass through to VR apps.
 - All bindings can be customized in SteamVR's Controller Binding UI (with English and Japanese labels).
 
 ---
