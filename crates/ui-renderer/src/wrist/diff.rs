@@ -133,6 +133,10 @@ fn quick_row_changed(prev: &WristRenderSnapshot, cur: &WristRenderSnapshot, row:
             prev.block_vr_input != cur.block_vr_input
                 || hover_press_changed(prev, cur, WristButtonAction::ToggleBlockVrInput)
         }
+        6 => {
+            prev.language != cur.language
+                || hover_press_changed(prev, cur, WristButtonAction::ToggleLanguage)
+        }
         _ => false,
     }
 }

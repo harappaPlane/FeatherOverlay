@@ -63,7 +63,7 @@ fn wrist_priority_raycast_os_isolation_and_diff_redraws() {
     state.tick(&battery_frame, &cfg, &mut cmds);
     assert!(cmds.contains(&AppCommand::RedrawWristUi));
 
-    // Open the 5-row QuickSettings view.
+    // Open the 7-row QuickSettings view.
     let mut t = 60_040_u64;
     tap_wrist_button(
         &mut state,

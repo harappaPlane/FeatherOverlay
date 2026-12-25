@@ -32,6 +32,23 @@ impl fmt::Display for ConfigLoadError {
 
 impl std::error::Error for ConfigLoadError {}
 
+/// Reads raw bytes from a file with brief retries for transient file locks.
+pub(crate) fn read_bytes_with_retry(path: &Path) -> io::Result<Vec<u8>> {
+    let mut last_err = None;
+    for attempt in 0..READ_RETRY_ATTEMPTS {
+        match fs::read(path) {
+            Ok(bytes) => return Ok(bytes),
+            Err(err) => {
+                last_err = Some(err);
+                if attempt + 1 < READ_RETRY_ATTEMPTS {
+                    thread::sleep(READ_RETRY_DELAY);
+                }
+            }
+        }
+    }
+    Err(last_err.unwrap_or_else(|| io::Error::other("read retry exhausted")))
+}
+
 /// Reads a UTF-8 text file with brief retries for transient file locks.
 pub(crate) fn read_text_with_retry(path: &Path) -> io::Result<String> {
     let mut last_err = None;
@@ -83,10 +100,10 @@ pub fn file_mtime(path: &Path) -> Option<SystemTime> {
     fs::metadata(path).ok()?.modified().ok()
 }
 
-/// Atomically writes raw UTF-8 `content` to `path` via a sibling temp file, `sync_all()`, and `rename`.
+/// Atomically writes raw `content` bytes to `path` via a sibling temp file, `sync_all()`, and `rename`.
 ///
 /// Returns the post-rename `mtime` of `path` so the caller can suppress self-triggered reloads.
-pub fn atomic_write_text(path: &Path, content: &str) -> io::Result<Option<SystemTime>> {
+pub fn atomic_write_bytes(path: &Path, content: &[u8]) -> io::Result<Option<SystemTime>> {
     if let Some(parent) = path.parent()
         && !parent.as_os_str().is_empty()
     {
@@ -96,7 +113,7 @@ pub fn atomic_write_text(path: &Path, content: &str) -> io::Result<Option<System
     let tmp_path = temp_path_for(path);
     let write_res = (|| -> io::Result<()> {
         let mut file = File::create(&tmp_path)?;
-        file.write_all(content.as_bytes())?;
+        file.write_all(content)?;
         file.sync_all()?;
         Ok(())
     })();
@@ -113,6 +130,13 @@ pub fn atomic_write_text(path: &Path, content: &str) -> io::Result<Option<System
     }
 
     Ok(file_mtime(path))
+}
+
+/// Atomically writes raw UTF-8 `content` to `path` via a sibling temp file, `sync_all()`, and `rename`.
+///
+/// Returns the post-rename `mtime` of `path` so the caller can suppress self-triggered reloads.
+pub fn atomic_write_text(path: &Path, content: &str) -> io::Result<Option<SystemTime>> {
+    atomic_write_bytes(path, content.as_bytes())
 }
 
 /// Atomically writes `cfg` as TOML to `path` via a sibling temp file, `sync_all()`, and `rename`.
@@ -136,4 +160,25 @@ pub fn temp_path_for(target: &Path) -> PathBuf {
         Some(parent) if !parent.as_os_str().is_empty() => parent.join(tmp_name),
         _ => PathBuf::from(tmp_name),
     }
+}
+
+/// Returns the sibling `.bak` path used to preserve an invalid `config.toml`.
+#[must_use]
+pub fn backup_config_path_for(target: &Path) -> PathBuf {
+    let mut file_name = target
+        .file_name()
+        .map_or_else(|| "config.toml".into(), std::ffi::OsString::from);
+    file_name.push(".bak");
+    match target.parent() {
+        Some(parent) if !parent.as_os_str().is_empty() => parent.join(file_name),
+        _ => PathBuf::from(file_name),
+    }
+}
+
+/// Copies the exact raw bytes of an invalid config file to its sibling `.bak` path.
+pub fn backup_invalid_config(path: &Path) -> io::Result<PathBuf> {
+    let raw = read_bytes_with_retry(path)?;
+    let bak_path = backup_config_path_for(path);
+    let _mtime = atomic_write_bytes(&bak_path, &raw)?;
+    Ok(bak_path)
 }

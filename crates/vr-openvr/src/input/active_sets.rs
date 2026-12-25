@@ -19,6 +19,8 @@ pub struct ScopedActionSetHandles {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct ScopedActionSetDevices {
     pub active: Option<VRInputValueHandle_t>,
+    /// Opposite/unscoped hand(s) sampled at global priority without blocking VR input.
+    pub passive: Option<VRInputValueHandle_t>,
     pub scroll: Option<VRInputValueHandle_t>,
     pub grab_depth: Option<VRInputValueHandle_t>,
     pub block_vr_input: bool,
@@ -48,14 +50,15 @@ pub fn build_active_action_sets(
 
 /// Builds the active action set list with per-hand device scoping.
 ///
-/// `global` is always active at priority `0`. `overlay_active` and
-/// `overlay_grab_depth` are raised to overlay priority while
-/// `block_vr_input` is set; `overlay_scroll` always stays at priority `0`.
+/// `global` is always active at priority `0`. `overlay_active` (for the
+/// active hand) and `overlay_grab_depth` are raised to overlay priority while
+/// `block_vr_input` is set; `overlay_scroll` and the `passive` hand's
+/// `overlay_active` entry always stay at priority `0`.
 #[must_use]
 pub fn build_active_action_sets_scoped(
     handles: ScopedActionSetHandles,
     devices: ScopedActionSetDevices,
-) -> ArrayVec<VRActiveActionSet_t, 4> {
+) -> ArrayVec<VRActiveActionSet_t, 5> {
     let mut sets = ArrayVec::new();
     sets.push(global_entry(handles.global));
     let overlay_priority = if devices.block_vr_input {
@@ -68,6 +71,16 @@ pub fn build_active_action_sets_scoped(
             handles.overlay_active,
             device,
             overlay_priority,
+        ));
+    }
+    if let Some(device) = devices
+        .passive
+        .filter(|device| Some(*device) != devices.active)
+    {
+        sets.push(overlay_entry(
+            handles.overlay_active,
+            device,
+            PRIORITY_GLOBAL,
         ));
     }
     if let Some(device) = devices.scroll {

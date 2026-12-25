@@ -4,6 +4,7 @@ mod click;
 mod gather;
 pub mod grab;
 mod grab_step;
+mod hand_switch;
 mod helpers;
 mod interaction;
 mod interaction_choice;
@@ -38,9 +39,6 @@ pub use self::keyboard::KeyboardState;
 pub use self::mode::{DesktopWindowState, InteractionMode};
 pub use self::pointer::PointerState;
 
-/// Minimum time without an active-hand hit before the cursor may switch hands.
-pub const HAND_SWITCH_GRACE_MS: u64 = 300;
-
 /// Pure deterministic core state updated once per frame via [`AppState::tick`].
 #[derive(Debug, Clone, PartialEq)]
 pub struct AppState {
@@ -60,7 +58,9 @@ pub struct AppState {
     prev_left: [bool; 5],
     prev_right: [bool; 5],
     prev_trigger_down: [bool; 2],
-    last_active_hit_ms: Option<u64>,
+    prev_actions_sampled: [bool; 2],
+    trigger_rearm: [bool; 2],
+    grab_rearm: [bool; 2],
     pub pointer: PointerState,
     pub keyboard: KeyboardState,
     pub wrist: WristState,
@@ -91,7 +91,9 @@ impl AppState {
             prev_left: [false; 5],
             prev_right: [false; 5],
             prev_trigger_down: [false; 2],
-            last_active_hit_ms: None,
+            prev_actions_sampled: [true, true],
+            trigger_rearm: [false; 2],
+            grab_rearm: [false; 2],
             pointer: PointerState::default(),
             keyboard: KeyboardState::default(),
             wrist: WristState::default(),

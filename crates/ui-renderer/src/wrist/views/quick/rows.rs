@@ -16,7 +16,8 @@ fn draw_diagonal_row(
     fonts: &mut FontCache,
     y: f32,
 ) {
-    draw_quick_label(surface, fonts, palette, "画面サイズ", y);
+    let s = crate::i18n::strings(snap.language);
+    draw_quick_label(surface, fonts, palette, &s.quick_screen_size, y);
     draw_quick_button(
         surface,
         snap,
@@ -55,7 +56,8 @@ fn draw_keyboard_row(
     fonts: &mut FontCache,
     y: f32,
 ) {
-    draw_quick_label(surface, fonts, palette, "キーボード", y);
+    let s = crate::i18n::strings(snap.language);
+    draw_quick_label(surface, fonts, palette, &s.quick_keyboard, y);
     let layout = match snap.keyboard_layout {
         KeyboardLayoutKind::Jis => "JIS",
         KeyboardLayoutKind::Us => "US",
@@ -69,9 +71,9 @@ fn draw_keyboard_row(
         layout,
     );
     let size = match snap.keyboard_size {
-        KeyboardSize::Minimum => "縮小",
-        KeyboardSize::Compact => "標準",
-        KeyboardSize::FullSize => "拡大",
+        KeyboardSize::Minimum => s.kb_size_min.as_str(),
+        KeyboardSize::Compact => s.kb_size_compact.as_str(),
+        KeyboardSize::FullSize => s.kb_size_full.as_str(),
     };
     draw_quick_button(
         surface,
@@ -83,6 +85,19 @@ fn draw_keyboard_row(
     );
 }
 
+fn draw_toggle_button(
+    surface: &mut GlassSurface,
+    snap: &WristRenderSnapshot,
+    palette: &ThemePalette,
+    fonts: &mut FontCache,
+    action: WristButtonAction,
+    on: bool,
+) {
+    let s = crate::i18n::strings(snap.language);
+    let value = if on { &s.state_on } else { &s.state_off };
+    draw_quick_button(surface, snap, palette, fonts, action, value);
+}
+
 pub(in super::super::super) fn draw_quick_row(
     surface: &mut GlassSurface,
     snap: &WristRenderSnapshot,
@@ -91,9 +106,10 @@ pub(in super::super::super) fn draw_quick_row(
     row: usize,
 ) {
     let y = (QUICK_SETTINGS_ROW_Y_START + row as u32 * QUICK_SETTINGS_ROW_STRIDE) as f32;
+    let s = crate::i18n::strings(snap.language);
     match row {
         0 => {
-            draw_quick_label(surface, fonts, palette, "テーマ", y);
+            draw_quick_label(surface, fonts, palette, &s.quick_theme, y);
             draw_quick_button(
                 surface,
                 snap,
@@ -104,28 +120,23 @@ pub(in super::super::super) fn draw_quick_row(
             );
         }
         1 => {
-            draw_quick_label(surface, fonts, palette, "透明度を下げる", y);
-            let v = if snap.reduce_transparency {
-                "有効"
-            } else {
-                "無効"
-            };
-            draw_quick_button(
+            draw_quick_label(surface, fonts, palette, &s.quick_reduce_transparency, y);
+            draw_toggle_button(
                 surface,
                 snap,
                 palette,
                 fonts,
                 WristButtonAction::ToggleReduceTransparency,
-                v,
+                snap.reduce_transparency,
             );
         }
         2 => draw_diagonal_row(surface, snap, palette, fonts, y),
         3 => draw_keyboard_row(surface, snap, palette, fonts, y),
         4 => {
-            draw_quick_label(surface, fonts, palette, "装着腕", y);
+            draw_quick_label(surface, fonts, palette, &s.quick_wrist_hand, y);
             let hand = match snap.wrist_hand {
-                Hand::Left => "左",
-                Hand::Right => "右",
+                Hand::Left => &s.hand_left,
+                Hand::Right => &s.hand_right,
             };
             draw_quick_button(
                 surface,
@@ -137,19 +148,25 @@ pub(in super::super::super) fn draw_quick_row(
             );
         }
         5 => {
-            draw_quick_label(surface, fonts, palette, "VR入力ブロック", y);
-            let v = if snap.block_vr_input {
-                "有効"
-            } else {
-                "無効"
-            };
-            draw_quick_button(
+            draw_quick_label(surface, fonts, palette, &s.quick_block_vr_input, y);
+            draw_toggle_button(
                 surface,
                 snap,
                 palette,
                 fonts,
                 WristButtonAction::ToggleBlockVrInput,
-                v,
+                snap.block_vr_input,
+            );
+        }
+        6 => {
+            draw_quick_label(surface, fonts, palette, &s.quick_language, y);
+            draw_quick_button(
+                surface,
+                snap,
+                palette,
+                fonts,
+                WristButtonAction::ToggleLanguage,
+                &s.language_label,
             );
         }
         _ => {}

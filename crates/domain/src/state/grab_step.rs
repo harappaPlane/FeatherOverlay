@@ -60,7 +60,7 @@ impl AppState {
             OverlayId::Keyboard => self.is_desktop_visible() && self.keyboard_visible,
             _ => false,
         };
-        if !ctrl.valid || !ctrl.grab_pressed || !target_valid {
+        if !ctrl.valid || !ctrl.actions_sampled || !ctrl.grab_pressed || !target_valid {
             self.mode = if self.is_desktop_visible() {
                 InteractionMode::Idle
             } else {

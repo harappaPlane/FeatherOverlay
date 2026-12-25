@@ -147,6 +147,10 @@ pub(super) fn smooth_grab_facing_pose(
     }
 }
 
+pub(super) const fn sample_ready(ctrl: &ControllerSample) -> bool {
+    ctrl.valid && ctrl.actions_sampled
+}
+
 fn next_trigger_down(prev: bool, ctrl: &ControllerSample, ic: &InputConfig) -> bool {
     if !ctrl.valid
         || !ctrl.trigger_value.is_finite()
@@ -163,11 +167,20 @@ fn next_trigger_down(prev: bool, ctrl: &ControllerSample, ic: &InputConfig) -> b
 impl AppState {
     pub(super) fn compute_trigger_edges(&self, input: &FrameInput) -> ([bool; 2], [bool; 2]) {
         let ic = &self.config.input;
-        let p = self.prev_trigger_down;
-        let cur = [
-            next_trigger_down(p[0], &input.left, ic),
-            next_trigger_down(p[1], &input.right, ic),
-        ];
-        (cur, [!p[0] && cur[0], !p[1] && cur[1]])
+        let mut down = [false; 2];
+        let mut rising = [false; 2];
+        for (idx, ctrl) in [&input.left, &input.right].into_iter().enumerate() {
+            if !sample_ready(ctrl) {
+                continue;
+            }
+            if self.prev_actions_sampled[idx] && !self.trigger_rearm[idx] {
+                down[idx] = next_trigger_down(self.prev_trigger_down[idx], ctrl, ic);
+                rising[idx] = !self.prev_trigger_down[idx] && down[idx];
+            } else {
+                down[idx] = ctrl.trigger_value.is_finite()
+                    && ctrl.trigger_value > ic.trigger_release_threshold;
+            }
+        }
+        (down, rising)
     }
 }

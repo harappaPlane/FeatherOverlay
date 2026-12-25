@@ -7,12 +7,12 @@ use crate::types::{ControllerSample, FrameInput, Hand, LaserVisual, OverlayId};
 
 use super::{AppState, InteractionMode};
 
-pub(super) fn edges_of(c: &ControllerSample) -> [bool; 5] {
+pub(super) const fn edges_of(c: &ControllerSample) -> [bool; 5] {
     if !c.valid {
         return [false; 5];
     }
     [
-        c.grab_pressed,
+        c.grab_pressed && c.actions_sampled,
         c.toggle_overlay,
         c.toggle_keyboard,
         c.switch_monitor,

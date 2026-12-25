@@ -8,7 +8,8 @@ use crate::error::{VrError, VrResult};
 use crate::input::actions::{
     ACT_GRAB, ACT_GRAB_DEPTH, ACT_HAPTIC, ACT_POSE_HAND, ACT_RIGHT_CLICK_MOD, ACT_SCROLL,
     ACT_TOGGLE_OVERLAY, ACT_TRIGGER, SOURCE_LEFT_HAND, SOURCE_RIGHT_HAND, get_action,
-    get_action_set, get_input_source, read_analog, read_digital, read_pose,
+    get_action_set, get_input_source, read_analog, read_analog_state, read_digital,
+    read_digital_state, read_pose,
 };
 use crate::input::pose::poll_device_poses;
 use crate::input::{
@@ -17,7 +18,8 @@ use crate::input::{
     build_active_action_sets_scoped,
 };
 use crate::openvr_capi::{
-    VR_INPUT_ERROR_NONE, VR_IVRInput_FnTable, VRActiveActionSet_t, VRInputValueHandle_t,
+    INVALID_INPUT_VALUE_HANDLE, VR_INPUT_ERROR_NONE, VR_IVRInput_FnTable, VRActiveActionSet_t,
+    VRInputValueHandle_t,
 };
 use domain::{ControllerSample, DeviceBattery, FrameInput, Hand, MAX_TRACKED_DEVICES};
 
@@ -102,8 +104,13 @@ impl VrInputAdapter {
             overlay_scroll: self.set_overlay_scroll,
             overlay_grab_depth: self.set_overlay_grab_depth,
         };
+        let passive = match scope.active_hand {
+            Some(h) => device_for(Some(h.other())),
+            None => Some(INVALID_INPUT_VALUE_HANDLE),
+        };
         let devices = ScopedActionSetDevices {
             active: device_for(scope.active_hand),
+            passive,
             scroll: device_for(scope.scroll_hand),
             grab_depth: device_for(scope.grab_depth_hand),
             block_vr_input: scope.block_vr_input,
@@ -154,15 +161,11 @@ impl VrInputAdapter {
             Some(p) => (true, p),
             None => (false, Affine3A::IDENTITY),
         };
-        let is_active = scope.active_hand == Some(hand);
-        let (trigger_value, right_click_mod, grab_pressed) = if is_active {
-            let trig = read_analog(input, self.trigger, source).x.clamp(0.0, 1.0);
-            let rclick = read_digital(input, self.right_click_mod, source);
-            let grab = read_digital(input, self.grab, source);
-            (trig, rclick, grab)
-        } else {
-            (0.0, false, false)
-        };
+        let (trig_active, trig_data) = read_analog_state(input, self.trigger, source);
+        let trigger_value = trig_data.x.clamp(0.0, 1.0);
+        let right_click_mod = read_digital(input, self.right_click_mod, source);
+        let (grab_active, grab_pressed) = read_digital_state(input, self.grab, source);
+        let actions_sampled = valid && (trig_active || grab_active);
         let stick = if scope.grab_depth_hand == Some(hand) {
             let s = read_analog(input, self.grab_depth, source);
             Vec2::new(s.x, s.y)
@@ -179,6 +182,7 @@ impl VrInputAdapter {
             trigger_value,
             right_click_mod,
             grab_pressed,
+            actions_sampled,
             stick,
             toggle_overlay: read_digital(input, self.toggle_overlay, source),
             toggle_keyboard: false,

@@ -138,7 +138,7 @@ pub(super) fn step_wrist_hit(
 ) -> LaserVisual {
     let opp = *state.controller(input, opp_hand);
     state.pointer.scroll_accum = 0.0;
-    if opp.valid && opp.grab_pressed && !state.prev_edges(opp_hand)[0] {
+    if state.grab_rising(opp_hand, &opp) {
         wrist_grab::start_wrist_grab(state, opp_hand, &opp, input, out);
         return LaserVisual::default();
     }

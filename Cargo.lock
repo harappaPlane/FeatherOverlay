@@ -959,6 +959,8 @@ version = "0.1.0"
 dependencies = [
  "domain",
  "fontdue",
+ "serde",
+ "serde_json",
  "tiny-skia",
 ]
 

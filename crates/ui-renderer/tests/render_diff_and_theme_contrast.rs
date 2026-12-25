@@ -6,9 +6,9 @@ use common::wrist_support::{
 };
 use common::{drawn, palette_with, premul_ok};
 use domain::{
-    DeviceBattery, DeviceRole, KeyboardLayoutKind, KeyboardSize, Rgba8, ThemeName, ThemePalette,
-    WRIST_CLOCK_DIRTY_RECT, WRIST_GAP_Y_RANGE, WRIST_HOME_BATTERY_DIRTY_RECT, WallClockKey,
-    WristButtonAction, WristToast, WristView,
+    DeviceBattery, DeviceRole, KeyboardLayoutKind, KeyboardSize, Language, Rgba8, ThemeName,
+    ThemePalette, WRIST_CLOCK_DIRTY_RECT, WRIST_GAP_Y_RANGE, WRIST_HOME_BATTERY_DIRTY_RECT,
+    WallClockKey, WristButtonAction, WristToast, WristView,
 };
 use ui_renderer::{
     DesktopBarRenderSnapshot, DesktopBarRenderer, DirtyRect, FontCache, KeyboardRenderer,
@@ -31,6 +31,7 @@ fn bar_snapshot(opacity_percent: u8) -> DesktopBarRenderSnapshot {
         opacity_percent,
         hovered: None,
         pressed: None,
+        language: Language::Ja,
     }
 }
 fn contrast_ratio(fg: Rgba8, panel: Rgba8, bg: [u8; 3]) -> f64 {

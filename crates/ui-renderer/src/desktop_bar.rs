@@ -25,6 +25,7 @@ pub struct DesktopBarRenderSnapshot {
     pub opacity_percent: u8,
     pub hovered: Option<DesktopBarAction>,
     pub pressed: Option<DesktopBarAction>,
+    pub language: domain::Language,
 }
 
 impl DesktopBarRenderSnapshot {
@@ -44,6 +45,7 @@ impl DesktopBarRenderSnapshot {
             opacity_percent: win.opacity_percent(),
             hovered: win.bar.hovered,
             pressed: win.bar.pressed,
+            language: state.effective_config().ui.language,
         })
     }
 }
@@ -116,6 +118,7 @@ impl DesktopBarRenderer {
             || self.last_snapshot.is_some_and(|prev| {
                 prev.settings_open != snap.settings_open
                     || prev.window_id != snap.window_id
+                    || prev.language != snap.language
                     || (snap.settings_open && prev.monitor_count != snap.monitor_count)
             });
 

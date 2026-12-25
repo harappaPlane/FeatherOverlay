@@ -1,4 +1,4 @@
-use vr_openvr::openvr_capi::VRActiveActionSet_t;
+use vr_openvr::openvr_capi::{INVALID_INPUT_VALUE_HANDLE, VRActiveActionSet_t};
 use vr_openvr::{
     PRIORITY_GLOBAL, PRIORITY_OVERLAY_ACTIVE, ScopedActionSetDevices, ScopedActionSetHandles,
     build_active_action_sets_scoped,
@@ -11,6 +11,7 @@ const GRAB_DEPTH_SET: u64 = 44;
 
 const LEFT_SRC: u64 = 0x1111;
 const RIGHT_SRC: u64 = 0x2222;
+const INVALID_SRC: u64 = INVALID_INPUT_VALUE_HANDLE;
 
 fn handles() -> ScopedActionSetHandles {
     ScopedActionSetHandles {
@@ -32,22 +33,25 @@ fn devices(
         scroll,
         grab_depth,
         block_vr_input,
+        passive: None,
     }
 }
 
-fn entry(sets: &[VRActiveActionSet_t], set_handle: u64) -> &VRActiveActionSet_t {
-    sets.iter()
-        .find(|s| s.ulActionSet == set_handle)
-        .unwrap_or_else(|| panic!("missing action set handle {set_handle}"))
+fn with_passive(mut d: ScopedActionSetDevices, passive: Option<u64>) -> ScopedActionSetDevices {
+    d.passive = passive;
+    d
 }
 
-fn assert_scoped(sets: &[VRActiveActionSet_t], set_handle: u64, restricted_to: u64, priority: i32) {
-    let set = entry(sets, set_handle);
-    assert_eq!(
-        set.ulRestrictedToDevice, restricted_to,
-        "restriction for set {set_handle}"
-    );
-    assert_eq!(set.nPriority, priority, "priority for set {set_handle}");
+fn has_active_set(sets: &[VRActiveActionSet_t]) -> usize {
+    sets.iter().filter(|s| s.ulActionSet == ACTIVE_SET).count()
+}
+
+fn assert_scoped(sets: &[VRActiveActionSet_t], set_handle: u64, device: u64, priority: i32) {
+    let set = sets
+        .iter()
+        .find(|s| s.ulActionSet == set_handle && s.ulRestrictedToDevice == device)
+        .unwrap_or_else(|| panic!("missing set {set_handle} on {device}"));
+    assert_eq!(set.nPriority, priority, "priority for {set_handle}");
     assert_eq!(set.ulSecondaryActionSet, 0);
 }
 
@@ -105,7 +109,7 @@ fn block_vr_input_true_scroll_never_blocks_vr_even_when_active_is_idle() {
     assert_eq!(sets.len(), 2);
     assert_scoped(&sets, GLOBAL_SET, 0, PRIORITY_GLOBAL);
     assert_scoped(&sets, SCROLL_SET, RIGHT_SRC, PRIORITY_GLOBAL);
-    assert!(sets.iter().all(|s| s.ulActionSet != ACTIVE_SET));
+    assert_eq!(has_active_set(&sets), 0);
     assert!(sets.iter().all(|s| s.ulActionSet != GRAB_DEPTH_SET));
 }
 
@@ -143,5 +147,54 @@ fn missing_devices_omit_their_sets_for_both_block_modes() {
                 .iter()
                 .all(|s| s.ulActionSet != GRAB_DEPTH_SET)
         );
+    }
+}
+
+#[test]
+fn block_vr_input_true_adds_passive_active_set_at_global_priority() {
+    let sets = build_active_action_sets_scoped(
+        handles(),
+        with_passive(devices(Some(RIGHT_SRC), None, None, true), Some(LEFT_SRC)),
+    );
+    assert_eq!(sets.len(), 3);
+    assert_eq!(has_active_set(&sets), 2);
+    assert_scoped(&sets, GLOBAL_SET, 0, PRIORITY_GLOBAL);
+    assert_scoped(&sets, ACTIVE_SET, RIGHT_SRC, PRIORITY_OVERLAY_ACTIVE);
+    assert_scoped(&sets, ACTIVE_SET, LEFT_SRC, PRIORITY_GLOBAL);
+}
+
+#[test]
+fn idle_active_with_invalid_passive_handle_stays_global() {
+    for block_vr_input in [false, true] {
+        let sets = build_active_action_sets_scoped(
+            handles(),
+            with_passive(
+                devices(None, Some(RIGHT_SRC), None, block_vr_input),
+                Some(INVALID_SRC),
+            ),
+        );
+        assert_eq!(sets.len(), 3);
+        assert_eq!(has_active_set(&sets), 1);
+        assert_scoped(&sets, GLOBAL_SET, 0, PRIORITY_GLOBAL);
+        assert_scoped(&sets, ACTIVE_SET, INVALID_SRC, PRIORITY_GLOBAL);
+        assert_scoped(&sets, SCROLL_SET, RIGHT_SRC, PRIORITY_GLOBAL);
+    }
+}
+
+#[test]
+fn duplicate_active_and_passive_emits_single_active_set() {
+    for block_vr_input in [false, true] {
+        let sets = build_active_action_sets_scoped(
+            handles(),
+            with_passive(
+                devices(Some(RIGHT_SRC), None, None, block_vr_input),
+                Some(RIGHT_SRC),
+            ),
+        );
+        let priority = [PRIORITY_GLOBAL, PRIORITY_OVERLAY_ACTIVE][usize::from(block_vr_input)];
+        assert_eq!(sets.len(), 2);
+        assert_eq!(has_active_set(&sets), 1);
+        assert_scoped(&sets, GLOBAL_SET, 0, PRIORITY_GLOBAL);
+        assert_scoped(&sets, ACTIVE_SET, RIGHT_SRC, priority);
     }
 }

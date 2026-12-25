@@ -95,6 +95,10 @@ pub fn apply_quick_setting(action: WristButtonAction, cfg: &mut AppConfig) -> bo
             cfg.input.block_vr_input = !cfg.input.block_vr_input;
             true
         }
+        WristButtonAction::ToggleLanguage => {
+            cfg.ui.language = cfg.ui.language.toggle();
+            true
+        }
         _ => false,
     }
 }
