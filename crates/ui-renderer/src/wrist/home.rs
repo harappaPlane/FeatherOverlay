@@ -101,7 +101,7 @@ pub(super) fn draw_hmd_battery(
         } else {
             palette.surface_hover
         };
-        surface.draw_pill(RectF::new(fx, fy, fw, fh), fill, None);
+        surface.draw_pill(RectF::new(fx, fy, fw, fh), fill);
     }
     let bat = snap.batteries[0];
     if !bat.present {

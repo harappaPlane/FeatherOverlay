@@ -167,3 +167,24 @@ fn desktop_bar_switch_language_redraws_full_and_changes_pixels() {
     assert_eq!(restored, ja_frame, "bar language drift");
     assert_eq!(renderer.render_count(), 3);
 }
+
+#[test]
+fn font_cache_reports_missing_glyphs_for_unsupported_characters() {
+    let fonts = FontCache::new();
+    for role in [FontRole::UiRegular, FontRole::UiMedium] {
+        for ch in ['😀', '\u{E000}'] {
+            assert!(
+                !fonts.has_glyph(role, ch),
+                "{role:?} unexpectedly reports glyph for {ch:?}"
+            );
+        }
+    }
+    assert!(fonts.has_glyph(FontRole::ClockLight, '0'));
+    assert!(fonts.has_glyph(FontRole::ClockLight, ':'));
+    for ch in ['A', 'あ'] {
+        assert!(
+            !fonts.has_glyph(FontRole::ClockLight, ch),
+            "ClockLight unexpectedly reports glyph for {ch:?}"
+        );
+    }
+}

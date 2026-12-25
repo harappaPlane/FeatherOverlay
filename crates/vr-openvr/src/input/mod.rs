@@ -12,10 +12,11 @@ pub use self::active_sets::{
     ScopedActionSetDevices, ScopedActionSetHandles, build_active_action_sets,
     build_active_action_sets_scoped,
 };
-pub use self::adapter::PollInputScope;
+pub use self::adapter::{PollInputScope, sample_hand_from_table};
 use crate::error::{VrError, VrResult};
 pub use crate::input::actions::{
-    ACT_HAPTIC, ACTION_SET_OVERLAY_GRAB_DEPTH, ACTION_SET_OVERLAY_SCROLL, trigger_haptic_from_table,
+    ACT_HAPTIC, ACTION_SET_OVERLAY_GRAB_DEPTH, ACTION_SET_OVERLAY_SCROLL, read_analog,
+    read_analog_state, read_digital, read_digital_state, read_pose, trigger_haptic_from_table,
 };
 use crate::openvr_capi::{VRActionHandle_t, VRActionSetHandle_t, VRInputValueHandle_t};
 use glam::Affine3A;
@@ -50,6 +51,18 @@ pub fn resolve_hmd_pose(raw: Option<Affine3A>, last_valid: &mut Affine3A) -> Aff
         }
         _ => *last_valid,
     }
+}
+
+/// Resolved OpenVR action handles required to sample a single controller hand.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct HandActionHandles {
+    pub pose_hand: VRActionHandle_t,
+    pub trigger: VRActionHandle_t,
+    pub right_click_mod: VRActionHandle_t,
+    pub grab: VRActionHandle_t,
+    pub scroll: VRActionHandle_t,
+    pub grab_depth: VRActionHandle_t,
+    pub toggle_overlay: VRActionHandle_t,
 }
 
 /// Adapter around OpenVR `IVRInput` managing scoped ActionSets and building `FrameInput`.

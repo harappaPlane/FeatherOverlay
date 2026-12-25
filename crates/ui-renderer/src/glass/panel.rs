@@ -58,7 +58,7 @@ fn paint_glass_panel(pixmap: &mut Pixmap, rect: RectF, radius: f32, palette: &Th
             &paint,
             FillRule::Winding,
             Transform::identity(),
-            Some(&mask),
+            None,
         );
     }
 
@@ -92,8 +92,27 @@ fn paint_glass_panel(pixmap: &mut Pixmap, rect: RectF, radius: f32, palette: &Th
             line_join: LineJoin::Round,
             ..Stroke::default()
         };
-        pixmap.stroke_path(&path, &paint, &stroke, Transform::identity(), None);
+        if let Some(inset) = inset_border_path(sk_rect, radius) {
+            pixmap.stroke_path(&inset, &paint, &stroke, Transform::identity(), None);
+        } else {
+            pixmap.stroke_path(&path, &paint, &stroke, Transform::identity(), None);
+        }
     }
+}
+
+fn inset_border_path(sk_rect: Rect, radius: f32) -> Option<tiny_skia::Path> {
+    if sk_rect.width() <= BORDER_WIDTH_PX || sk_rect.height() <= BORDER_WIDTH_PX {
+        return None;
+    }
+    let half = BORDER_WIDTH_PX * 0.5;
+    let inset_rect = Rect::from_xywh(
+        sk_rect.left() + half,
+        sk_rect.top() + half,
+        sk_rect.width() - BORDER_WIDTH_PX,
+        sk_rect.height() - BORDER_WIDTH_PX,
+    )?;
+    let inset_radius = (radius.max(0.0) - half).max(0.0);
+    rounded_rect_path(inset_rect, inset_radius)
 }
 
 impl GlassSurface {

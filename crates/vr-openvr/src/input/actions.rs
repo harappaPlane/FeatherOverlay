@@ -88,7 +88,8 @@ pub(crate) fn get_input_source(
     Ok(handle)
 }
 
-pub(crate) fn read_digital_state(
+/// Reads a digital action and returns `(active, state)`.
+pub fn read_digital_state(
     input: &VR_IVRInput_FnTable,
     action: VRActionHandle_t,
     source: VRInputValueHandle_t,
@@ -104,7 +105,8 @@ pub(crate) fn read_digital_state(
     (active, active && data.bState != 0)
 }
 
-pub(crate) fn read_digital(
+/// Reads a digital action's current pressed state.
+pub fn read_digital(
     input: &VR_IVRInput_FnTable,
     action: VRActionHandle_t,
     source: VRInputValueHandle_t,
@@ -112,7 +114,8 @@ pub(crate) fn read_digital(
     read_digital_state(input, action, source).1
 }
 
-pub(crate) fn read_analog_state(
+/// Reads an analog action and returns `(active, data)`.
+pub fn read_analog_state(
     input: &VR_IVRInput_FnTable,
     action: VRActionHandle_t,
     source: VRInputValueHandle_t,
@@ -131,7 +134,8 @@ pub(crate) fn read_analog_state(
     }
 }
 
-pub(crate) fn read_analog(
+/// Reads an analog action's current data.
+pub fn read_analog(
     input: &VR_IVRInput_FnTable,
     action: VRActionHandle_t,
     source: VRInputValueHandle_t,
@@ -139,7 +143,8 @@ pub(crate) fn read_analog(
     read_analog_state(input, action, source).1
 }
 
-pub(crate) fn read_pose(
+/// Reads a pose action relative to now and converts it to an affine transform.
+pub fn read_pose(
     input: &VR_IVRInput_FnTable,
     action: VRActionHandle_t,
     source: VRInputValueHandle_t,

@@ -75,15 +75,12 @@ pub(in super::super) fn draw_battery_row(
         None,
     );
     let (gx, gy, gw, gh) = (fx + 154.0, fy + 19.0, 190.0, 14.0);
-    surface.draw_pill(RectF::new(gx, gy, gw, gh), palette.surface_muted, None);
-    let ratio = if bat.level.is_finite() {
-        bat.level.clamp(0.0, 1.0)
-    } else {
-        0.0
-    };
-    if ratio > 0.0 {
-        surface.draw_pill(RectF::new(gx, gy, gw * ratio, gh), color, None);
-    }
+    surface.draw_pill_progress(
+        RectF::new(gx, gy, gw, gh),
+        bat.level,
+        palette.surface_muted,
+        color,
+    );
     if bat.is_charging {
         surface.draw_icon(
             IconId::Bolt,

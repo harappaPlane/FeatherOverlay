@@ -50,13 +50,52 @@ impl GlassSurface {
         }
     }
 
-    /// Draws a pill (fully rounded capsule) with optional stroke.
-    pub fn draw_pill(&mut self, rect: RectF, fill: Rgba8, stroke: Option<(Rgba8, f32)>) {
+    /// Draws a filled pill (fully rounded capsule).
+    pub fn draw_pill(&mut self, rect: RectF, fill: Rgba8) {
         if !rect.is_valid() {
             return;
         }
         let radius = rect.width.min(rect.height) * 0.5;
-        self.draw_rounded_rect(rect, radius, fill, stroke);
+        self.draw_rounded_rect(rect, radius, fill, None);
+    }
+
+    /// Draws a pill track with a rounded-clipped progress fill.
+    pub fn draw_pill_progress(&mut self, track: RectF, ratio: f32, bg: Rgba8, fill: Rgba8) {
+        if !track.is_valid() {
+            return;
+        }
+        let ratio = if ratio.is_finite() {
+            ratio.clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        self.draw_pill(track, bg);
+        if ratio <= 0.0 {
+            return;
+        }
+        let Some(sk_track) = track.to_skia() else {
+            return;
+        };
+        let radius = track.width.min(track.height) * 0.5;
+        let Some(path) = rounded_rect_path(sk_track, radius) else {
+            return;
+        };
+        let Some(mut mask) = tiny_skia::Mask::new(self.work.width(), self.work.height()) else {
+            return;
+        };
+        mask.fill_path(&path, FillRule::Winding, true, Transform::identity());
+        let Some(fill_rect) =
+            tiny_skia::Rect::from_xywh(track.x, track.y, track.width * ratio, track.height)
+        else {
+            return;
+        };
+        let mut paint = Paint {
+            anti_alias: true,
+            ..Paint::default()
+        };
+        paint.set_color(to_color(fill));
+        self.work
+            .fill_rect(fill_rect, &paint, Transform::identity(), Some(&mask));
     }
 
     /// Draws a filled circle into the work buffer.
@@ -92,15 +131,7 @@ impl GlassSurface {
         } else {
             0.0
         };
-        self.draw_pill(rect, palette.surface_muted, None);
-        let active_w = rect.width * ratio;
-        if active_w > 0.0 {
-            self.draw_pill(
-                RectF::new(rect.x, rect.y, active_w, rect.height),
-                palette.accent,
-                None,
-            );
-        }
+        self.draw_pill_progress(rect, ratio, palette.surface_muted, palette.accent);
         let cx = rect.x + rect.width * ratio;
         let cy = rect.y + rect.height * 0.5;
         let knob_r = (rect.height * 0.75).max(2.0);
