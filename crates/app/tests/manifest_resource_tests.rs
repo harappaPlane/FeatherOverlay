@@ -49,9 +49,9 @@ fn extract_pe_rsrc_section(pe: &[u8]) -> &[u8] {
 }
 
 #[test]
-fn vr_overlay_exe_embeds_manifest_in_pe_resource_section() {
-    let exe_path = PathBuf::from(env!("CARGO_BIN_EXE_vr-overlay"));
-    let exe_bytes = fs::read(&exe_path).expect("read compiled vr-overlay.exe");
+fn feather_overlay_exe_embeds_manifest_in_pe_resource_section() {
+    let exe_path = PathBuf::from(env!("CARGO_BIN_EXE_FeatherOverlay"));
+    let exe_bytes = fs::read(&exe_path).expect("read compiled FeatherOverlay.exe");
     let rsrc = extract_pe_rsrc_section(&exe_bytes);
 
     let start_tag = b"<assembly";

@@ -36,7 +36,7 @@ Pure Rust（`OpenVR` + `Windows Graphics Capture` + `Direct3D 11`）で実装し
 powershell -ExecutionPolicy Bypass -File scripts/build_dist.ps1
 
 # 任意の配布ディレクトリへまとめて出力する場合
-powershell -ExecutionPolicy Bypass -File scripts/build_dist.ps1 -OutDir dist\vr-overlay
+powershell -ExecutionPolicy Bypass -File scripts/build_dist.ps1 -OutDir dist\FeatherOverlay
 
 # バイナリのみビルドする場合（assets/ や openvr_api.dll は同期されません）
 cargo build --release
@@ -58,11 +58,11 @@ cargo bench -p domain --bench tick_bench
 
 ## 配布ディレクトリ構成とセットアップ
 
-`assets/manifest.vrmanifest` は `assets/` からの相対パス（`../vr-overlay.exe`）で実行ファイルを参照します。以下のディレクトリ構成で配置してください：
+`assets/manifest.vrmanifest` は `assets/` からの相対パス（`../FeatherOverlay.exe`）で実行ファイルを参照します。以下のディレクトリ構成で配置してください：
 
 ```text
-vr-overlay/
-├── vr-overlay.exe
+FeatherOverlay/
+├── FeatherOverlay.exe
 ├── openvr_api.dll          # 64-bit OpenVR ランタイム DLL（必須）
 ├── config.toml             # 初回起動時にコメント付きテンプレートから自動生成
 ├── themes.toml             # 初回起動時に自動生成される 4 テーマ定義（1 秒ホットリロード）
@@ -84,7 +84,7 @@ vr-overlay/
 SteamVR を起動した状態で以下を実行します：
 
 ```powershell
-.\vr-overlay.exe --register-manifest
+.\FeatherOverlay.exe --register-manifest
 ```
 
 `assets\manifest.vrmanifest` が SteamVR へ登録され、`vr_overlay.desktop_overlay` の自動起動が有効になります。

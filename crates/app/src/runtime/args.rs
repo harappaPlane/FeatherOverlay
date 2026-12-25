@@ -120,13 +120,13 @@ where
 /// Returns the command-line usage help text.
 #[must_use]
 pub fn cli_usage() -> &'static str {
-    "Usage: vr-overlay [--config <path>] [--register-manifest] [--manifest <path>] [--actions <path>] [--perf-log] [--help] [--version]"
+    "Usage: FeatherOverlay [--config <path>] [--register-manifest] [--manifest <path>] [--actions <path>] [--perf-log] [--help] [--version]"
 }
 
 /// Returns the application name and package version string.
 #[must_use]
 pub fn cli_version() -> &'static str {
-    concat!("vr-overlay ", env!("CARGO_PKG_VERSION"))
+    concat!("FeatherOverlay ", env!("CARGO_PKG_VERSION"))
 }
 
 /// Returns `true` when any interactive overlay (visible desktop window, keyboard, or wrist UI)
