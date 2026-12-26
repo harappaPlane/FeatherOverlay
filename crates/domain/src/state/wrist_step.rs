@@ -26,7 +26,7 @@ fn track_media_state(state: &mut AppState, media: MediaTickState) {
         state.wrist.media_dirty = true;
         state.wrist.media_seek_only_dirty = false;
         state.wrist.last_media = media;
-    } else if media.is_playing && media.position_secs != last.position_secs {
+    } else if media.position_secs != last.position_secs {
         state.wrist.media_seek_only_dirty = true;
         state.wrist.last_media = media;
     }

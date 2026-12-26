@@ -75,7 +75,16 @@ fn media_tick_state_drives_full_vs_seek_only_dirty_flags() {
         ..paused
     };
     let (full, seek, cmd) = tick(&mut state, 176, paused_pos);
-    assert!(!full && !seek && !cmd, "paused position drift stays quiet");
+    assert!(
+        !full && seek && !cmd,
+        "paused seek position change must set seek-only dirty"
+    );
+    state.wrist.media_seek_only_dirty = false;
+    let (full, seek, cmd) = tick(&mut state, 180, paused_pos);
+    assert!(
+        !full && !seek && !cmd,
+        "unchanged paused position stays quiet"
+    );
 
     // Phase 2: once open & visible, media updates emit RedrawWristMedia and clear flags.
     state.wrist.media_open = true;

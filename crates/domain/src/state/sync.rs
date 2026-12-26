@@ -127,6 +127,9 @@ impl AppState {
             for win in self.windows.iter_mut().flatten() {
                 win.bar.dirty = true;
             }
+            self.wrist.media_dirty = true;
+            self.wrist.battery_dirty = true;
+            self.wrist.toast_dirty = true;
         }
         self.wrist.dirty = true;
     }

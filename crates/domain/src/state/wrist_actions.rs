@@ -78,6 +78,9 @@ pub(super) fn execute_wrist_action(
                         for win in state.windows.iter_mut().flatten() {
                             win.bar.dirty = true;
                         }
+                        state.wrist.media_dirty = true;
+                        state.wrist.battery_dirty = true;
+                        state.wrist.toast_dirty = true;
                     }
                     _ => {}
                 }
