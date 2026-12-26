@@ -121,7 +121,8 @@ pub fn step_grab(
     smooth_grab_pose(anchor, target_pose, dt_secs, cfg)
 }
 
-/// Like `step_grab`, but orients the overlay's front face toward the HMD position.
+/// Like `step_grab`, but orients the overlay's front face toward the HMD position
+/// with its up-axis aligned to the HMD's up vector (roll follows HMD tilt).
 #[must_use]
 pub fn step_grab_facing_hmd(
     anchor: &mut GrabAnchor,
@@ -133,6 +134,5 @@ pub fn step_grab_facing_hmd(
     update_grab_dist(anchor, ctrl, dt_secs, cfg);
     let target = grab_target_pose(anchor, ctrl);
     let target_pos = Vec3::from(target.translation);
-    let hmd_pos = Vec3::from(hmd_pose.translation);
-    smooth_grab_facing_pose(anchor, target_pos, hmd_pos, dt_secs, cfg)
+    smooth_grab_facing_pose(anchor, target_pos, hmd_pose, dt_secs, cfg)
 }

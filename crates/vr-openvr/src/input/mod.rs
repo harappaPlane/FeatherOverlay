@@ -41,11 +41,20 @@ pub fn validate_manifest_path(manifest_path: &Path) -> VrResult<()> {
     Ok(())
 }
 
+fn is_valid_hmd_pose(p: Affine3A) -> bool {
+    if !p.is_finite() {
+        return false;
+    }
+    let det = p.matrix3.determinant();
+    let up_sq = p.matrix3.y_axis.length_squared();
+    det.is_finite() && det > 1e-6 && up_sq.is_finite() && up_sq > 1e-6
+}
+
 /// Resolves a raw HMD pose, holding the last valid pose through transient tracking loss.
 #[must_use]
 pub fn resolve_hmd_pose(raw: Option<Affine3A>, last_valid: &mut Affine3A) -> Affine3A {
     match raw {
-        Some(p) if p.is_finite() => {
+        Some(p) if is_valid_hmd_pose(p) => {
             *last_valid = p;
             p
         }
