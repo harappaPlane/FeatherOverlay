@@ -1,9 +1,10 @@
 mod pose;
 mod ray;
 
+pub(crate) use pose::try_hmd_up_vector;
 pub use pose::{
-    facing_hmd_rotation, hmd_front_pose, keyboard_relative_pose, keyboard_relative_pose_for_aspect,
-    keyboard_relative_pose_for_width,
+    facing_hmd_rotation, facing_hmd_rotation_with_up, hmd_front_pose, hmd_up_vector,
+    keyboard_relative_pose, keyboard_relative_pose_for_aspect, keyboard_relative_pose_for_width,
 };
 pub use ray::{
     RayHit, compute_laser_visual, controller_ray, laser_billboard_pose, laser_uv_v_max,

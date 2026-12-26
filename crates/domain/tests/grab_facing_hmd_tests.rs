@@ -2,7 +2,7 @@ mod common;
 #[rustfmt::skip]
 mod grab_facing_hmd {
 use super::common::{aim_at_keyboard_key, single_monitor};
-use domain::math::facing_hmd_rotation;
+use domain::math::{facing_hmd_rotation, facing_hmd_rotation_with_up, hmd_up_vector};
 use domain::state::grab::{begin_grab, step_grab, step_grab_facing_hmd};
 use domain::{AppConfig, AppState, CommandBuffer, ControllerSample, DesktopWindowState, FrameInput, InputConfig, InteractionMode, KeyboardLayoutKind, OverlayId, desktop_bar_relative_pose, new_command_buffer};
 use glam::{Affine3A, EulerRot, Mat3, Quat, Vec2, Vec3};
@@ -19,6 +19,7 @@ fn ang(a: Quat, b: Quat) -> f32 { 2.0 * a.normalize().dot(b.normalize()).abs().c
 fn unit(q: Quat) -> bool { q.is_finite() && (q.length() - 1.0).abs() < 1e-4 }
 fn faces(q: Quat, pos: Vec3, hpos: Vec3, min_dot: f32) -> bool { (q * Vec3::Z).dot((hpos - pos).normalize()) > min_dot }
 fn up(q: Quat, roll_tol: f32) -> bool { (q * Vec3::X).y.abs() < roll_tol && (q * Vec3::Y).y > 0.0 }
+fn proj_up(up: Vec3, pos: Vec3, hpos: Vec3) -> Vec3 { let z = (hpos - pos).normalize(); (up - z * up.dot(z)).normalize() }
 fn close(a: Affine3A, b: Affine3A, tol: f32) { for (i, (x, y)) in a.to_cols_array().iter().zip(b.to_cols_array()).enumerate() { assert!((x - y).abs() <= tol, "col[{i}]: {x} vs {y}"); } }
 fn grabbing(state: &AppState, target: OverlayId) -> bool { matches!(state.mode, InteractionMode::Grabbing { target: t, .. } if t == target) }
 fn grab_parts(state: &AppState) -> (Vec3, f32) {
@@ -77,15 +78,15 @@ fn grabbed_desktop_faces_hmd_through_full_360_sweep() {
     }
 }
 #[test]
-fn grab_ignores_hmd_rotation_and_pitches_toward_hmd_height() {
+fn grab_follows_hmd_rotation_and_pitches_toward_hmd_height() {
     let mut h = H::new(cfg(0.0), Vec3::new(0.0, 1.6, 0.0)); h.start();
-    let lvl = h.hp + Vec3::new(0.5, 0.0, -1.2); h.settle(lvl, 60); let leveled = h.win().pose;
-    let rot_hmd = Affine3A::from_rotation_translation(Quat::from_euler(EulerRot::YXZ, 0.7, -0.4, 0.8), h.hp);
-    h.settle_hmd(rot_hmd, lvl, 15); close(h.win().pose, leveled, 1e-5);
+    let rot_hmd = Affine3A::from_rotation_translation(Quat::from_euler(EulerRot::YXZ, 0.7, -0.4, 0.8), h.hp); let up = hmd_up_vector(rot_hmd);
+    let lvl = h.hp + Vec3::new(0.5, 0.0, -1.2); h.settle_hmd(rot_hmd, lvl, 60); let target = facing_hmd_rotation_with_up(lvl, h.hp, up, Quat::IDENTITY); let r = rot(h.win().pose);
+    assert!(ang(r, target) < 0.01 && (r * Vec3::Y).dot(proj_up(up, lvl, h.hp)) > 0.999, "lvl roll mismatch: {r:?} vs {target:?}");
     for (dy, upward) in [(-0.6_f32, true), (0.6_f32, false)] {
-        let p = h.hp + Vec3::new(0.4, dy, -1.2); h.settle_hmd(rot_hmd, p, 30);
-        let r = rot(h.win().pose); let y = (r * Vec3::Z).y;
-        assert!(if upward { y > 0.1 } else { y < -0.1 } && up(r, 1e-3) && ang(r, facing_hmd_rotation(p, h.hp, Quat::IDENTITY)) < 0.01);
+        let p = h.hp + Vec3::new(0.4, dy, -1.2); h.settle_hmd(rot_hmd, p, 60); let r = rot(h.win().pose); let y = (r * Vec3::Z).y;
+        let target = facing_hmd_rotation_with_up(p, h.hp, up, Quat::IDENTITY);
+        assert!((if upward { y > 0.1 } else { y < -0.1 }) && ang(r, target) < 0.01 && (r * Vec3::Y).dot(proj_up(up, p, h.hp)) > 0.999, "pitch mismatch: {r:?}");
     }
 }
 #[test]
