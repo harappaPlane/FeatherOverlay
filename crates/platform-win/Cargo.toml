@@ -8,4 +8,10 @@ license.workspace = true
 domain = { path = "../domain" }
 arc-swap.workspace = true
 arrayvec.workspace = true
-windows = { workspace = true, features = ["Win32_Security"] }
+windows = { workspace = true, features = [
+    "Win32_Security",
+    "Foundation",
+    "Media_Control",
+    "Storage_Streams",
+    "Win32_Graphics_Imaging",
+] }

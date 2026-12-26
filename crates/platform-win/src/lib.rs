@@ -4,6 +4,7 @@ pub mod d3d;
 pub mod dpi;
 pub mod error;
 pub mod input;
+pub mod media;
 pub mod monitor_enum;
 pub mod timer;
 
@@ -29,6 +30,7 @@ pub use input::{
     build_key_scancode_input, build_mouse_button_input, build_mouse_move_input,
     build_mouse_wheel_input, emergency_release_all_inputs, emergency_release_all_inputs_with,
 };
+pub use media::{MEDIA_ARTWORK_SIZE, MediaDisplaySnapshot, MediaService};
 pub use monitor_enum::{
     MonitorInfo, MonitorSnapshot, build_monitor_snapshot, compute_layout_hash, enumerate_monitors,
 };

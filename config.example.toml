@@ -53,3 +53,4 @@ rotation_z_deg = 0.0             # Local Z rotation (deg)
 show_angle_deg = 50.0            # Gaze angle threshold to show (deg) [20.0 ..= 80.0]
 hide_angle_deg = 65.0            # Gaze angle threshold to hide (deg) [show_angle + 5.0 ..= 90.0]
 battery_poll_sec = 15            # Device battery poll interval (sec) [5 ..= 60]
+media_player_visible = false     # Show wrist media player capsule above clock

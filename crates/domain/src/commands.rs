@@ -4,7 +4,7 @@ use crate::state::AppState;
 pub use crate::types::INITIAL_COMMAND_CAPACITY;
 use crate::types::{
     DeviceRole, Hand, HapticKind, KeyVisualState, KeyboardLayoutKind, KeyboardSize, LaserVisual,
-    MouseBtn, OverlayId, WindowId,
+    MediaControlCmd, MouseBtn, OverlayId, WindowId,
 };
 
 /// Pre-allocated reusable command buffer cleared each tick to guarantee 0 allocations.
@@ -76,6 +76,14 @@ pub enum AppCommand {
     },
     /// Requests differential redraw of the wrist watch UI texture.
     RedrawWristUi,
+    /// Requests redraw of the top wrist media satellite texture.
+    RedrawWristMedia,
+    /// Requests redraw of the right wrist battery satellite texture.
+    RedrawWristBattery,
+    /// Requests redraw of the left wrist toast satellite texture.
+    RedrawWristToast,
+    /// Forwards a media transport command to the media backend.
+    MediaControl(MediaControlCmd),
     /// Requests redraw of a specific desktop window's control bar UI texture.
     RedrawDesktopBar(WindowId),
     /// Requests asynchronous atomic write-back of `config.toml`.

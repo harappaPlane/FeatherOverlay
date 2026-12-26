@@ -87,7 +87,7 @@ pub(super) fn run_multi_window_scenarios(
     assert_eq!(r.state.window_count(), MAX_DESKTOP_WINDOWS);
     assert!(!r.state.can_add_window());
 
-    // 2. 8-window batch hide & show (INITIAL_COMMAND_CAPACITY=192, 0 realloc).
+    // 2. 8-window batch hide & show (INITIAL_COMMAND_CAPACITY=224, 0 realloc).
     r.tap_wrist(WristButtonAction::ToggleDesktop);
     assert_eq!(r.state.visible_window_count(), 0);
     r.tap_wrist(WristButtonAction::ToggleDesktop);

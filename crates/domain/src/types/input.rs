@@ -1,6 +1,6 @@
 use glam::{Affine3A, Vec2, Vec3};
 
-use crate::types::{MAX_TRACKED_DEVICES, WristToast};
+use crate::types::{MAX_TRACKED_DEVICES, MediaTickState, WristToast};
 
 /// Low-frequency battery status for a tracked device.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
@@ -68,6 +68,7 @@ pub struct FrameInput {
     pub right: ControllerSample,
     pub batteries: [DeviceBattery; MAX_TRACKED_DEVICES],
     pub incoming_toast: Option<WristToast>,
+    pub media: MediaTickState,
 }
 
 /// Semantic haptic pulse category emitted on overlay interactions.

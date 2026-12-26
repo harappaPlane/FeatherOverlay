@@ -1,5 +1,5 @@
 use domain::{AppCommand, AppState, HapticKind, MAX_DESKTOP_WINDOWS, OverlayId, WallClockKey};
-use platform_win::{CapturedTexture, MonitorCaptureHub, MonitorSnapshot};
+use platform_win::{CapturedTexture, MediaService, MonitorCaptureHub, MonitorSnapshot};
 use ui_renderer::{DesktopBarRenderSnapshot, WristRenderSnapshot};
 use vr_openvr::{OverlayManager, VrContext, VrInputAdapter};
 
@@ -9,8 +9,8 @@ use super::CommandExecutor;
 
 pub(super) struct DispatchCtx<'a> {
     pub state: &'a AppState,
-    pub capture_hub: &'a mut MonitorCaptureHub,
-    pub overlays: &'a OverlayManager,
+    pub(super) capture_hub: &'a mut MonitorCaptureHub,
+    pub(super) overlays: &'a OverlayManager,
     pub monitors: &'a MonitorSnapshot,
     pub config_watcher: &'a ConfigWatcher,
     pub last_desktop_texs: &'a mut [Option<CapturedTexture>; MAX_DESKTOP_WINDOWS],
@@ -18,6 +18,7 @@ pub(super) struct DispatchCtx<'a> {
     pub frame_index: u64,
     pub vr_input: &'a VrInputAdapter,
     pub vr_ctx: &'a VrContext,
+    pub(super) media_service: &'a MediaService,
 }
 
 impl CommandExecutor {
@@ -133,6 +134,10 @@ impl CommandExecutor {
                 self.ui_bridge
                     .render_and_upload_wrist(ctx.capture_hub.d3d(), ctx.overlays, &snap);
             }
+            AppCommand::RedrawWristMedia => self.redraw_wrist_media(ctx),
+            AppCommand::RedrawWristBattery => self.redraw_wrist_battery(ctx),
+            AppCommand::RedrawWristToast => self.redraw_wrist_toast(ctx),
+            AppCommand::MediaControl(cmd) => ctx.media_service.send_command(cmd),
             AppCommand::RedrawDesktopBar(window_id) => {
                 if let Some(snap) = DesktopBarRenderSnapshot::from_state(ctx.state, window_id) {
                     self.ui_bridge.render_and_upload_desktop_bar(

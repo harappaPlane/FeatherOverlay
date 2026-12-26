@@ -37,7 +37,7 @@ pub(super) fn draw_clock(
         22.0,
         date_text,
         32.0,
-        112.0,
+        36.0,
         date_color,
         None,
     );
@@ -49,7 +49,7 @@ pub(super) fn draw_clock(
     let w_colon = fonts.measure_text(FontRole::ClockLight, colon_px, ":");
     let w_mm = fonts.measure_text(FontRole::ClockLight, digits_px, mm.as_str());
     let x0 = 256.0 - (w_hh + w_colon + w_mm) * 0.5;
-    let baseline = 254.0;
+    let baseline = 178.0;
     let primary = palette.text_primary;
     let shadow = Some(palette.text_shadow);
     surface.draw_text(
@@ -95,11 +95,13 @@ pub(super) fn draw_hmd_battery(
     let action = WristButtonAction::ToggleBatteryDetail;
     let hovered = snap.hovered == Some(action);
     let pressed = snap.pressed == Some(action);
-    if hovered || pressed {
+    if hovered || pressed || snap.battery_detail_open {
         let fill = if pressed {
             palette.surface_pressed
-        } else {
+        } else if hovered {
             palette.surface_hover
+        } else {
+            text::with_alpha(palette.accent, 0.22)
         };
         surface.draw_pill(RectF::new(fx, fy, fw, fh), fill);
     }
@@ -157,29 +159,4 @@ pub(super) fn draw_hmd_battery(
             None,
         );
     }
-}
-
-pub(super) fn draw_toast(
-    surface: &mut GlassSurface,
-    snap: &WristRenderSnapshot,
-    palette: &ThemePalette,
-    fonts: &mut FontCache,
-) {
-    let Some(toast) = snap.active_toast else {
-        return;
-    };
-    surface.draw_work_glass_panel(RectF::new(8.0, 2.0, 496.0, 60.0), 20.0, palette);
-    surface.draw_circle(32.0, 32.0, 6.0, palette.danger);
-    let mut buf = StackStr::<128>::new();
-    let label = text::format_toast(toast, snap.language, &mut buf);
-    surface.draw_text(
-        fonts,
-        FontRole::UiMedium,
-        22.0,
-        label,
-        48.0,
-        39.0,
-        palette.text_primary,
-        None,
-    );
 }

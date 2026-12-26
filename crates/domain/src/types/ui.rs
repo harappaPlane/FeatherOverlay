@@ -70,12 +70,20 @@ impl WallClockKey {
     }
 }
 
-/// 手首ウォッチの 3 ビュー遷移。
+/// Maximum number of queued wrist toast notifications (fixed ring buffer).
+pub const MAX_WRIST_TOASTS: usize = 16;
+
+/// Number of toast cards visible at once on the left wrist satellite.
+pub const WRIST_TOAST_VISIBLE_SLOTS: usize = 3;
+
+/// Number of battery detail rows visible at once on the right wrist satellite.
+pub const WRIST_BATTERY_VISIBLE_ROWS: usize = 3;
+
+/// 手首ウォッチの 2 ビュー遷移。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum WristView {
     #[default]
     Home,
-    BatteryDetail,
     QuickSettings,
 }
 
@@ -118,13 +126,14 @@ impl WristToast {
 /// 手首ウォッチ UI 上の操作ターゲット兼アクション。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum WristButtonAction {
-    // 5ボタン独立ピルドック
+    // 6ボタン独立ピルドック
     AddWindow,
     ToggleDesktop,
     ToggleKeyboard,
     ResetPose,
+    ToggleMediaPlayer,
     ToggleQuickSettings,
-    // バッテリー詳細トグル（Home 右下 88x60 領域 / BatteryDetail プレート再タップ）
+    // バッテリー詳細トグル（Home 右下 88x60 領域）
     ToggleBatteryDetail,
     // 7行完結 QuickSettings
     CycleTheme,
@@ -138,3 +147,40 @@ pub enum WristButtonAction {
 }
 
 pub type WristHitTarget = WristButtonAction;
+
+/// Pixel-space hit targets on the top media satellite (`512 x 116`).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum WristMediaHit {
+    Prev,
+    PlayPause,
+    Next,
+    SeekBar(f32),
+}
+
+/// Hit targets on the left notification toast satellite (`424 x 468`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum WristToastHit {
+    ClearAll,
+    DismissSlot(usize),
+    Card(usize),
+}
+
+/// Media transport command emitted to the imperative media backend.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum MediaControlCmd {
+    PlayPause,
+    Next,
+    Prev,
+    SeekRatio(f32),
+}
+
+/// Allocation-free per-tick media progress snapshot (`Copy`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct MediaTickState {
+    pub generation: u64,
+    pub has_session: bool,
+    pub is_playing: bool,
+    pub can_seek: bool,
+    pub position_secs: u32,
+    pub duration_secs: u32,
+}

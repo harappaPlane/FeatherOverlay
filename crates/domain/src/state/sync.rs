@@ -86,6 +86,11 @@ impl AppState {
         let prev = self.config;
         self.config = *cfg;
 
+        if prev.wrist.media_player_visible != cfg.wrist.media_player_visible {
+            self.wrist.media_open = cfg.wrist.media_player_visible;
+            self.wrist.dirty = true;
+            self.wrist.media_dirty = true;
+        }
         let kb_preset_changed =
             prev.keyboard.layout != cfg.keyboard.layout || prev.keyboard.size != cfg.keyboard.size;
         if kb_preset_changed {
@@ -122,6 +127,9 @@ impl AppState {
             for win in self.windows.iter_mut().flatten() {
                 win.bar.dirty = true;
             }
+            self.wrist.media_dirty = true;
+            self.wrist.battery_dirty = true;
+            self.wrist.toast_dirty = true;
         }
         self.wrist.dirty = true;
     }

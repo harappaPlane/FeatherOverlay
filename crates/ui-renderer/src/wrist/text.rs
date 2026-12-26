@@ -6,24 +6,24 @@ use domain::{
 };
 
 /// Fixed-capacity stack string for allocation-free text formatting in UI redraw paths.
-pub(super) struct StackStr<const N: usize> {
+pub(crate) struct StackStr<const N: usize> {
     buf: [u8; N],
     len: usize,
 }
 
 impl<const N: usize> StackStr<N> {
-    pub(super) const fn new() -> Self {
+    pub(crate) const fn new() -> Self {
         Self {
             buf: [0; N],
             len: 0,
         }
     }
 
-    pub(super) fn as_str(&self) -> &str {
+    pub(crate) fn as_str(&self) -> &str {
         core::str::from_utf8(&self.buf[..self.len]).unwrap_or("")
     }
 
-    pub(super) fn push_str(&mut self, text: &str) {
+    pub(crate) fn push_str(&mut self, text: &str) {
         let _ = Write::write_str(self, text);
     }
 }
@@ -43,12 +43,12 @@ impl<const N: usize> Write for StackStr<N> {
     }
 }
 
-pub(super) fn with_alpha(color: Rgba8, scale: f32) -> Rgba8 {
+pub(crate) fn with_alpha(color: Rgba8, scale: f32) -> Rgba8 {
     let alpha = (f32::from(color.a()) * scale).round().clamp(0.0, 255.0) as u8;
     color.with_alpha(alpha)
 }
 
-pub(super) fn control_fill(pressed: bool, hovered: bool, palette: &ThemePalette) -> Rgba8 {
+pub(crate) fn control_fill(pressed: bool, hovered: bool, palette: &ThemePalette) -> Rgba8 {
     if pressed {
         palette.surface_pressed
     } else if hovered {
@@ -58,7 +58,7 @@ pub(super) fn control_fill(pressed: bool, hovered: bool, palette: &ThemePalette)
     }
 }
 
-pub(super) fn battery_color(bat: DeviceBattery, palette: &ThemePalette) -> Rgba8 {
+pub(crate) fn battery_color(bat: DeviceBattery, palette: &ThemePalette) -> Rgba8 {
     let (present, pct, is_charging) = normalize_battery(bat);
     if !present {
         return palette.text_secondary;
@@ -75,7 +75,7 @@ pub(super) fn battery_color(bat: DeviceBattery, palette: &ThemePalette) -> Rgba8
     }
 }
 
-pub(super) fn battery_changed(a: DeviceBattery, b: DeviceBattery) -> bool {
+pub(crate) fn battery_changed(a: DeviceBattery, b: DeviceBattery) -> bool {
     normalize_battery(a) != normalize_battery(b)
 }
 
@@ -101,7 +101,7 @@ pub(super) fn format_hhmm(clock: WallClockKey) -> (StackStr<4>, StackStr<4>) {
     (hh, mm)
 }
 
-pub(super) fn format_percent(percent: u8, buf: &mut StackStr<8>) -> &str {
+pub(crate) fn format_percent(percent: u8, buf: &mut StackStr<8>) -> &str {
     let _ = write!(buf, "{percent}%");
     buf.as_str()
 }
@@ -116,13 +116,13 @@ pub(super) fn format_diagonal(meters: f32, buf: &mut StackStr<16>) -> &str {
     buf.as_str()
 }
 
-pub(super) fn device_label(slot: usize, lang: Language, buf: &mut StackStr<16>) -> &str {
+pub(crate) fn device_label(slot: usize, lang: Language, buf: &mut StackStr<16>) -> &str {
     let s = crate::i18n::strings(lang);
     match slot {
         0 => buf.push_str(&s.device_hmd),
         1 => buf.push_str(&s.device_left_hand),
         2 => buf.push_str(&s.device_right_hand),
-        3..=7 => {
+        3..=15 => {
             let _ = write!(buf, "T{}", slot - 2);
         }
         _ => {}
@@ -130,7 +130,7 @@ pub(super) fn device_label(slot: usize, lang: Language, buf: &mut StackStr<16>) 
     buf.as_str()
 }
 
-pub(super) fn format_toast(toast: WristToast, lang: Language, buf: &mut StackStr<128>) -> &str {
+pub(crate) fn format_toast(toast: WristToast, lang: Language, buf: &mut StackStr<128>) -> &str {
     let s = crate::i18n::strings(lang);
     let suffix = &s.low_battery_suffix;
     match toast.kind {

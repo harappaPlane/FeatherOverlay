@@ -9,7 +9,11 @@ pub mod glass;
 pub mod i18n;
 pub mod icons;
 pub mod keyboard;
+pub mod media;
+mod text_fit;
 pub mod wrist;
+pub mod wrist_battery;
+pub mod wrist_toast;
 
 pub use desktop_bar::{DesktopBarRenderSnapshot, DesktopBarRenderer};
 pub use font_cache::{FontCache, FontRole};
@@ -17,7 +21,10 @@ pub use glass::{GlassSurface, RectF, copy_rect_raw};
 pub use i18n::{UiStrings, strings};
 pub use icons::{ALL_ICONS, IconId, PathCmd, icon_commands};
 pub use keyboard::KeyboardRenderer;
+pub use media::{WristMediaRenderSnapshot, WristMediaRenderer};
 pub use wrist::{WristRenderSnapshot, WristRenderer};
+pub use wrist_battery::{WristBatteryRenderSnapshot, WristBatteryRenderer};
+pub use wrist_toast::{WristToastRenderSnapshot, WristToastRenderer};
 
 /// Unsigned pixel rectangle used for differential texture uploads.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]

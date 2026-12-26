@@ -3,6 +3,7 @@ use tiny_skia::{Color, Path, PathBuilder, Pixmap, Rect};
 
 use crate::{DirtyRect, RenderOutput};
 
+mod artwork;
 mod panel;
 mod shapes;
 

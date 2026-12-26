@@ -7,7 +7,7 @@ use domain::{
 use ui_renderer::{DirtyRect, FontCache, WristRenderSnapshot, WristRenderer};
 
 pub const WIDTH: u32 = 512;
-pub const HEIGHT: u32 = 620;
+pub const HEIGHT: u32 = 544;
 
 pub fn clock(hour: u8, minute: u8) -> WallClockKey {
     WallClockKey::new(12, 21, 1, hour, minute)
@@ -19,7 +19,8 @@ pub fn snapshot(view: WristView, clock: WallClockKey) -> WristRenderSnapshot {
         view,
         hovered: None,
         pressed: None,
-        active_toast: None,
+        media_player_visible: false,
+        battery_detail_open: false,
         batteries: [DeviceBattery::default(); MAX_TRACKED_DEVICES],
         desktop_visible: true,
         keyboard_visible: false,

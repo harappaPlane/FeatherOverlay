@@ -1,11 +1,13 @@
 mod dispatch;
+mod satellites;
 
 use domain::{
     AppCommand, AppState, KeyboardLayoutKind, KeyboardSize, MAX_DESKTOP_WINDOWS, Rgba8,
     ThemePalette, WallClockKey, WindowId,
 };
 use platform_win::{
-    CapturedTexture, D3dContext, MonitorCaptureHub, MonitorSnapshot, PlatformResult, WinInputSender,
+    CapturedTexture, D3dContext, MediaService, MonitorCaptureHub, MonitorSnapshot, PlatformResult,
+    WinInputSender,
 };
 use ui_renderer::DesktopBarRenderSnapshot;
 use vr_openvr::{OverlayManager, VrContext, VrInputAdapter};
@@ -135,6 +137,7 @@ impl CommandExecutor {
         frame_index: u64,
         vr_input: &VrInputAdapter,
         vr_ctx: &VrContext,
+        media_service: &MediaService,
     ) {
         let mut ctx = DispatchCtx {
             state,
@@ -147,6 +150,7 @@ impl CommandExecutor {
             frame_index,
             vr_input,
             vr_ctx,
+            media_service,
         };
         for &cmd in commands {
             self.dispatch_one(cmd, &mut ctx);

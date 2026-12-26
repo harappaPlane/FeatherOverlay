@@ -24,6 +24,9 @@ pub(super) fn sync_theme_if_changed(
     if res.executor.sync_theme(palette, generation) {
         res.executor.set_laser_color(&res.overlays, palette.laser);
         state.wrist.dirty = true;
+        state.wrist.media_dirty = true;
+        state.wrist.battery_dirty = true;
+        state.wrist.toast_dirty = true;
         res.executor
             .redraw_keyboard_for_theme(res.capture_hub.d3d(), &res.overlays);
         res.executor
@@ -100,6 +103,7 @@ pub(super) fn poll_input_and_tick(
         grab_depth_hand: state.grab_depth_hand(),
         block_vr_input: cfg.input.block_vr_input,
     };
+    let media_state = res.media_service.poll_tick_state();
     let polled = res.vr_input.poll_frame_input(
         &res.vr_ctx,
         poll.now_ms,
@@ -111,6 +115,7 @@ pub(super) fn poll_input_and_tick(
         state,
         cfg,
         polled,
+        media_state,
         pending_toasts,
         current_wall_clock,
         cmd_buffer,
@@ -155,6 +160,9 @@ pub(super) fn poll_monitors_and_recover(
                 let laser = res.executor.active_palette().laser;
                 res.executor.set_laser_color(&res.overlays, laser);
                 state.wrist.dirty = true;
+                state.wrist.media_dirty = true;
+                state.wrist.battery_dirty = true;
+                state.wrist.toast_dirty = true;
                 recovery::mark_all_bars_dirty(state);
             }
             Err(err) if ui_rebuild_backoff.record_failure(now_ms) => {

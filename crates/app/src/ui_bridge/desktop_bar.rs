@@ -25,6 +25,7 @@ impl UiBridge {
             let _ = Self::submit_texture(overlays, OverlayId::Wrist, &wrist_tex);
             self.wrist_texture = Some(wrist_tex);
         }
+        self.init_satellite_textures(d3d, overlays)?;
         Ok(())
     }
 
@@ -39,12 +40,15 @@ impl UiBridge {
         }
         self.desktop_bar_delayed_releases.drain_all();
         self.invalidate_all_desktop_bars();
+        self.release_satellite_textures();
     }
 
-    /// Returns `true` when core UI textures (keyboard or wrist) need rebuilding.
+    /// Returns `true` when core UI textures (keyboard, wrist, or satellites) need rebuilding.
     #[must_use]
     pub fn needs_rebuild(&self) -> bool {
-        self.keyboard_texture.is_none() || self.wrist_texture.is_none()
+        self.keyboard_texture.is_none()
+            || self.wrist_texture.is_none()
+            || self.satellites_need_rebuild()
     }
 
     /// Recreates core UI textures on the current device.

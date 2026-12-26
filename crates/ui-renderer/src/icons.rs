@@ -3,8 +3,10 @@
 use domain::Rgba8;
 use tiny_skia::{Color, LineCap, LineJoin, Paint, PathBuilder, Pixmap, Stroke, Transform};
 
+mod media_paths;
 mod paths;
 
+use self::media_paths::{CLOSE, MEDIA_NEXT, MEDIA_PAUSE, MEDIA_PLAY, MEDIA_PREV, MUSIC};
 use self::paths::{
     ARROW_LEFT, BOLT, KEYBOARD, LOCK, LOCK_OPEN, MONITOR, PLUS, RECENTER, SETTINGS, SLIDERS, TRASH,
 };
@@ -23,6 +25,12 @@ pub enum IconId {
     Sliders,
     ArrowLeft,
     Bolt,
+    Music,
+    MediaPrev,
+    MediaNext,
+    MediaPlay,
+    MediaPause,
+    Close,
 }
 
 /// All bundled icons in deterministic order.
@@ -38,6 +46,12 @@ pub const ALL_ICONS: &[IconId] = &[
     IconId::Sliders,
     IconId::ArrowLeft,
     IconId::Bolt,
+    IconId::Music,
+    IconId::MediaPrev,
+    IconId::MediaNext,
+    IconId::MediaPlay,
+    IconId::MediaPause,
+    IconId::Close,
 ];
 
 /// One path command in a 24x24 icon viewBox.
@@ -65,6 +79,12 @@ pub fn icon_commands(icon: IconId) -> &'static [PathCmd] {
         IconId::Sliders => SLIDERS,
         IconId::ArrowLeft => ARROW_LEFT,
         IconId::Bolt => BOLT,
+        IconId::Music => MUSIC,
+        IconId::MediaPrev => MEDIA_PREV,
+        IconId::MediaNext => MEDIA_NEXT,
+        IconId::MediaPlay => MEDIA_PLAY,
+        IconId::MediaPause => MEDIA_PAUSE,
+        IconId::Close => CLOSE,
     }
 }
 

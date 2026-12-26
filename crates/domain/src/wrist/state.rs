@@ -1,27 +1,50 @@
 use glam::Affine3A;
 
-use crate::types::{DeviceBattery, Hand, MAX_TRACKED_DEVICES, WallClockKey, WristToast, WristView};
+use crate::types::{
+    DeviceBattery, Hand, MAX_TRACKED_DEVICES, MediaTickState, OverlayId,
+    WRIST_BATTERY_VISIBLE_ROWS, WallClockKey, WristButtonAction, WristMediaHit, WristToast,
+    WristToastHit, WristView,
+};
 
-pub const BATTERY_DETAIL_AUTO_CLOSE_MS: u64 = 10_000;
-pub const WRIST_TOAST_DURATION_MS: u64 = 6_000;
+use super::satellites::SatelliteAnim;
+use super::toast_list::WristToastList;
 
-/// Stateful tracker for wrist watch visibility, view transitions, and toast timers.
+/// Stateful tracker for wrist watch visibility, view transitions, satellites, and toasts.
 #[derive(Debug, Clone, PartialEq)]
 pub struct WristState {
     pub visible: bool,
     pub pending_show: bool,
     pub view: WristView,
-    pub detail_opened_at_ms: Option<u64>,
-    pub hovered_btn: Option<crate::types::WristButtonAction>,
-    pub pressed_btn: Option<crate::types::WristButtonAction>,
+    pub hovered_btn: Option<WristButtonAction>,
+    pub pressed_btn: Option<WristButtonAction>,
     pub last_clock_key: Option<WallClockKey>,
-    pub pending_toast: Option<WristToast>,
-    pub active_toast_started_ms: Option<u64>,
     pub last_batteries: [DeviceBattery; MAX_TRACKED_DEVICES],
     pub last_hand: Option<Hand>,
     pub last_rel_transform: Option<Affine3A>,
     pub last_width_meters: Option<f32>,
     pub dirty: bool,
+    pub media_open: bool,
+    pub battery_open: bool,
+    pub media_anim: SatelliteAnim,
+    pub battery_anim: SatelliteAnim,
+    pub toast_anim: SatelliteAnim,
+    pub media_dirty: bool,
+    pub media_seek_only_dirty: bool,
+    pub battery_dirty: bool,
+    pub toast_dirty: bool,
+    pub media_hovered: Option<WristMediaHit>,
+    pub media_pressed: Option<WristMediaHit>,
+    pub toast_hovered: Option<WristToastHit>,
+    pub toast_pressed: Option<WristToastHit>,
+    pub last_media: MediaTickState,
+    pub battery_scroll_row: usize,
+    pub battery_scroll_accum: f32,
+    pub toast_list: WristToastList,
+    pub toast_scroll_accum: f32,
+    pub hovered_surface: Option<OverlayId>,
+    pub last_satellite_rel: [Option<Affine3A>; 3],
+    pub last_satellite_width: [Option<f32>; 3],
+    pub satellite_pending_show: [bool; 3],
 }
 
 impl Default for WristState {
@@ -30,93 +53,91 @@ impl Default for WristState {
             visible: false,
             pending_show: false,
             view: WristView::Home,
-            detail_opened_at_ms: None,
             hovered_btn: None,
             pressed_btn: None,
             last_clock_key: None,
-            pending_toast: None,
-            active_toast_started_ms: None,
             last_batteries: [DeviceBattery::default(); MAX_TRACKED_DEVICES],
             last_hand: None,
             last_rel_transform: None,
             last_width_meters: None,
             dirty: true,
+            media_open: false,
+            battery_open: false,
+            media_anim: SatelliteAnim::default(),
+            battery_anim: SatelliteAnim::default(),
+            toast_anim: SatelliteAnim::default(),
+            media_dirty: false,
+            media_seek_only_dirty: false,
+            battery_dirty: false,
+            toast_dirty: false,
+            media_hovered: None,
+            media_pressed: None,
+            toast_hovered: None,
+            toast_pressed: None,
+            last_media: MediaTickState::default(),
+            battery_scroll_row: 0,
+            battery_scroll_accum: 0.0,
+            toast_list: WristToastList::new(),
+            toast_scroll_accum: 0.0,
+            hovered_surface: None,
+            last_satellite_rel: [None; 3],
+            last_satellite_width: [None; 3],
+            satellite_pending_show: [false; 3],
         }
     }
 }
 
 impl WristState {
-    pub fn open_battery_detail(&mut self, now_ms: u64) {
-        self.view = WristView::BatteryDetail;
-        self.detail_opened_at_ms = Some(now_ms);
-        self.hovered_btn = None;
-        self.pressed_btn = None;
-        self.dirty = true;
-    }
-
-    pub fn close_battery_detail(&mut self) {
-        if self.view != WristView::Home || self.detail_opened_at_ms.is_some() {
-            self.view = WristView::Home;
-            self.detail_opened_at_ms = None;
-            self.hovered_btn = None;
-            self.pressed_btn = None;
-            self.dirty = true;
-        }
-    }
-
     pub fn toggle_quick_settings(&mut self) {
         self.view = if self.view == WristView::QuickSettings {
             WristView::Home
         } else {
             WristView::QuickSettings
         };
-        self.detail_opened_at_ms = None;
         self.dirty = true;
     }
 
-    pub fn push_toast(&mut self, toast: WristToast, now_ms: u64) {
-        self.pending_toast = Some(toast);
-        if self.visible {
-            self.active_toast_started_ms = Some(now_ms);
-            self.dirty = true;
-        } else {
-            self.active_toast_started_ms = None;
-        }
+    pub fn push_toast(&mut self, toast: WristToast, _now_ms: u64) {
+        self.toast_list.push(toast);
+        self.toast_dirty = true;
     }
 
-    pub fn on_became_visible(&mut self, now_ms: u64) {
-        if self.pending_toast.is_some() && self.active_toast_started_ms.is_none() {
-            self.active_toast_started_ms = Some(now_ms);
-        }
+    /// Toggles the media satellite. Returns the new open state.
+    pub fn toggle_media_player(&mut self) -> bool {
+        self.media_open = !self.media_open;
         self.dirty = true;
+        self.media_dirty = true;
+        self.media_open
+    }
+
+    /// Toggles the battery detail satellite. Returns the new open state.
+    pub fn toggle_battery_detail(&mut self) -> bool {
+        self.battery_open = !self.battery_open;
+        self.dirty = true;
+        self.battery_dirty = true;
+        self.battery_open
     }
 
     #[must_use]
-    pub fn active_toast(&self) -> Option<WristToast> {
-        if self.active_toast_started_ms.is_some() {
-            self.pending_toast
-        } else {
-            None
+    pub fn present_battery_count(&self) -> usize {
+        self.last_batteries.iter().filter(|b| b.present).count()
+    }
+
+    #[must_use]
+    pub fn battery_max_scroll_row(&self) -> usize {
+        self.present_battery_count()
+            .div_ceil(2)
+            .saturating_sub(WRIST_BATTERY_VISIBLE_ROWS)
+    }
+
+    pub fn clamp_battery_scroll(&mut self) {
+        let max = self.battery_max_scroll_row();
+        if self.battery_scroll_row > max {
+            self.battery_scroll_row = max;
         }
     }
 
-    pub fn tick_timers(&mut self, now_ms: u64) {
-        if self.view == WristView::BatteryDetail
-            && let Some(opened) = self.detail_opened_at_ms
-            && now_ms.saturating_sub(opened) >= BATTERY_DETAIL_AUTO_CLOSE_MS
-        {
-            self.view = WristView::Home;
-            self.detail_opened_at_ms = None;
-            self.hovered_btn = None;
-            self.pressed_btn = None;
-            self.dirty = true;
-        }
-        if let Some(started) = self.active_toast_started_ms
-            && now_ms.saturating_sub(started) >= WRIST_TOAST_DURATION_MS
-        {
-            self.pending_toast = None;
-            self.active_toast_started_ms = None;
-            self.dirty = true;
-        }
+    pub fn on_became_visible(&mut self, _now_ms: u64) {
+        self.dirty = true;
     }
 }
