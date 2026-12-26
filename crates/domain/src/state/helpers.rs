@@ -78,7 +78,7 @@ pub(super) fn smooth_grab_pose(
 pub(super) fn smooth_grab_facing_pose(
     anchor: &mut GrabAnchor,
     target_pos: Vec3,
-    hmd_pos: Vec3,
+    hmd_pose: Affine3A,
     dt_secs: f32,
     cfg: &InputConfig,
 ) -> Affine3A {
@@ -123,7 +123,9 @@ pub(super) fn smooth_grab_facing_pose(
         let alpha_pos = (1.0 - s.powf(dt_secs * 90.0)).clamp(0.0, 1.0);
         prev_pos.lerp(target_pos, alpha_pos)
     };
-    let target_rot = crate::math::facing_hmd_rotation(next_pos, hmd_pos, prev_rot);
+    let hmd_pos = Vec3::from(hmd_pose.translation);
+    let hmd_up = crate::math::hmd_up_vector(hmd_pose);
+    let target_rot = crate::math::facing_hmd_rotation_with_up(next_pos, hmd_pos, hmd_up, prev_rot);
     let alpha_rot = (1.0 - (-dt_secs / GRAB_FACING_ROT_TAU_SECS).exp()).clamp(0.0, 1.0);
     let target_rot = if prev_rot.dot(target_rot) < 0.0 {
         -target_rot

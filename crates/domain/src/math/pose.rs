@@ -1,13 +1,35 @@
 use glam::{Affine3A, Mat3, Quat, Vec3};
 
-/// Computes a roll-free world-space rotation whose front normal (`+Z`) faces `hmd_pos`
-/// from `overlay_pos`, allowing pitch tilt.
+/// Extracts a sanitized unit up-vector (`+Y` column) from the HMD pose.
+///
+/// Falls back to world `Vec3::Y` when the matrix is non-finite/singular or the
+/// extracted column is degenerate.
+#[must_use]
+pub fn hmd_up_vector(hmd_pose: Affine3A) -> Vec3 {
+    if !hmd_pose.matrix3.is_finite() || hmd_pose.matrix3.determinant().abs() < 1e-6 {
+        return Vec3::Y;
+    }
+    let raw_up = Vec3::from(hmd_pose.matrix3.y_axis);
+    if !raw_up.is_finite() || raw_up.length_squared() <= 1e-6 {
+        Vec3::Y
+    } else {
+        raw_up.normalize()
+    }
+}
+
+/// Computes a world-space rotation whose front normal (`+Z`) faces `hmd_pos`
+/// from `overlay_pos` while aligning its up-axis with `up_hint` (HMD up vector).
 ///
 /// Falls back to `fallback_rot` (normalized, or `Quat::IDENTITY` if non-finite/zero)
 /// when inputs are non-finite, `overlay_pos` is nearly coincident with `hmd_pos`,
 /// or the direction is within the near-zenith/near-nadir pole cone (~5 deg).
 #[must_use]
-pub fn facing_hmd_rotation(overlay_pos: Vec3, hmd_pos: Vec3, fallback_rot: Quat) -> Quat {
+pub fn facing_hmd_rotation_with_up(
+    overlay_pos: Vec3,
+    hmd_pos: Vec3,
+    up_hint: Vec3,
+    fallback_rot: Quat,
+) -> Quat {
     let fallback = if fallback_rot.is_finite() && fallback_rot.length_squared() > 1e-8 {
         fallback_rot.normalize()
     } else {
@@ -20,8 +42,13 @@ pub fn facing_hmd_rotation(overlay_pos: Vec3, hmd_pos: Vec3, fallback_rot: Quat)
     if !to_hmd.is_finite() || to_hmd.length_squared() < 1e-6 {
         return fallback;
     }
+    let up = if up_hint.is_finite() && up_hint.length_squared() > 1e-6 {
+        up_hint.normalize()
+    } else {
+        Vec3::Y
+    };
     let z_axis = to_hmd.normalize();
-    let raw_x = Vec3::Y.cross(z_axis);
+    let raw_x = up.cross(z_axis);
     const POLE_SIN_SQ: f32 = 0.0076;
     if !raw_x.is_finite() || raw_x.length_squared() < POLE_SIN_SQ {
         return fallback;
@@ -34,6 +61,12 @@ pub fn facing_hmd_rotation(overlay_pos: Vec3, hmd_pos: Vec3, fallback_rot: Quat)
     } else {
         fallback
     }
+}
+
+/// Computes a world-up (`Vec3::Y`) aligned facing rotation; see [`facing_hmd_rotation_with_up`].
+#[must_use]
+pub fn facing_hmd_rotation(overlay_pos: Vec3, hmd_pos: Vec3, fallback_rot: Quat) -> Quat {
+    facing_hmd_rotation_with_up(overlay_pos, hmd_pos, Vec3::Y, fallback_rot)
 }
 
 /// Places an upright overlay `distance_meters` directly in front of the HMD's horizontal gaze.
