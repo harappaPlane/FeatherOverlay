@@ -95,5 +95,8 @@ pub(super) fn recover_device(
     let laser = res.executor.active_palette().laser;
     res.executor.set_laser_color(&res.overlays, laser);
     state.wrist.dirty = true;
+    state.wrist.media_dirty = true;
+    state.wrist.battery_dirty = true;
+    state.wrist.toast_dirty = true;
     mark_all_bars_dirty(state);
 }

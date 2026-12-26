@@ -1,11 +1,12 @@
 use domain::{
-    AppConfig, AppState, CommandBuffer, FrameInput, MAX_TRACKED_DEVICES, WallClockKey, WristToast,
+    AppConfig, AppState, CommandBuffer, FrameInput, MAX_WRIST_TOASTS, MediaTickState, WallClockKey,
+    WristToast,
 };
 
 /// Fixed-capacity FIFO queue for pending wrist toasts (zero heap allocations).
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct PendingToastQueue {
-    slots: [Option<WristToast>; MAX_TRACKED_DEVICES],
+    slots: [Option<WristToast>; MAX_WRIST_TOASTS],
     head: usize,
     len: usize,
 }
@@ -15,7 +16,7 @@ impl PendingToastQueue {
     #[must_use]
     pub const fn new() -> Self {
         Self {
-            slots: [None; MAX_TRACKED_DEVICES],
+            slots: [None; MAX_WRIST_TOASTS],
             head: 0,
             len: 0,
         }
@@ -35,12 +36,12 @@ impl PendingToastQueue {
 
     /// Pushes a toast to the back of the queue, overwriting the oldest entry if full.
     pub fn push(&mut self, toast: WristToast) {
-        let idx = if self.len == MAX_TRACKED_DEVICES {
+        let idx = if self.len == MAX_WRIST_TOASTS {
             let overwrite = self.head;
-            self.head = (self.head + 1) % MAX_TRACKED_DEVICES;
+            self.head = (self.head + 1) % MAX_WRIST_TOASTS;
             overwrite
         } else {
-            let tail = (self.head + self.len) % MAX_TRACKED_DEVICES;
+            let tail = (self.head + self.len) % MAX_WRIST_TOASTS;
             self.len += 1;
             tail
         };
@@ -53,7 +54,7 @@ impl PendingToastQueue {
             return None;
         }
         let toast = self.slots[self.head].take();
-        self.head = (self.head + 1) % MAX_TRACKED_DEVICES;
+        self.head = (self.head + 1) % MAX_WRIST_TOASTS;
         self.len -= 1;
         toast
     }
@@ -67,20 +68,20 @@ impl Extend<WristToast> for PendingToastQueue {
     }
 }
 
-/// Applies a polled `FrameInput` to `state`, popping at most one queued toast only when
-/// polling succeeded and no wrist toast is currently pending/active.
+/// Applies a polled `FrameInput` to `state`, injecting the polled media tick state and
+/// popping at most one queued toast when polling succeeded.
 pub fn tick_with_polled_input<E>(
     state: &mut AppState,
     cfg: &AppConfig,
     polled: Result<FrameInput, E>,
+    media_state: MediaTickState,
     pending_toasts: &mut PendingToastQueue,
     clock_fn: impl Fn() -> WallClockKey,
     cmd_buffer: &mut CommandBuffer,
 ) -> Result<WallClockKey, E> {
     let mut frame_input = polled?;
-    if state.wrist.pending_toast.is_none() {
-        frame_input.incoming_toast = pending_toasts.pop_front();
-    }
+    frame_input.media = media_state;
+    frame_input.incoming_toast = pending_toasts.pop_front();
     let pre_clock = state.wrist.visible.then(&clock_fn);
     state.tick_with_clock(&frame_input, cfg, pre_clock, cmd_buffer);
     let clock_key = match pre_clock {

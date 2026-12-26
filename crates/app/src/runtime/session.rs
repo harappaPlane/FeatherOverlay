@@ -3,7 +3,8 @@ use std::sync::Arc;
 
 use domain::{AppConfig, AppState, MAX_DESKTOP_WINDOWS, ThemePalette};
 use platform_win::{
-    CapturedTexture, D3dContext, MonitorCaptureHub, MonitorSnapshot, enumerate_monitors,
+    CapturedTexture, D3dContext, MediaService, MonitorCaptureHub, MonitorSnapshot,
+    enumerate_monitors,
 };
 use vr_openvr::{OverlayManager, VrContext, VrInputAdapter};
 
@@ -22,7 +23,8 @@ use super::args::AppError;
 /// 6. `capture_hub` drop (WGC sessions, triple buffers, deferred queue & `D3dContext` release)
 /// 7. `vr_input` drop (`IVRInput` cleanup)
 /// 8. `vr_ctx` drop (last `Arc<VrContext>` -> `VR_ShutdownInternal`)
-/// 9. `_com_guard` drop in `runtime::run` (`RoUninitialize`)
+/// 9. `media_service` drop (closes command channel and joins the `feather-media` worker)
+/// 10. `_com_guard` drop in `runtime::run` (`RoUninitialize`)
 pub(super) struct RuntimeResources {
     pub overlays: OverlayManager,
     pub last_desktop_texs: [Option<CapturedTexture>; MAX_DESKTOP_WINDOWS],
@@ -30,6 +32,7 @@ pub(super) struct RuntimeResources {
     pub capture_hub: MonitorCaptureHub,
     pub vr_input: VrInputAdapter,
     pub vr_ctx: Arc<VrContext>,
+    pub media_service: MediaService,
     cleaned_up: bool,
 }
 
@@ -71,6 +74,7 @@ impl RuntimeResources {
             initial_palette,
             initial_generation,
         )?;
+        let media_service = MediaService::new();
         let resources = Self {
             overlays,
             last_desktop_texs: [const { None }; MAX_DESKTOP_WINDOWS],
@@ -78,6 +82,7 @@ impl RuntimeResources {
             capture_hub,
             vr_input,
             vr_ctx,
+            media_service,
             cleaned_up: false,
         };
         Ok((resources, monitors, state))

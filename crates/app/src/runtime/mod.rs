@@ -169,6 +169,7 @@ pub fn run(opts: CliOptions) -> Result<(), AppError> {
             frame_index,
             &res.vr_input,
             &res.vr_ctx,
+            &res.media_service,
         );
 
         res.capture_hub
