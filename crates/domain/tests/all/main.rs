@@ -14,6 +14,8 @@ mod desktop_bar_occlusion_and_limit_tests;
 mod gather_picker_tests;
 mod geometry_and_scroll_edge_cases;
 mod grab_facing_hmd_tests;
+mod grab_hmd_roll_edge_tests;
+mod grab_hmd_roll_tests;
 mod grab_smoothing_tests;
 mod hand_action_scope_tests;
 mod hand_switch_and_entry_guard_tests;

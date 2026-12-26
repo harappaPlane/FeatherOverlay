@@ -1,4 +1,4 @@
-mod common;
+use crate::common;
 #[rustfmt::skip]
 mod grab_hmd_roll {
 use super::common::{aim_at_keyboard_key, single_monitor};
