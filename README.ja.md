@@ -1,4 +1,8 @@
-# vr-overlay
+<p align="center">
+  <img src="assets/logo/banner.png" alt="FeatherOverlay — A lightweight desktop overlay for SteamVR" width="760">
+</p>
+
+# FeatherOverlay (vr-overlay)
 
 [English](README.md) | 日本語
 
