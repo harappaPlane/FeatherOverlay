@@ -76,3 +76,90 @@ pub(crate) fn unix_now_100ns() -> i64 {
         Err(_) => 0,
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const RAW_POSITION_100NS: i64 = 50_000_000;
+
+    fn update(has_session: bool, is_playing: bool, last_updated: i64) -> SessionUpdate {
+        SessionUpdate {
+            has_session,
+            is_playing,
+            can_seek: true,
+            start_100ns: 0,
+            end_100ns: 120 * 10_000_000,
+            raw_position_100ns: RAW_POSITION_100NS,
+            last_updated_unix_100ns: last_updated,
+            title: String::new(),
+            artist: String::new(),
+            artwork_rgba_pm: None,
+        }
+    }
+
+    #[test]
+    fn max_timeline_advance_is_one_hour() {
+        assert_eq!(MAX_TIMELINE_ADVANCE_100NS, 36_000_000_000);
+    }
+
+    #[test]
+    fn unix_now_is_in_sane_range() {
+        let now = unix_now_100ns();
+        assert!(now > 17_000_000_000_000_000);
+        assert!(now < 40_000_000_000_000_000);
+    }
+
+    #[test]
+    fn no_session_returns_raw_position() {
+        let now = unix_now_100ns();
+        let item = update(false, true, now - 50_000_000);
+        assert_eq!(item.effective_position_100ns(), RAW_POSITION_100NS);
+    }
+
+    #[test]
+    fn paused_returns_raw_position() {
+        let now = unix_now_100ns();
+        let item = update(true, false, now - 50_000_000);
+        assert_eq!(item.effective_position_100ns(), RAW_POSITION_100NS);
+    }
+
+    #[test]
+    fn zero_last_updated_returns_raw_position() {
+        let item = update(true, true, 0);
+        assert_eq!(item.effective_position_100ns(), RAW_POSITION_100NS);
+    }
+
+    #[test]
+    fn playing_advances_by_elapsed() {
+        let now = unix_now_100ns();
+        let item = update(true, true, now - 50_000_000);
+        let eff = item.effective_position_100ns();
+        assert!(eff >= RAW_POSITION_100NS + 40_000_000);
+        assert!(eff <= RAW_POSITION_100NS + 80_000_000);
+    }
+
+    #[test]
+    fn future_timestamp_returns_raw_position() {
+        let now = unix_now_100ns();
+        let item = update(true, true, now + 100_000_000);
+        assert_eq!(item.effective_position_100ns(), RAW_POSITION_100NS);
+    }
+
+    #[test]
+    fn over_max_advance_returns_raw_position() {
+        let now = unix_now_100ns();
+        let item = update(true, true, now - (MAX_TIMELINE_ADVANCE_100NS + 10_000_000));
+        assert_eq!(item.effective_position_100ns(), RAW_POSITION_100NS);
+    }
+
+    #[test]
+    fn within_max_advance_advances_position() {
+        let now = unix_now_100ns();
+        let item = update(true, true, now - (MAX_TIMELINE_ADVANCE_100NS - 50_000_000));
+        let eff = item.effective_position_100ns();
+        let delta = eff - RAW_POSITION_100NS;
+        assert!(delta > MAX_TIMELINE_ADVANCE_100NS - 100_000_000);
+        assert!(delta <= MAX_TIMELINE_ADVANCE_100NS);
+    }
+}
