@@ -92,17 +92,6 @@ fn publish_if_changed(
         update.is_playing,
         0.0,
     );
-    meta.publish(
-        *generation,
-        MediaTickValues {
-            has_session: update.has_session,
-            is_playing: update.is_playing,
-            can_seek,
-            start_100ns: update.start_100ns,
-            end_100ns: update.end_100ns,
-            pos_100ns: effective_pos,
-        },
-    );
     let next = MediaDisplaySnapshot {
         generation: *generation,
         has_session: update.has_session,
@@ -115,6 +104,17 @@ fn publish_if_changed(
         artwork_rgba_pm: update.artwork_rgba_pm.clone(),
     };
     snapshot.store(Arc::new(next));
+    meta.publish(
+        *generation,
+        MediaTickValues {
+            has_session: update.has_session,
+            is_playing: update.is_playing,
+            can_seek,
+            start_100ns: update.start_100ns,
+            end_100ns: update.end_100ns,
+            pos_100ns: effective_pos,
+        },
+    );
     *last_update = Some(update.clone());
 }
 

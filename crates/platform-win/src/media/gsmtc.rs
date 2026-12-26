@@ -8,7 +8,6 @@ use windows::Media::Control::{
     GlobalSystemMediaTransportControlsSessionManager,
     GlobalSystemMediaTransportControlsSessionPlaybackStatus,
 };
-use windows::core::Interface;
 
 use super::compute_seek_target_100ns;
 use super::session_track::TrackedSession;
@@ -125,10 +124,7 @@ impl SessionMonitor {
         let current = self.manager.GetCurrentSession().ok();
         let same = match (&self.tracked, &current) {
             (None, None) => true,
-            (Some(tracked), Some(session)) => std::ptr::eq(
-                Interface::as_raw(&tracked.session),
-                Interface::as_raw(session),
-            ),
+            (Some(tracked), Some(session)) => tracked.session == *session,
             _ => false,
         };
         if same {

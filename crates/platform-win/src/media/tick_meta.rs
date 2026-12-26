@@ -1,4 +1,5 @@
-use std::sync::atomic::{AtomicI64, AtomicU8, AtomicU64, Ordering};
+use std::hint::spin_loop;
+use std::sync::atomic::{AtomicI64, AtomicU8, AtomicU64, Ordering, fence};
 use std::time::Instant;
 
 use domain::MediaTickState;
@@ -19,8 +20,11 @@ pub(crate) struct MediaTickValues {
     pub(crate) pos_100ns: i64,
 }
 
-/// Lock-free media timeline metadata shared between the worker and tick callers.
+/// Lock-free single-writer seqlock metadata shared between the worker and tick callers.
+///
+/// Odd `seq` denotes an in-progress write; even `seq` denotes a consistent snapshot.
 pub(crate) struct MediaTickMeta {
+    seq: AtomicU64,
     generation: AtomicU64,
     flags: AtomicU8,
     start_100ns: AtomicI64,
@@ -33,6 +37,7 @@ pub(crate) struct MediaTickMeta {
 impl MediaTickMeta {
     pub(crate) fn new() -> Self {
         Self {
+            seq: AtomicU64::new(0),
             generation: AtomicU64::new(0),
             flags: AtomicU8::new(0),
             start_100ns: AtomicI64::new(0),
@@ -53,18 +58,39 @@ impl MediaTickMeta {
         } else {
             0
         }) | (if values.can_seek { FLAG_CAN_SEEK } else { 0 });
+        let seq = self.seq.load(Ordering::Relaxed);
+        self.seq.store(seq.wrapping_add(1), Ordering::Release);
+        fence(Ordering::Release);
         self.start_100ns
-            .store(values.start_100ns, Ordering::Release);
-        self.end_100ns.store(values.end_100ns, Ordering::Release);
-        self.pos_100ns.store(values.pos_100ns, Ordering::Release);
-        self.flags.store(flags, Ordering::Release);
-        self.generation.store(generation, Ordering::Release);
-        self.updated_ms.store(self.now_ms(), Ordering::Release);
+            .store(values.start_100ns, Ordering::Relaxed);
+        self.end_100ns.store(values.end_100ns, Ordering::Relaxed);
+        self.pos_100ns.store(values.pos_100ns, Ordering::Relaxed);
+        self.flags.store(flags, Ordering::Relaxed);
+        self.generation.store(generation, Ordering::Relaxed);
+        self.updated_ms.store(self.now_ms(), Ordering::Relaxed);
+        self.seq.store(seq.wrapping_add(2), Ordering::Release);
     }
 
     pub(crate) fn poll(&self) -> MediaTickState {
-        let generation = self.generation.load(Ordering::Acquire);
-        let flags = self.flags.load(Ordering::Acquire);
+        let (generation, flags, start, end, pos, updated) = loop {
+            let s1 = self.seq.load(Ordering::Acquire);
+            if s1 & 1 != 0 {
+                spin_loop();
+                continue;
+            }
+            let generation = self.generation.load(Ordering::Relaxed);
+            let flags = self.flags.load(Ordering::Relaxed);
+            let start = self.start_100ns.load(Ordering::Relaxed);
+            let end = self.end_100ns.load(Ordering::Relaxed);
+            let pos = self.pos_100ns.load(Ordering::Relaxed);
+            let updated = self.updated_ms.load(Ordering::Relaxed);
+            fence(Ordering::Acquire);
+            let s2 = self.seq.load(Ordering::Acquire);
+            if s1 == s2 {
+                break (generation, flags, start, end, pos, updated);
+            }
+            spin_loop();
+        };
         let has_session = flags & FLAG_HAS_SESSION != 0;
         let is_playing = flags & FLAG_IS_PLAYING != 0;
         let stored_can_seek = flags & FLAG_CAN_SEEK != 0;
@@ -74,10 +100,6 @@ impl MediaTickMeta {
                 ..MediaTickState::default()
             };
         }
-        let start = self.start_100ns.load(Ordering::Acquire);
-        let end = self.end_100ns.load(Ordering::Acquire);
-        let pos = self.pos_100ns.load(Ordering::Acquire);
-        let updated = self.updated_ms.load(Ordering::Acquire);
         let elapsed_secs = self.now_ms().saturating_sub(updated) as f64 / 1000.0;
         let (timeline_seek, position_secs, duration_secs) =
             compute_timeline_state(start, end, pos, is_playing, elapsed_secs);
