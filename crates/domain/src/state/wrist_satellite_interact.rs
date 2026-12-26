@@ -93,14 +93,20 @@ pub(super) fn step_media_interaction(
         confirmed = true;
     }
 
-    if !confirmed && prev_hovered != hovered && hovered.is_some() {
+    let hover_kind_changed = match (prev_hovered, hovered) {
+        (Some(p), Some(h)) => !media_hit_matches(p, h),
+        (None, None) => false,
+        _ => true,
+    };
+    if !confirmed && hover_kind_changed && hovered.is_some() {
         emit_haptic(state, opp_hand, HapticKind::HoverTick, out);
     }
-    if state.wrist.media_hovered != hovered || state.wrist.media_pressed != pressed {
-        state.wrist.media_hovered = hovered;
-        state.wrist.media_pressed = pressed;
+    let pressed_changed = state.wrist.media_pressed != pressed;
+    if hover_kind_changed || pressed_changed {
         state.wrist.media_dirty = true;
     }
+    state.wrist.media_hovered = hovered;
+    state.wrist.media_pressed = pressed;
     state.mode = InteractionMode::WristInteracting {
         hand: opp_hand,
         hovered_btn: None,

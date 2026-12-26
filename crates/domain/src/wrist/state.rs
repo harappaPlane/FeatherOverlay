@@ -44,6 +44,7 @@ pub struct WristState {
     pub hovered_surface: Option<OverlayId>,
     pub last_satellite_rel: [Option<Affine3A>; 3],
     pub last_satellite_width: [Option<f32>; 3],
+    pub satellite_pending_show: [bool; 3],
 }
 
 impl Default for WristState {
@@ -81,6 +82,7 @@ impl Default for WristState {
             hovered_surface: None,
             last_satellite_rel: [None; 3],
             last_satellite_width: [None; 3],
+            satellite_pending_show: [false; 3],
         }
     }
 }

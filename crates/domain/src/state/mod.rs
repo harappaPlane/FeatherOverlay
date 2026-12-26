@@ -82,6 +82,7 @@ impl AppState {
     pub fn new(config: AppConfig, monitor_layout: MonitorLayout) -> Self {
         let mut wrist = WristState::default();
         wrist.media_open = config.wrist.media_player_visible;
+        wrist.media_dirty = wrist.media_open;
         Self {
             config,
             last_external_config: config,

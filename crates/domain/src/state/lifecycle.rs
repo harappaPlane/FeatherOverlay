@@ -55,7 +55,8 @@ impl AppState {
         self.high_priority_hand().is_some()
     }
 
-    /// Returns the hand that should drive the scoped scroll action set while hovering a desktop.
+    /// Returns the hand that should drive the scoped scroll action set while hovering
+    /// a desktop or scrollable wrist satellite (`WristBattery` / `WristToast`).
     #[must_use]
     pub const fn scroll_action_hand(&self) -> Option<Hand> {
         match self.mode {
@@ -64,6 +65,14 @@ impl AppState {
                 target: OverlayId::Desktop(_),
                 ..
             } => Some(hand),
+            InteractionMode::WristInteracting { hand, .. }
+                if matches!(
+                    self.wrist.hovered_surface,
+                    Some(OverlayId::WristBattery | OverlayId::WristToast)
+                ) =>
+            {
+                Some(hand)
+            }
             _ => None,
         }
     }

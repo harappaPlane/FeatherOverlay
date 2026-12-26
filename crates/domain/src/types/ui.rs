@@ -126,7 +126,7 @@ impl WristToast {
 /// 手首ウォッチ UI 上の操作ターゲット兼アクション。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum WristButtonAction {
-    // 5ボタン独立ピルドック
+    // 6ボタン独立ピルドック
     AddWindow,
     ToggleDesktop,
     ToggleKeyboard,

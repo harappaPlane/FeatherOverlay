@@ -95,9 +95,13 @@ pub(super) fn update_wrist_and_raycast(
     }
 
     let rel = wrist::wrist_relative_transform(&state.config.wrist);
-    if state.wrist.last_rel_transform != Some(rel) || state.wrist.last_hand != Some(wrist_hand) {
+    let hand_changed = state.wrist.last_hand != Some(wrist_hand);
+    if state.wrist.last_rel_transform != Some(rel) || hand_changed {
         state.wrist.last_rel_transform = Some(rel);
         state.wrist.last_hand = Some(wrist_hand);
+        if hand_changed {
+            state.wrist.last_satellite_rel = [None; 3];
+        }
         out.push(AppCommand::SetOverlayTransformTrackedDevice {
             target: OverlayId::Wrist,
             role: hand_role(wrist_hand),

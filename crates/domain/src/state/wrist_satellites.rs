@@ -94,15 +94,13 @@ fn step_one(
         eased = anim.eased();
     }
     if step.show_overlay {
-        out.push(AppCommand::SetOverlayVisible {
-            target,
-            visible: true,
-        });
+        state.wrist.satellite_pending_show[idx] = true;
     }
     if let Some(alpha) = step.emit_alpha {
         out.push(AppCommand::SetOverlayAlpha { target, alpha });
     }
     if step.hide_overlay {
+        state.wrist.satellite_pending_show[idx] = false;
         out.push(AppCommand::SetOverlayVisible {
             target,
             visible: false,
@@ -156,6 +154,7 @@ pub(super) fn reset_on_wrist_hidden(state: &mut AppState, out: &mut CommandBuffe
         anim_mut(state, idx).reset_hidden();
         state.wrist.last_satellite_rel[idx] = None;
         state.wrist.last_satellite_width[idx] = None;
+        state.wrist.satellite_pending_show[idx] = false;
         if was_visible {
             out.push(AppCommand::SetOverlayVisible {
                 target,
