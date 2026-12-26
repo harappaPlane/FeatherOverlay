@@ -146,6 +146,7 @@ impl VrInputAdapter {
             right,
             batteries,
             incoming_toast: None,
+            media: domain::MediaTickState::default(),
         })
     }
 

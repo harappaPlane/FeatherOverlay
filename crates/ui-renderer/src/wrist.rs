@@ -2,14 +2,14 @@ use domain::{
     AppState, DeviceBattery, Hand, KeyboardLayoutKind, KeyboardSize, MAX_TRACKED_DEVICES,
     ThemeName, ThemePalette, WRIST_CARD_RADIUS_PX, WRIST_DOCK_PLATE_RECT,
     WRIST_EXPANDED_PLATE_RECT, WRIST_TEX_HEIGHT, WRIST_TEX_WIDTH, WRIST_UPPER_PLATE_RECT,
-    WallClockKey, WristButtonAction, WristToast, WristView,
+    WallClockKey, WristButtonAction, WristView,
 };
 
 use crate::{DirtyRect, FontCache, GlassSurface, RectF, RenderOutput};
 
 mod diff;
 mod home;
-mod text;
+pub(crate) mod text;
 mod views;
 
 fn rect_from_tuple((x, y, w, h): (u32, u32, u32, u32)) -> RectF {
@@ -23,7 +23,8 @@ pub struct WristRenderSnapshot {
     pub view: WristView,
     pub hovered: Option<WristButtonAction>,
     pub pressed: Option<WristButtonAction>,
-    pub active_toast: Option<WristToast>,
+    pub media_player_visible: bool,
+    pub battery_detail_open: bool,
     pub batteries: [DeviceBattery; MAX_TRACKED_DEVICES],
     pub desktop_visible: bool,
     pub keyboard_visible: bool,
@@ -48,7 +49,8 @@ impl WristRenderSnapshot {
             view: state.wrist.view,
             hovered: state.wrist.hovered_btn,
             pressed: state.wrist.pressed_btn,
-            active_toast: state.wrist.active_toast(),
+            media_player_visible: state.wrist.media_open,
+            battery_detail_open: state.wrist.battery_open,
             batteries: state.wrist.last_batteries,
             desktop_visible: state.is_desktop_visible(),
             keyboard_visible: state.keyboard_visible,
@@ -65,7 +67,7 @@ impl WristRenderSnapshot {
     }
 }
 
-/// Offscreen `tiny-skia` renderer for the wrist watch overlay (`512 x 620`).
+/// Offscreen `tiny-skia` renderer for the wrist watch overlay (`512 x 544`).
 pub struct WristRenderer {
     surface: GlassSurface,
     last_snapshot: Option<WristRenderSnapshot>,
@@ -80,11 +82,11 @@ impl Default for WristRenderer {
 }
 
 impl WristRenderer {
-    /// Creates a new `512 x 620` glass surface renderer.
+    /// Creates a new `512 x 544` glass surface renderer.
     #[must_use]
     pub fn new() -> Self {
         let surface = GlassSurface::new(WRIST_TEX_WIDTH, WRIST_TEX_HEIGHT)
-            .expect("512x620 wrist surface dimensions are valid");
+            .expect("512x544 wrist surface dimensions are valid");
         Self {
             surface,
             last_snapshot: None,
@@ -163,7 +165,7 @@ impl WristRenderer {
                     palette,
                 );
             }
-            WristView::BatteryDetail | WristView::QuickSettings => {
+            WristView::QuickSettings => {
                 self.surface.draw_base_glass_panel(
                     rect_from_tuple(WRIST_EXPANDED_PLATE_RECT),
                     WRIST_CARD_RADIUS_PX,
@@ -174,13 +176,9 @@ impl WristRenderer {
         self.surface.reset_work_from_base();
         match snap.view {
             WristView::Home => home::draw_home(&mut self.surface, snap, palette, fonts),
-            WristView::BatteryDetail => {
-                views::draw_battery_detail(&mut self.surface, snap, palette, fonts);
-            }
             WristView::QuickSettings => {
                 views::draw_quick_settings(&mut self.surface, snap, palette, fonts);
             }
         }
-        home::draw_toast(&mut self.surface, snap, palette, fonts);
     }
 }

@@ -115,7 +115,7 @@ impl BatteryPoller {
 
     /// Maps cached entries into the fixed-size `FrameInput::batteries` array.
     ///
-    /// Slot layout: `0 = Hmd`, `1 = LeftController`, `2 = RightController`, `3..8 = Trackers`.
+    /// Slot layout: `0 = Hmd`, `1 = LeftController`, `2 = RightController`, `3..16 = Trackers`.
     #[must_use]
     pub fn to_frame_batteries(&self) -> [DeviceBattery; MAX_TRACKED_DEVICES] {
         let mut arr = [DeviceBattery::default(); MAX_TRACKED_DEVICES];
