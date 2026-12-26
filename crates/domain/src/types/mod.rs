@@ -16,10 +16,10 @@ pub const MAX_DESKTOP_WINDOWS: usize = 8;
 pub const MAX_MONITORS: usize = 8;
 
 /// Maximum number of tracked OpenVR devices reported in `FrameInput`.
-pub const MAX_TRACKED_DEVICES: usize = 8;
+pub const MAX_TRACKED_DEVICES: usize = 16;
 
 /// Pre-allocated capacity for the per-tick command buffer (supports 8-window batch ops).
-pub const INITIAL_COMMAND_CAPACITY: usize = 192;
+pub const INITIAL_COMMAND_CAPACITY: usize = 224;
 
 /// Maximum length of the laser pointer ray and fixed rigid quad (meters).
 pub const MAX_RAY_LENGTH: f32 = 4.0;
@@ -37,6 +37,9 @@ pub enum OverlayId {
     DesktopBar(WindowId),
     Keyboard,
     Wrist,
+    WristMedia,
+    WristBattery,
+    WristToast,
 }
 
 /// Controller or wrist-mount handedness.

@@ -113,11 +113,7 @@ fn wrist_gaze_hysteresis_hit_tests_and_quick_settings() {
         &cfg.wrist
     ));
 
-    for view in [
-        WristView::Home,
-        WristView::BatteryDetail,
-        WristView::QuickSettings,
-    ] {
+    for view in [WristView::Home, WristView::QuickSettings] {
         for btn in wrist_buttons_for_view(view) {
             assert_eq!(
                 hit_test_wrist(Vec2::new(btn.u_min, btn.v_min), view),
@@ -132,7 +128,7 @@ fn wrist_gaze_hysteresis_hit_tests_and_quick_settings() {
         assert_eq!(hit_test_wrist(Vec2::new(1.1, 0.5), view), None);
     }
     assert_eq!(hit_test_wrist(Vec2::new(0.5, 0.2), WristView::Home), None);
-    let gap = Vec2::new(0.5, 386.0 / 620.0);
+    let gap = Vec2::new(0.5, 310.0 / 544.0);
     assert!(!is_wrist_opaque_uv(gap, WristView::Home));
     assert_eq!(hit_test_wrist(gap, WristView::Home), None);
 

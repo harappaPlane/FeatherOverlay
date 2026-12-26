@@ -1,12 +1,12 @@
 use glam::Vec3;
 
 use crate::commands::{AppCommand, CommandBuffer};
-use crate::math::{self, RayHit};
-use crate::types::{DeviceRole, FrameInput, Hand, LaserVisual, OverlayId, WallClockKey};
-use crate::wrist::{self, WRIST_ASPECT_RATIO};
+use crate::math::RayHit;
+use crate::types::{DeviceRole, FrameInput, Hand, MediaTickState, OverlayId, WallClockKey};
+use crate::wrist;
 
-use super::wrist_interact;
-use super::{AppState, InteractionMode, wrist_grab};
+use super::wrist_satellite_interact;
+use super::{AppState, InteractionMode, wrist_satellite_emit, wrist_satellites};
 
 pub(super) fn hand_role(hand: Hand) -> DeviceRole {
     match hand {
@@ -15,16 +15,34 @@ pub(super) fn hand_role(hand: Hand) -> DeviceRole {
     }
 }
 
-/// Updates wrist visibility, tracked-device transform, and returns opposite-hand hit if intersecting.
+fn track_media_state(state: &mut AppState, media: MediaTickState) {
+    let last = state.wrist.last_media;
+    if media.generation != last.generation
+        || media.has_session != last.has_session
+        || media.is_playing != last.is_playing
+        || media.can_seek != last.can_seek
+        || media.duration_secs != last.duration_secs
+    {
+        state.wrist.media_dirty = true;
+        state.wrist.media_seek_only_dirty = false;
+        state.wrist.last_media = media;
+    } else if media.is_playing && media.position_secs != last.position_secs {
+        state.wrist.media_seek_only_dirty = true;
+        state.wrist.last_media = media;
+    }
+}
+
+/// Updates wrist visibility, tracked-device transform, satellites, and returns
+/// the closest opposite-hand hit among Wrist and active satellites.
 pub(super) fn update_wrist_and_raycast(
     state: &mut AppState,
     input: &FrameInput,
     wall_clock: Option<WallClockKey>,
     out: &mut CommandBuffer,
-) -> Option<(Hand, RayHit)> {
+) -> Option<(Hand, OverlayId, RayHit)> {
     let wrist_hand = state.config.wrist.hand;
     let attached = state.controller(input, wrist_hand);
-    let hmd_pos = glam::Vec3::from(input.hmd_pose.translation);
+    let hmd_pos = Vec3::from(input.hmd_pose.translation);
 
     let force_visible = matches!(
         state.mode,
@@ -64,12 +82,13 @@ pub(super) fn update_wrist_and_raycast(
                 target: OverlayId::Wrist,
                 visible: false,
             });
+            wrist_satellites::reset_on_wrist_hidden(state, out);
         }
     }
     if let Some(toast) = input.incoming_toast {
         state.wrist.push_toast(toast, input.now_ms);
     }
-    state.wrist.tick_timers(input.now_ms);
+    track_media_state(state, input.media);
 
     if !next_visible {
         return None;
@@ -108,8 +127,12 @@ pub(super) fn update_wrist_and_raycast(
     }
     if wrist::batteries_changed(&state.wrist.last_batteries, &input.batteries) {
         state.wrist.last_batteries = input.batteries;
+        state.wrist.clamp_battery_scroll();
         state.wrist.dirty = true;
+        state.wrist.battery_dirty = true;
     }
+
+    wrist_satellites::step_wrist_satellites(state, wrist_hand, rel, width, input.dt_secs, out);
 
     let opp_hand = wrist_hand.other();
     let opp = state.controller(input, opp_hand);
@@ -118,69 +141,21 @@ pub(super) fn update_wrist_and_raycast(
     }
     let world = wrist_world?;
     let (origin, dir) = state.controller_ray_for(opp_hand, opp);
-    let w = state.config.wrist.width_meters;
-    let h = w / WRIST_ASPECT_RATIO;
-    let hit = math::ray_intersect_overlay(origin, dir, world, w, h)?;
-    if !wrist::is_wrist_opaque_uv(hit.uv, state.wrist.view) {
-        return None;
-    }
-    Some((opp_hand, hit))
-}
-
-/// Handles a wrist hit tick: clears keyboard hover, steps wrist interaction, and computes laser.
-pub(super) fn step_wrist_hit(
-    state: &mut AppState,
-    opp_hand: Hand,
-    hit: RayHit,
-    input: &FrameInput,
-    trigger_rising: bool,
-    out: &mut CommandBuffer,
-) -> LaserVisual {
-    let opp = *state.controller(input, opp_hand);
-    state.pointer.scroll_accum = 0.0;
-    if state.grab_rising(opp_hand, &opp) {
-        wrist_grab::start_wrist_grab(state, opp_hand, &opp, input, out);
-        return LaserVisual::default();
-    }
-    let kb_layout = state.keyboard_layout();
-    state.keyboard.update_hover(kb_layout, None, out);
-    let hand_switched = wrist_interact::step_wrist_interaction(
-        state,
-        opp_hand,
-        hit,
-        &opp,
-        trigger_rising,
-        input.hmd_pose,
-        input.now_ms,
-        out,
-    );
-    if hand_switched {
-        return LaserVisual::default();
-    }
-    let (origin, dir) = state.controller_ray_for(opp_hand, &opp);
-    math::compute_laser_visual(
-        origin,
-        dir,
-        Vec3::from(input.hmd_pose.translation),
-        Some(hit),
-    )
+    super::wrist_raycast::raycast_wrist_surfaces(state, opp_hand, origin, dir, world)
 }
 
 /// Clears residual hover/press state when wrist interaction is not active this tick.
 pub(super) fn clear_wrist_interaction(state: &mut AppState) {
-    if state.wrist.hovered_btn.is_some() || state.wrist.pressed_btn.is_some() {
-        state.wrist.hovered_btn = None;
-        state.wrist.pressed_btn = None;
-        state.wrist.dirty = true;
-    }
+    wrist_satellite_interact::clear_all_wrist_hover(state);
 }
 
-/// Flushes a pending `RedrawWristUi` command when wrist state is dirty and visible.
+/// Flushes pending wrist and satellite redraw/visibility commands.
 pub(super) fn flush_wrist_redraw(state: &mut AppState, out: &mut CommandBuffer) {
     if state.wrist.visible && state.wrist.dirty {
         state.wrist.dirty = false;
         out.push(AppCommand::RedrawWristUi);
     }
+    wrist_satellite_emit::flush_satellite_redraws(state, out);
     if state.wrist.visible && state.wrist.pending_show {
         state.wrist.pending_show = false;
         out.push(AppCommand::SetOverlayVisible {

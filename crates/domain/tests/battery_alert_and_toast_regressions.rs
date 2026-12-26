@@ -27,7 +27,7 @@ fn evaluate_latches_only_returned_slot_and_still_clears_recovered_slots() {
         tracker.evaluate(&bats),
         Some(WristToast::low_battery(DeviceRole::LeftController, 18))
     );
-    assert_eq!(tracker.notified_mask(), 1_u8 << 1);
+    assert_eq!(tracker.notified_mask(), 1_u16 << 1);
     assert!(tracker.is_notified(1) && !tracker.is_notified(2));
 
     // Slot 1 recovers while slot 2 is still unnotified: slot 1 clears and slot 2 fires.
@@ -36,12 +36,12 @@ fn evaluate_latches_only_returned_slot_and_still_clears_recovered_slots() {
         tracker.evaluate(&bats),
         Some(WristToast::low_battery(DeviceRole::RightController, 17))
     );
-    assert_eq!(tracker.notified_mask(), 1_u8 << 2);
+    assert_eq!(tracker.notified_mask(), 1_u16 << 2);
     assert!(!tracker.is_notified(1) && tracker.is_notified(2));
 
     // Subsequent call with no new low slots returns None without disturbing slot 2 latch.
     assert_eq!(tracker.evaluate(&bats), None);
-    assert_eq!(tracker.notified_mask(), 1_u8 << 2);
+    assert_eq!(tracker.notified_mask(), 1_u16 << 2);
 
     // Slot 1 dropping again fires because its latch was cleared on the previous evaluate.
     bats[1] = battery(0.15, false);
@@ -49,11 +49,11 @@ fn evaluate_latches_only_returned_slot_and_still_clears_recovered_slots() {
         tracker.evaluate(&bats),
         Some(WristToast::low_battery(DeviceRole::LeftController, 15))
     );
-    assert_eq!(tracker.notified_mask(), (1_u8 << 1) | (1_u8 << 2));
+    assert_eq!(tracker.notified_mask(), (1_u16 << 1) | (1_u16 << 2));
 }
 
 #[test]
-fn toast_arriving_on_visible_to_hidden_transition_stays_pending_until_next_view() {
+fn toast_arriving_on_visible_to_hidden_transition_stays_queued_until_shown() {
     let cfg = wrist_cfg_zero_offset();
     let mut state = AppState::new(cfg, single_monitor());
     let mut cmds = new_command_buffer();
@@ -76,38 +76,58 @@ fn toast_arriving_on_visible_to_hidden_transition_stays_pending_until_next_view(
         target: OverlayId::Wrist,
         visible: false,
     }));
-    assert_eq!(state.wrist.pending_toast, Some(incoming));
-    assert_eq!(state.wrist.active_toast(), None);
-    assert_eq!(state.wrist.active_toast_started_ms, None);
+    assert_eq!(state.wrist.toast_list.len(), 1);
+    assert_eq!(
+        state.wrist.toast_list.entry_at(0).map(|e| e.toast),
+        Some(incoming)
+    );
 
-    // Staying hidden for > 6 seconds must NOT expire the unshown toast.
+    // Staying hidden for > 6 seconds must NOT expire the queued toast.
     hidden_frame.incoming_toast = None;
     for now in [1_000_u64, 6_500, 12_000] {
         hidden_frame.now_ms = now;
         state.tick(&hidden_frame, &cfg, &mut cmds);
         assert!(!state.wrist.visible);
-        assert_eq!(state.wrist.pending_toast, Some(incoming));
-        assert_eq!(state.wrist.active_toast(), None);
-        assert_eq!(state.wrist.active_toast_started_ms, None);
+        assert_eq!(state.wrist.toast_list.len(), 1);
+        assert_eq!(
+            state.wrist.toast_list.entry_at(0).map(|e| e.toast),
+            Some(incoming)
+        );
     }
 
-    // Looking at the wrist again starts the 6-second display timer from that tick.
-    let mut shown_frame = wrist_frame(15_000, left, ray_missing_all());
-    state.tick(&shown_frame, &cfg, &mut cmds);
-    assert!(state.wrist.visible);
-    assert_eq!(state.wrist.active_toast(), Some(incoming));
-    assert_eq!(state.wrist.active_toast_started_ms, Some(15_000));
-    assert!(cmds.contains(&AppCommand::RedrawWristUi));
+    // Looking at the wrist again shows the queued toast and keeps it indefinitely.
+    let mut redrew = false;
+    let mut t = 15_000_u64;
+    for _ in 0..20 {
+        let shown_frame = wrist_frame(t, left, ray_missing_all());
+        state.tick(&shown_frame, &cfg, &mut cmds);
+        assert!(state.wrist.visible);
+        redrew |= cmds.contains(&AppCommand::RedrawWristToast);
+        t += 11;
+    }
+    assert!(
+        redrew,
+        "queued toast must trigger RedrawWristToast when shown"
+    );
+    assert_eq!(state.wrist.toast_list.len(), 1);
+    assert_eq!(
+        state.wrist.toast_list.entry_at(0).map(|e| e.toast),
+        Some(incoming)
+    );
 
-    shown_frame.now_ms = 20_999;
-    state.tick(&shown_frame, &cfg, &mut cmds);
-    assert_eq!(state.wrist.active_toast(), Some(incoming));
-
-    shown_frame.now_ms = 21_000;
-    state.tick(&shown_frame, &cfg, &mut cmds);
-    assert_eq!(state.wrist.active_toast(), None);
-    assert_eq!(state.wrist.pending_toast, None);
-    assert!(cmds.contains(&AppCommand::RedrawWristUi));
+    for _ in 0..5 {
+        t += 10_000;
+        let shown_frame = wrist_frame(t, left, ray_missing_all());
+        state.tick(&shown_frame, &cfg, &mut cmds);
+        assert_eq!(state.wrist.toast_list.len(), 1);
+        assert_eq!(
+            state.wrist.toast_list.entry_at(0).map(|e| e.toast),
+            Some(incoming)
+        );
+    }
+    assert!(state.wrist.toast_list.clear_all());
+    assert!(state.wrist.toast_list.is_empty());
+    assert!(!state.wrist.toast_list.clear_all());
 }
 
 #[test]

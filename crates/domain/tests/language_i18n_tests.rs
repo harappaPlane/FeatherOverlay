@@ -72,16 +72,16 @@ fn language_defaults_toggle_codes_and_toml_serde_round_trip() {
 #[test]
 fn quick_settings_seven_row_layout_hits_language_without_overlap() {
     assert_eq!(QUICK_SETTINGS_ROW_COUNT, 7);
-    assert_eq!(QUICK_SETTINGS_ROW_Y_START, 154);
+    assert_eq!(QUICK_SETTINGS_ROW_Y_START, 78);
     assert_eq!(QUICK_SETTINGS_ROW_STRIDE, 62);
     assert_eq!(QUICK_SETTINGS_ROW_HEIGHT, 52);
     assert_eq!(QUICK_SETTINGS_BUTTONS.len(), 10);
-    assert_eq!(WRIST_EXPANDED_PLATE_RECT, (0, 76, 512, 528));
+    assert_eq!(WRIST_EXPANDED_PLATE_RECT, (0, 0, 512, 528));
     let lang = QUICK_SETTINGS_BUTTONS
         .iter()
         .find(|d| d.action == ToggleLanguage)
         .expect("ToggleLanguage row");
-    assert_eq!(button_px_rect(lang), (340, 526, 152, 52));
+    assert_eq!(button_px_rect(lang), (340, 450, 152, 52));
     assert_eq!(
         hit_test_wrist(center_uv(lang), WristView::QuickSettings),
         Some(ToggleLanguage)

@@ -22,7 +22,13 @@ mod window_actions;
 mod windows;
 mod wrist_actions;
 mod wrist_grab;
+mod wrist_hit_step;
 mod wrist_interact;
+mod wrist_raycast;
+mod wrist_satellite_emit;
+mod wrist_satellite_interact;
+mod wrist_satellites;
+mod wrist_scroll;
 mod wrist_step;
 
 use glam::{Affine3A, Vec3};
@@ -74,6 +80,8 @@ impl AppState {
     /// Creates a new [`AppState`] starting with zero desktop windows (XSOverlay-style idle start).
     #[must_use]
     pub fn new(config: AppConfig, monitor_layout: MonitorLayout) -> Self {
+        let mut wrist = WristState::default();
+        wrist.media_open = config.wrist.media_player_visible;
         Self {
             config,
             last_external_config: config,
@@ -96,7 +104,7 @@ impl AppState {
             grab_rearm: [false; 2],
             pointer: PointerState::default(),
             keyboard: KeyboardState::default(),
-            wrist: WristState::default(),
+            wrist,
             pointer_filters: [PointerFilter::default(); 2],
             filtered_rays: [None; 2],
             last_high_priority: false,

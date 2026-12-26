@@ -1,11 +1,13 @@
 use crate::commands::CommandBuffer;
 use crate::config::AppConfig;
 use crate::math;
-use crate::types::{FrameInput, Hand, LaserVisual, WallClockKey, WristView};
+use crate::types::{FrameInput, Hand, LaserVisual, WallClockKey};
 
 use super::helpers::hand_idx;
 use super::lifecycle::edges_of;
-use super::{AppState, InteractionMode, bar_drag, bar_step, wrist_grab, wrist_step};
+use super::{
+    AppState, InteractionMode, bar_drag, bar_step, wrist_grab, wrist_hit_step, wrist_step,
+};
 
 impl AppState {
     fn update_pointer_filters(&mut self, input: &FrameInput) {
@@ -58,14 +60,15 @@ impl AppState {
         ) {
             laser = bar_drag::step_active_opacity_drag(self, input, out);
         } else {
-            if let Some((opp_hand, hit)) = wrist_hit {
+            if let Some((opp_hand, target, hit)) = wrist_hit {
                 let opp = *self.controller(input, opp_hand);
                 let opp_idx = hand_idx(opp_hand);
                 if self.active_hand == opp_hand {
                     wrist_active = true;
-                    laser = wrist_step::step_wrist_hit(
+                    laser = wrist_hit_step::step_wrist_hit(
                         self,
                         opp_hand,
+                        target,
                         hit,
                         input,
                         trigger_rising[opp_idx],
@@ -79,7 +82,9 @@ impl AppState {
                     } else if trigger_rising[opp_idx] {
                         self.active_hand = opp_hand;
                         wrist_active = true;
-                        laser = wrist_step::step_wrist_hit(self, opp_hand, hit, input, false, out);
+                        laser = wrist_hit_step::step_wrist_hit(
+                            self, opp_hand, target, hit, input, false, out,
+                        );
                     }
                 }
             }
@@ -93,11 +98,6 @@ impl AppState {
         }
 
         if !wrist_active {
-            if self.wrist.view == WristView::BatteryDetail
-                && (trigger_rising[0] || trigger_rising[1])
-            {
-                self.wrist.close_battery_detail();
-            }
             wrist_step::clear_wrist_interaction(self);
         }
         wrist_step::flush_wrist_redraw(self, out);

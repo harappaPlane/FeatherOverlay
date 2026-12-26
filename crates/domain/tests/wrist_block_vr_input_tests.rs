@@ -19,8 +19,8 @@ fn center_uv(def: &domain::WristButtonDef) -> Vec2 {
 fn quick_settings_seven_row_layout_contains_block_vr_input_without_overlap() {
     assert_eq!(QUICK_SETTINGS_ROW_COUNT, 7);
     let (rx, ry, rw, rh) = WRIST_EXPANDED_PLATE_RECT;
-    assert_eq!((rx, ry, rw, rh), (0, 76, 512, 528));
-    assert_eq!(ry + rh, 604);
+    assert_eq!((rx, ry, rw, rh), (0, 0, 512, 528));
+    assert_eq!(ry + rh, 528);
 
     let target = QUICK_SETTINGS_BUTTONS
         .iter()

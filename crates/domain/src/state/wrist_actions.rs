@@ -1,7 +1,7 @@
 use glam::Affine3A;
 
 use crate::commands::{AppCommand, CommandBuffer, emit_haptic};
-use crate::types::{Hand, HapticKind, OverlayId, WristButtonAction, WristView};
+use crate::types::{Hand, HapticKind, OverlayId, WristButtonAction};
 use crate::wrist;
 
 use super::AppState;
@@ -12,7 +12,7 @@ pub(super) fn execute_wrist_action(
     hand: Hand,
     action: WristButtonAction,
     hmd_pose: Affine3A,
-    now_ms: u64,
+    _now_ms: u64,
     out: &mut CommandBuffer,
 ) {
     if action == WristButtonAction::AddWindow && !state.can_add_window() {
@@ -34,13 +34,16 @@ pub(super) fn execute_wrist_action(
                 state.set_keyboard_visible(true, out);
             }
         }
+        WristButtonAction::ToggleMediaPlayer => {
+            state.wrist.toggle_media_player();
+            state.config.wrist.media_player_visible = state.wrist.media_open;
+            state.wrist.dirty = true;
+            state.wrist.media_dirty = true;
+            out.push(AppCommand::SaveConfigAsync);
+        }
         WristButtonAction::ToggleQuickSettings => state.wrist.toggle_quick_settings(),
         WristButtonAction::ToggleBatteryDetail => {
-            if state.wrist.view == WristView::BatteryDetail {
-                state.wrist.close_battery_detail();
-            } else {
-                state.wrist.open_battery_detail(now_ms);
-            }
+            state.wrist.toggle_battery_detail();
         }
         WristButtonAction::CycleTheme => {
             state.wrist.dirty = true;

@@ -9,10 +9,13 @@ use super::zero_alloc_wrist::run_wrist_scenarios;
 #[derive(Default, Debug)]
 pub struct Fired {
     pub base: [usize; 16],
-    pub detail_opened: usize,
-    pub detail_auto_closed: usize,
+    pub battery_opened: usize,
+    pub battery_closed: usize,
+    pub media_toggled: usize,
+    pub media_closed: usize,
     pub toast_shown: usize,
     pub toast_cleared: usize,
+    pub toast_dismissed: usize,
     pub cycle_theme: usize,
     pub reduce_transparency: usize,
     pub cycle_keyboard_size: usize,
@@ -32,10 +35,13 @@ impl Fired {
     #[must_use]
     pub fn all_positive(&self) -> bool {
         self.base.iter().all(|&n| n > 0)
-            && self.detail_opened > 0
-            && self.detail_auto_closed > 0
+            && self.battery_opened > 0
+            && self.battery_closed > 0
+            && self.media_toggled > 0
+            && self.media_closed > 0
             && self.toast_shown > 0
             && self.toast_cleared > 0
+            && self.toast_dismissed > 0
             && self.cycle_theme > 0
             && self.reduce_transparency > 0
             && self.cycle_keyboard_size > 0

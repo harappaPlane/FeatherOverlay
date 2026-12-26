@@ -11,8 +11,7 @@ use domain::WristButtonAction::{AdjustDiagonal, ToggleQuickSettings};
 use domain::WristView::QuickSettings;
 use domain::wrist::{hit_test_wrist, wrist_world_transform};
 use domain::{
-    AppCommand, AppConfig, AppState, CommandBuffer, OPACITY_SLIDER_HIT_PX, WRIST_TEX_HEIGHT,
-    WRIST_TEX_WIDTH,
+    AppCommand, AppConfig, AppState, CommandBuffer, OPACITY_SLIDER_HIT_PX, QUICK_SETTINGS_BUTTONS,
 };
 use glam::Vec2;
 
@@ -97,9 +96,13 @@ fn unsampled_release_and_disable_exit_wrist_grab_with_save() {
 
 #[test]
 fn quick_settings_minus_button_returns_negative_action_and_decreases_diagonal() {
+    let minus = QUICK_SETTINGS_BUTTONS
+        .iter()
+        .find(|b| b.action == AdjustDiagonal(-1))
+        .expect("minus button");
     let minus_uv = Vec2::new(
-        (240.0 + 312.0) * 0.5 / WRIST_TEX_WIDTH as f32,
-        (278.0 + 330.0) * 0.5 / WRIST_TEX_HEIGHT as f32,
+        (minus.u_min + minus.u_max) * 0.5,
+        (minus.v_min + minus.v_max) * 0.5,
     );
     let hit = hit_test_wrist(minus_uv, QuickSettings);
     assert_eq!(hit, Some(AdjustDiagonal(-1)));

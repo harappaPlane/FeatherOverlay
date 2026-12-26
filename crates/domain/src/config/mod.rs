@@ -143,6 +143,7 @@ pub struct WristConfig {
     pub show_angle_deg: f32,
     pub hide_angle_deg: f32,
     pub battery_poll_sec: u64,
+    pub media_player_visible: bool,
 }
 
 impl Default for WristConfig {
@@ -160,6 +161,7 @@ impl Default for WristConfig {
             show_angle_deg: 50.0,
             hide_angle_deg: 65.0,
             battery_poll_sec: 15,
+            media_player_visible: false,
         }
     }
 }

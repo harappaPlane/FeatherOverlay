@@ -7,7 +7,7 @@ use common::{
 use domain::wrist::wrist_world_transform;
 use domain::{
     AppCommand, AppState, DeviceBattery, Hand, InteractionMode, KeyboardLayoutKind, KeyboardSize,
-    OverlayId, WristButtonAction, WristView, new_command_buffer,
+    MAX_TRACKED_DEVICES, OverlayId, WristButtonAction, WristView, new_command_buffer,
 };
 
 #[test]
@@ -52,7 +52,7 @@ fn wrist_priority_raycast_os_isolation_and_diff_redraws() {
     assert!(cmds.contains(&AppCommand::RedrawWristUi));
 
     // Battery change -> RedrawWristUi.
-    let mut batteries = [DeviceBattery::default(); 8];
+    let mut batteries = [DeviceBattery::default(); MAX_TRACKED_DEVICES];
     batteries[0] = DeviceBattery {
         present: true,
         level: 0.75,

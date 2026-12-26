@@ -117,7 +117,7 @@ fn charging_absent_and_non_finite_levels_never_fire_and_clear_latch() {
 }
 
 #[test]
-fn all_eight_slots_map_to_roles_and_multi_device_triggers_fire_together() {
+fn all_sixteen_slots_map_to_roles_and_multi_device_triggers_fire_together() {
     let expected_roles = [
         DeviceRole::Hmd,
         DeviceRole::LeftController,
@@ -127,6 +127,14 @@ fn all_eight_slots_map_to_roles_and_multi_device_triggers_fire_together() {
         DeviceRole::Tracker(2),
         DeviceRole::Tracker(3),
         DeviceRole::Tracker(4),
+        DeviceRole::Tracker(5),
+        DeviceRole::Tracker(6),
+        DeviceRole::Tracker(7),
+        DeviceRole::Tracker(8),
+        DeviceRole::Tracker(9),
+        DeviceRole::Tracker(10),
+        DeviceRole::Tracker(11),
+        DeviceRole::Tracker(12),
     ];
     for (slot, expected) in expected_roles.iter().enumerate() {
         assert_eq!(device_role_for_slot(slot), Some(*expected));
@@ -135,8 +143,8 @@ fn all_eight_slots_map_to_roles_and_multi_device_triggers_fire_together() {
 
     let mut tracker = BatteryAlertTracker::new();
     let mut bats = empty_batteries();
-    for (slot, bat) in bats.iter_mut().enumerate() {
-        *bat = battery(0.10 + slot as f32 * 0.01, false);
+    for bat in &mut bats {
+        *bat = battery(0.15, false);
     }
     let toasts = tracker.evaluate_all(&bats);
     assert_eq!(toasts.len(), MAX_TRACKED_DEVICES);
@@ -145,13 +153,13 @@ fn all_eight_slots_map_to_roles_and_multi_device_triggers_fire_together() {
             toast.kind,
             ToastKind::LowBattery {
                 role: expected_roles[slot],
-                percent: 10 + slot as u8,
+                percent: 15,
             }
         );
         assert!(tracker.is_notified(slot));
     }
     assert!(!tracker.is_notified(MAX_TRACKED_DEVICES));
-    assert_eq!(tracker.notified_mask(), 0xFF);
+    assert_eq!(tracker.notified_mask(), 0xFFFF);
     assert!(tracker.evaluate_all(&bats).is_empty());
 
     // Partial clears release only their own bits, then re-fire on next drop.
@@ -159,7 +167,7 @@ fn all_eight_slots_map_to_roles_and_multi_device_triggers_fire_together() {
     bats[5] = battery(f32::NAN, false);
     assert!(tracker.evaluate_all(&bats).is_empty());
     assert!(!tracker.is_notified(2) && !tracker.is_notified(5));
-    assert_eq!(tracker.notified_mask(), !((1_u8 << 2) | (1_u8 << 5)));
+    assert_eq!(tracker.notified_mask(), !((1_u16 << 2) | (1_u16 << 5)));
 
     bats[2] = battery(0.19, false);
     bats[5] = battery(0.05, false);
@@ -179,7 +187,7 @@ fn all_eight_slots_map_to_roles_and_multi_device_triggers_fire_together() {
             percent: 5,
         }
     );
-    assert_eq!(tracker.notified_mask(), 0xFF);
+    assert_eq!(tracker.notified_mask(), 0xFFFF);
 
     // `evaluate` returns the first newly triggered toast in slot order.
     let mut single = BatteryAlertTracker::new();

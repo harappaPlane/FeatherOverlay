@@ -42,8 +42,7 @@ pub(super) fn start_wrist_grab(
         current_dist: a.current_dist,
         smoothed_pose: a.smoothed_pose,
     };
-    state.wrist.hovered_btn = None;
-    state.wrist.pressed_btn = None;
+    super::wrist_satellite_interact::clear_all_wrist_hover(state);
     state.wrist.dirty = true;
     emit_haptic(state, opp_hand, HapticKind::ButtonConfirm, out);
 }
@@ -117,4 +116,10 @@ pub(super) fn step_active_wrist_grab(
         role: hand_role(wrist_hand),
         transform: clamped_rel,
     });
+    super::wrist_satellite_emit::emit_visible_satellite_transforms(
+        state,
+        wrist_hand,
+        clamped_rel,
+        out,
+    );
 }

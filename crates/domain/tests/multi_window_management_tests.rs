@@ -38,11 +38,11 @@ fn three_monitors() -> MonitorLayout {
 #[test]
 fn starts_with_zero_windows_and_no_initial_attach_command() {
     assert_eq!(MAX_DESKTOP_WINDOWS, 8);
-    assert_eq!(INITIAL_COMMAND_CAPACITY, 192);
+    assert_eq!(INITIAL_COMMAND_CAPACITY, 224);
     let cfg = wrist_cfg_zero_offset();
     let mut state = AppState::new(cfg, three_monitors());
     let mut cmds = new_command_buffer();
-    assert!(cmds.capacity() >= 192);
+    assert!(cmds.capacity() >= 224);
     assert_eq!(state.window_count(), 0);
     assert_eq!(state.visible_window_count(), 0);
     assert!(!state.is_desktop_visible());

@@ -118,17 +118,23 @@ fn wrist_anchor_pose_falls_back_to_tip_when_raw_is_none() {
 }
 
 #[test]
-fn dock_has_five_fixed_buttons_and_excludes_switch_monitor() {
-    assert_eq!(DOCK_BUTTONS.len(), 5);
-    assert!(DOCK_BUTTONS.iter().all(|b| b.width == 80 && b.height == 80));
-    for expected in [
-        WristButtonAction::AddWindow,
-        WristButtonAction::ToggleDesktop,
-        WristButtonAction::ToggleKeyboard,
-        WristButtonAction::ResetPose,
-        WristButtonAction::ToggleQuickSettings,
-    ] {
-        assert!(DOCK_BUTTONS.iter().any(|b| b.action == expected));
+fn dock_has_six_fixed_buttons_and_excludes_switch_monitor() {
+    assert_eq!(DOCK_BUTTONS.len(), 6);
+    assert!(DOCK_BUTTONS.iter().all(|b| b.width == 72 && b.height == 80));
+    let expected = [
+        (WristButtonAction::AddWindow, 15_u32),
+        (WristButtonAction::ToggleDesktop, 97),
+        (WristButtonAction::ToggleKeyboard, 179),
+        (WristButtonAction::ResetPose, 261),
+        (WristButtonAction::ToggleMediaPlayer, 343),
+        (WristButtonAction::ToggleQuickSettings, 425),
+    ];
+    for (action, x) in expected {
+        let def = DOCK_BUTTONS
+            .iter()
+            .find(|b| b.action == action)
+            .expect("missing dock action");
+        assert_eq!((def.x, def.y, def.width, def.height), (x, 332, 72, 80));
     }
     for (i, a) in DOCK_BUTTONS.iter().enumerate() {
         for b in DOCK_BUTTONS.iter().skip(i + 1) {

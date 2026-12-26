@@ -141,7 +141,7 @@ fn opacity_step_constant_and_quantization_and_slider_drop_save() {
     assert!((saved - 0.55).abs() < 1e-4);
 }
 #[test]
-fn wrist_gaze_hysteresis_gap_passthrough_and_deferred_6s_toast() {
+fn wrist_gaze_hysteresis_gap_passthrough_and_queued_toast_no_auto_expiry() {
     let cfg = wrist_cfg_zero_offset();
     let wrist = wrist_world_transform(Affine3A::IDENTITY, &cfg.wrist);
     let at = |d: f32| Vec3::new(d.to_radians().sin(), 0.0, d.to_radians().cos());
@@ -150,7 +150,7 @@ fn wrist_gaze_hysteresis_gap_passthrough_and_deferred_6s_toast() {
     assert!(!vis(false, 51.0));
     assert!(vis(true, 64.0));
     assert!(!vis(true, 66.0));
-    let gap = Vec2::new(0.5, 386.0 / 620.0);
+    let gap = Vec2::new(0.5, 310.0 / 544.0);
     assert!(!is_wrist_opaque_uv(gap, WristView::Home));
     assert_eq!(hit_test_wrist(gap, WristView::Home), None);
     let mut state = AppState::new(cfg, dual_monitors());
@@ -169,17 +169,45 @@ fn wrist_gaze_hysteresis_gap_passthrough_and_deferred_6s_toast() {
     inject.incoming_toast = Some(toast);
     state.tick(&inject, &cfg, &mut cmds);
     assert!(!state.wrist.visible);
-    assert_eq!(state.wrist.active_toast(), None);
+    assert_eq!(state.wrist.toast_list.len(), 1);
+    assert_eq!(
+        state.wrist.toast_list.entry_at(0).map(|e| e.toast),
+        Some(toast)
+    );
     assert!(!cmds.contains(&wrist_on));
     let t0 = 200_u64;
     let visible = wrist_left_facing_hmd();
     let wf = |now| wrist_frame(now, visible, ray_missing_all());
     state.tick(&wf(t0), &cfg, &mut cmds);
     assert!(state.wrist.visible);
-    assert_eq!(state.wrist.active_toast(), Some(toast));
-    state.tick(&wf(t0 + 5_999), &cfg, &mut cmds);
-    assert_eq!(state.wrist.active_toast(), Some(toast));
+    assert_eq!(
+        state.wrist.toast_list.entry_at(0).map(|e| e.toast),
+        Some(toast)
+    );
+    let mut toast_shown = cmds.contains(&AppCommand::SetOverlayVisible {
+        target: OverlayId::WristToast,
+        visible: true,
+    });
+    for step in 1..20_u64 {
+        state.tick(&wf(t0 + 11 * step), &cfg, &mut cmds);
+        toast_shown |= cmds.contains(&AppCommand::SetOverlayVisible {
+            target: OverlayId::WristToast,
+            visible: true,
+        });
+    }
+    assert!(toast_shown, "queued toast overlay must become visible");
     state.tick(&wf(t0 + 6_000), &cfg, &mut cmds);
-    assert_eq!(state.wrist.active_toast(), None);
-    assert!(cmds.contains(&AppCommand::RedrawWristUi));
+    assert_eq!(
+        state.wrist.toast_list.entry_at(0).map(|e| e.toast),
+        Some(toast)
+    );
+    state.tick(&wf(t0 + 60_000), &cfg, &mut cmds);
+    assert_eq!(
+        state.wrist.toast_list.entry_at(0).map(|e| e.toast),
+        Some(toast),
+        "toast list must not auto-expire on a timer"
+    );
+    assert!(state.wrist.toast_list.dismiss_visible_slot(0));
+    state.tick(&wf(t0 + 60_011), &cfg, &mut cmds);
+    assert!(state.wrist.toast_list.is_empty());
 }
