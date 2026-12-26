@@ -117,14 +117,30 @@ mod tests {
         let text = "あいうえおかきくけこ";
         let mut buf = StackStr::<32>::new();
         let (out, w) = truncate_with_ellipsis(&mut fonts, ROLE, PX, text, max_width, &mut buf);
-        assert!(out.ends_with("..."), "out={out}");
-        let prefix = out.strip_suffix("...").expect("ellipsis suffix");
-        assert!(text.starts_with(prefix), "prefix={prefix}");
-        assert!(
-            prefix.chars().all(|c| c == 'あ' || c == 'い'),
-            "prefix={prefix}"
-        );
+        assert_eq!(out, "あい...");
         assert!(w > 0.0 && w <= max_width, "w={w} max={max_width}");
+    }
+
+    #[test]
+    fn exact_budget_equality_keeps_prefix_char() {
+        let mut fonts = FontCache::new();
+        let ellipsis_w = fonts.measure_text(ROLE, PX, "...");
+        let prefix = ["A", "AB", "ABC"]
+            .into_iter()
+            .find(|p| {
+                let prefix_w = fonts.measure_text(ROLE, PX, p);
+                let budget = ellipsis_w + prefix_w;
+                (budget - ellipsis_w == prefix_w)
+                    && fonts.measure_text(ROLE, PX, &format!("{p}...")) <= budget
+            })
+            .expect("a prefix preserving exact f32 budget equality");
+        let prefix_w = fonts.measure_text(ROLE, PX, prefix);
+        let max_width = ellipsis_w + prefix_w;
+        let mut buf = StackStr::<32>::new();
+        let (out, w) =
+            truncate_with_ellipsis(&mut fonts, ROLE, PX, "ABCDEFGHIJK", max_width, &mut buf);
+        assert_eq!(out, format!("{prefix}..."));
+        assert!(w > 0.0 && w <= ellipsis_w + prefix_w);
     }
 
     #[test]
