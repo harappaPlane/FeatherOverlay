@@ -1,20 +1,33 @@
 use glam::{Affine3A, Mat3, Quat, Vec3};
 
+fn try_normalize_gt(v: Vec3, min_sq: f32) -> Option<Vec3> {
+    let sq = v.length_squared();
+    if v.is_finite() && sq.is_finite() && sq > min_sq {
+        Some(v / sq.sqrt())
+    } else {
+        None
+    }
+}
+
 /// Extracts a sanitized unit up-vector (`+Y` column) from the HMD pose.
 ///
-/// Falls back to world `Vec3::Y` when the matrix is non-finite/singular or the
-/// extracted column is degenerate.
+/// Returns `None` when the matrix is non-finite, singular, mirrored, or the
+/// extracted column is degenerate or overflows.
+pub(crate) fn try_hmd_up_vector(hmd_pose: Affine3A) -> Option<Vec3> {
+    let det = hmd_pose.matrix3.determinant();
+    if !hmd_pose.matrix3.is_finite() || !det.is_finite() || det <= 1e-6 {
+        return None;
+    }
+    try_normalize_gt(Vec3::from(hmd_pose.matrix3.y_axis), 1e-6)
+}
+
+/// Extracts a sanitized unit up-vector (`+Y` column) from the HMD pose.
+///
+/// Falls back to world `Vec3::Y` when the matrix is non-finite, singular,
+/// mirrored, or the extracted column is degenerate or overflowing.
 #[must_use]
 pub fn hmd_up_vector(hmd_pose: Affine3A) -> Vec3 {
-    if !hmd_pose.matrix3.is_finite() || hmd_pose.matrix3.determinant().abs() < 1e-6 {
-        return Vec3::Y;
-    }
-    let raw_up = Vec3::from(hmd_pose.matrix3.y_axis);
-    if !raw_up.is_finite() || raw_up.length_squared() <= 1e-6 {
-        Vec3::Y
-    } else {
-        raw_up.normalize()
-    }
+    try_hmd_up_vector(hmd_pose).unwrap_or(Vec3::Y)
 }
 
 /// Computes a world-space rotation whose front normal (`+Z`) faces `hmd_pos`
@@ -22,7 +35,7 @@ pub fn hmd_up_vector(hmd_pose: Affine3A) -> Vec3 {
 ///
 /// Falls back to `fallback_rot` (normalized, or `Quat::IDENTITY` if non-finite/zero)
 /// when inputs are non-finite, `overlay_pos` is nearly coincident with `hmd_pos`,
-/// or the direction is within the near-zenith/near-nadir pole cone (~5 deg).
+/// or the direction is within the near-pole cone (~5 deg) relative to `up_hint`.
 #[must_use]
 pub fn facing_hmd_rotation_with_up(
     overlay_pos: Vec3,
@@ -30,7 +43,8 @@ pub fn facing_hmd_rotation_with_up(
     up_hint: Vec3,
     fallback_rot: Quat,
 ) -> Quat {
-    let fallback = if fallback_rot.is_finite() && fallback_rot.length_squared() > 1e-8 {
+    let fsq = fallback_rot.length_squared();
+    let fallback = if fallback_rot.is_finite() && fsq.is_finite() && fsq > 1e-8 {
         fallback_rot.normalize()
     } else {
         Quat::IDENTITY
@@ -39,24 +53,33 @@ pub fn facing_hmd_rotation_with_up(
         return fallback;
     }
     let to_hmd = hmd_pos - overlay_pos;
-    if !to_hmd.is_finite() || to_hmd.length_squared() < 1e-6 {
+    let dsq = to_hmd.length_squared();
+    if !to_hmd.is_finite() || !dsq.is_finite() || dsq < 1e-6 {
         return fallback;
     }
-    let up = if up_hint.is_finite() && up_hint.length_squared() > 1e-6 {
-        up_hint.normalize()
+    let usq = up_hint.length_squared();
+    let up = if up_hint.is_finite() && usq.is_finite() && usq > 1e-6 {
+        up_hint / usq.sqrt()
     } else {
         Vec3::Y
     };
-    let z_axis = to_hmd.normalize();
+    let z_axis = to_hmd / dsq.sqrt();
     let raw_x = up.cross(z_axis);
     const POLE_SIN_SQ: f32 = 0.0076;
-    if !raw_x.is_finite() || raw_x.length_squared() < POLE_SIN_SQ {
+    let xsq = raw_x.length_squared();
+    if !raw_x.is_finite() || !xsq.is_finite() || xsq < POLE_SIN_SQ {
         return fallback;
     }
-    let x_axis = raw_x.normalize();
-    let y_axis = z_axis.cross(x_axis).normalize();
+    let x_axis = raw_x / xsq.sqrt();
+    let raw_y = z_axis.cross(x_axis);
+    let ysq = raw_y.length_squared();
+    if !raw_y.is_finite() || !ysq.is_finite() || ysq <= 1e-8 {
+        return fallback;
+    }
+    let y_axis = raw_y / ysq.sqrt();
     let q = Quat::from_mat3(&Mat3::from_cols(x_axis, y_axis, z_axis));
-    if q.is_finite() && q.length_squared() > 1e-8 {
+    let qsq = q.length_squared();
+    if q.is_finite() && qsq.is_finite() && qsq > 1e-8 {
         q.normalize()
     } else {
         fallback
@@ -84,8 +107,8 @@ pub fn hmd_front_pose(hmd_pose: Affine3A, distance_meters: f32) -> Affine3A {
         Vec3::NEG_Z
     };
     let horiz = Vec3::new(raw_fwd.x, 0.0, raw_fwd.z);
-    let fwd = if horiz.is_finite() && horiz.length_squared() > 1e-6 {
-        horiz.normalize()
+    let fwd = if let Some(f) = try_normalize_gt(horiz, 1e-6) {
+        f
     } else {
         let axis = if raw_fwd.y < 0.0 {
             Vec3::Y
@@ -98,11 +121,7 @@ pub fn hmd_front_pose(hmd_pose: Affine3A, distance_meters: f32) -> Affine3A {
         } else {
             Vec3::ZERO
         };
-        if projected.is_finite() && projected.length_squared() > 1e-6 {
-            projected.normalize()
-        } else {
-            Vec3::NEG_Z
-        }
+        try_normalize_gt(projected, 1e-6).unwrap_or(Vec3::NEG_Z)
     };
     let z_axis = -fwd;
     let x_axis = Vec3::Y.cross(z_axis).normalize();

@@ -2,8 +2,8 @@ mod common;
 #[rustfmt::skip]
 mod grab_hmd_roll {
 use super::common::{aim_at_keyboard_key, single_monitor};
-use domain::math::{facing_hmd_rotation, facing_hmd_rotation_with_up, hmd_up_vector};
-use domain::{AppConfig, AppState, CommandBuffer, ControllerSample, DesktopWindowState, FrameInput, InteractionMode, KeyboardLayoutKind, OverlayId, desktop_bar_relative_pose, new_command_buffer};
+use domain::math::{facing_hmd_rotation, facing_hmd_rotation_with_up, hmd_up_vector, keyboard_relative_pose_for_aspect};
+use domain::{AppConfig, AppState, CommandBuffer, ControllerSample, DesktopWindowState, FrameInput, InteractionMode, KeyboardLayout, KeyboardLayoutKind, OverlayId, desktop_bar_relative_pose, new_command_buffer};
 use glam::{Affine3A, Mat3, Quat, Vec2, Vec3};
 const DT: f32 = 1.0 / 90.0;
 const MS: u64 = 11;
@@ -38,6 +38,7 @@ impl H {
         self.tick(show, 1); self.tick(ControllerSample::default(), 1); assert!(self.st.keyboard_visible);
     }
     fn win(&self) -> DesktopWindowState { *self.st.window(0).expect("window 0") }
+    fn expected_kb(&self, w: DesktopWindowState) -> Affine3A { let spec = KeyboardLayout::for_preset(self.cfg.keyboard.layout, self.cfg.keyboard.size).spec(); keyboard_relative_pose_for_aspect(w.pose, w.size.1, spec.effective_width_meters(self.cfg.keyboard.width_meters), spec.aspect_ratio(), self.cfg.keyboard.tilt_degrees) }
     fn aim(&self) -> ControllerSample {
         let p = self.win().pose; let (_, r, _) = p.to_scale_rotation_translation();
         ctrl(Affine3A::from_rotation_translation(r, p.transform_point3(Vec3::Z)))
@@ -99,7 +100,7 @@ fn lying_side_grab_tilts_window_bar_and_keyboard_then_freezes() {
     assert!(ang(r, target) < 0.01 && vclose(r * Vec3::Y, expected, 0.02), "win {:?}", r * Vec3::Y);
     close(w.bar_pose, desktop_bar_relative_pose(w.pose, w.size.1), 1e-4); let bar_r = rot(w.bar_pose);
     assert!(vclose(bar_r * Vec3::Y, expected, 0.02), "bar {:?}", bar_r * Vec3::Y);
-    let kb_r = rot(h.st.keyboard_pose); assert!((kb_r * Vec3::Y).dot(expected) > 0.88, "kb {:?}", kb_r * Vec3::Y);
+    close(h.st.keyboard_pose, h.expected_kb(w), 1e-4);
     let (wp, bp, kb) = (w.pose, w.bar_pose, h.st.keyboard_pose);
     let mut rel = h.ctrl_to(p); rel.grab_pressed = false; h.tick_hmd(hmd(hp), rel, 8);
     assert!(!grabbing(&h.st, OverlayId::Desktop(0)));
@@ -152,13 +153,14 @@ fn continuous_hmd_roll_transitions_smoothly_without_snaps() {
 fn singular_or_nan_hmd_rotation_stays_finite_and_recovers() {
     let hp = Vec3::new(0.0, 1.6, 0.0); let mut h = H::new(cfg(), hp); h.show_keyboard();
     let side = rot_pose(Quat::from_rotation_z(-HALF_PI), hp); h.start_hmd(side);
-    let p = hp + Vec3::new(0.4, 0.0, -1.2); h.settle_hmd(side, p, 60); let c = h.ctrl_to(p);
-    let bads = [Affine3A::from_mat3_translation(Mat3::ZERO, hp), Affine3A::from_mat3_translation(Mat3::from_cols(Vec3::NAN, Vec3::Y, Vec3::Z), hp), Affine3A::from_mat3_translation(Mat3::from_cols(Vec3::X, Vec3::Y, Vec3::INFINITY), hp)];
-    for bad in bads {
-        h.tick_hmd(bad, c, 2); let w = h.win();
+    let p = hp + Vec3::new(0.4, 0.0, -1.2); h.settle_hmd(side, p, 60); let c = h.ctrl_to(p); let held = rot(h.win().pose);
+    let bads = [Affine3A::from_mat3_translation(Mat3::ZERO, hp), Affine3A::from_mat3_translation(Mat3::from_cols(Vec3::NAN, Vec3::Y, Vec3::Z), hp), Affine3A::from_mat3_translation(Mat3::from_cols(Vec3::X, Vec3::Y, Vec3::INFINITY), hp),
+        Affine3A::from_mat3_translation(Mat3::from_diagonal(Vec3::splat(1e20)), hp), Affine3A::from_mat3_translation(Mat3::from_diagonal(Vec3::new(-1.0, 1.0, 1.0)), hp)];
+    for bad in bads { for _ in 0..2 { h.tick_hmd(bad, c, 1); let w = h.win();
         assert!(w.pose.is_finite() && w.bar_pose.is_finite() && h.st.keyboard_pose.is_finite(), "bad {bad:?}");
-    }
-    h.tick_hmd(side, c, 1); assert!(h.win().pose.is_finite()); h.settle_hmd(side, p, 60);
+        assert!(ang(rot(w.pose), held) < 0.02, "bad {bad:?} rolled toward Y: {:?}", rot(w.pose) * Vec3::Y); } }
+    h.tick_hmd(side, c, 1); assert!(h.win().pose.is_finite() && ang(rot(h.win().pose), held) < 0.02, "recovery tick jerked");
+    h.settle_hmd(side, p, 60);
     let r = rot(h.win().pose); let target = facing_hmd_rotation_with_up(p, hp, Vec3::X, Quat::IDENTITY); let expected = proj_up(Vec3::X, p, hp);
     assert!(ang(r, target) < 0.01 && vclose(r * Vec3::Y, expected, 0.02), "recover {:?}", r * Vec3::Y);
 }

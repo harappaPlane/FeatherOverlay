@@ -14,7 +14,8 @@ pub(super) const fn hand_idx(hand: Hand) -> usize {
 }
 
 pub(super) fn normalized_quat(q: Quat) -> Quat {
-    if q.is_finite() && q.length_squared() > 1e-8 {
+    let lsq = q.length_squared();
+    if q.is_finite() && lsq.is_finite() && lsq > 1e-8 {
         q.normalize()
     } else {
         Quat::IDENTITY
@@ -124,7 +125,7 @@ pub(super) fn smooth_grab_facing_pose(
         prev_pos.lerp(target_pos, alpha_pos)
     };
     let hmd_pos = Vec3::from(hmd_pose.translation);
-    let hmd_up = crate::math::hmd_up_vector(hmd_pose);
+    let hmd_up = crate::math::try_hmd_up_vector(hmd_pose).unwrap_or_else(|| prev_rot * Vec3::Y);
     let target_rot = crate::math::facing_hmd_rotation_with_up(next_pos, hmd_pos, hmd_up, prev_rot);
     let alpha_rot = (1.0 - (-dt_secs / GRAB_FACING_ROT_TAU_SECS).exp()).clamp(0.0, 1.0);
     let target_rot = if prev_rot.dot(target_rot) < 0.0 {

@@ -50,6 +50,77 @@ fn resolve_hmd_pose_holds_last_valid_pose_on_tracking_loss() {
 }
 
 #[test]
+fn resolve_hmd_pose_rejects_singular_mirrored_overflow_and_degenerate_basis() {
+    let mut last = Affine3A::IDENTITY;
+    let valid_start =
+        Affine3A::from_mat3_translation(Mat3::from_rotation_y(0.25), Vec3::new(0.1, 1.6, -0.2));
+    assert_eq!(resolve_hmd_pose(Some(valid_start), &mut last), valid_start);
+    assert_eq!(last, valid_start);
+
+    let invalid_poses = [
+        // Singular: zero basis matrix.
+        Affine3A::from_mat3(Mat3::ZERO),
+        // Singular: zero-length column.
+        Affine3A::from_mat3(Mat3::from_diagonal(Vec3::new(1.0, 0.0, 1.0))),
+        // Singular: collinear columns => det == 0.
+        Affine3A::from_mat3(Mat3::from_cols(
+            Vec3::new(1.0, 2.0, 3.0),
+            Vec3::new(2.0, 4.0, 6.0),
+            Vec3::new(0.0, 1.0, 0.0),
+        )),
+        // Mirrored: left-handed reflection with det < 0.
+        Affine3A::from_mat3(Mat3::from_diagonal(Vec3::new(-1.0, 1.0, 1.0))),
+        // Overflowed finite basis: y_axis.length_squared() and det become INFINITY.
+        Affine3A::from_mat3(Mat3::from_diagonal(Vec3::new(1e20, 1e20, 1e20))),
+        // Degenerate y_axis with length_squared() <= 1e-6.
+        Affine3A::from_mat3(Mat3::from_diagonal(Vec3::new(1.0, 1e-4, 1.0))),
+    ];
+    assert!(
+        invalid_poses.len() >= 6,
+        "all rejection categories must fire"
+    );
+
+    for (idx, bad) in invalid_poses.into_iter().enumerate() {
+        let held = resolve_hmd_pose(Some(bad), &mut last);
+        assert_eq!(
+            held, valid_start,
+            "case {idx}: rejected pose must hold last valid pose"
+        );
+        assert_eq!(
+            last, valid_start,
+            "case {idx}: rejected pose must not overwrite last valid pose"
+        );
+        assert_eq!(
+            resolve_hmd_pose(None, &mut last),
+            valid_start,
+            "case {idx}: subsequent None must still hold last valid pose"
+        );
+    }
+
+    // Recovery: a valid rotated + translated rigid pose is accepted after rejects.
+    let valid_recover = Affine3A::from_mat3_translation(
+        Mat3::from_rotation_x(-0.4).mul_mat3(&Mat3::from_rotation_z(0.6)),
+        Vec3::new(-0.35, 1.74, 0.12),
+    );
+    assert_eq!(
+        resolve_hmd_pose(Some(valid_recover), &mut last),
+        valid_recover
+    );
+    assert_eq!(last, valid_recover);
+
+    // Another reject after recovery holds the new baseline, then recovers again.
+    let mirrored_after_recovery =
+        Affine3A::from_mat3(Mat3::from_diagonal(Vec3::new(1.0, 1.0, -1.0)));
+    assert_eq!(
+        resolve_hmd_pose(Some(mirrored_after_recovery), &mut last),
+        valid_recover
+    );
+    assert_eq!(last, valid_recover);
+    assert_eq!(resolve_hmd_pose(Some(valid_start), &mut last), valid_start);
+    assert_eq!(last, valid_start);
+}
+
+#[test]
 fn sanitize_battery_sample_skips_failed_or_non_finite_reads() {
     assert_eq!(sanitize_battery_sample(true, true, 0.75), Some(0.75));
     assert_eq!(sanitize_battery_sample(true, true, 1.5), Some(1.0));

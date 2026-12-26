@@ -1,6 +1,7 @@
 mod pose;
 mod ray;
 
+pub(crate) use pose::try_hmd_up_vector;
 pub use pose::{
     facing_hmd_rotation, facing_hmd_rotation_with_up, hmd_front_pose, hmd_up_vector,
     keyboard_relative_pose, keyboard_relative_pose_for_aspect, keyboard_relative_pose_for_width,
