@@ -122,7 +122,7 @@ fn font_cache_prewarms_measures_and_composites_premultiplied_text() {
 
 #[test]
 fn all_icons_have_valid_24px_geometry_and_render_premultiplied() {
-    assert_eq!(ALL_ICONS.len(), 11);
+    assert_eq!(ALL_ICONS.len(), 17);
     for (i, icon) in ALL_ICONS.iter().enumerate() {
         assert!(!ALL_ICONS[..i].contains(icon), "duplicate {icon:?}");
     }

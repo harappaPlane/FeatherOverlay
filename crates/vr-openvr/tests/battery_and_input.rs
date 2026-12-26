@@ -99,7 +99,7 @@ fn battery_poller_respects_max_tracked_devices_and_slot_mapping() {
             role: DeviceRole::RightController,
             battery: sample_battery(0.50, false),
         });
-        for i in 0..5_u8 {
+        for i in 0..13_u8 {
             out.push(TrackedDeviceBattery {
                 device_index: 3 + u32::from(i),
                 role: DeviceRole::Tracker(i),
@@ -120,11 +120,11 @@ fn battery_poller_respects_max_tracked_devices_and_slot_mapping() {
         assert!((item.level - expected).abs() < 1e-6);
     }
 
-    // Out-of-range tracker ordinal (>= 5) must be ignored without panicking.
+    // Out-of-range tracker ordinal (13 maps to slot 16, outside `0..16`) must be ignored.
     poller.poll_with(20_000, |out| {
         out.push(TrackedDeviceBattery {
             device_index: 10,
-            role: DeviceRole::Tracker(5),
+            role: DeviceRole::Tracker(13),
             battery: sample_battery(0.42, false),
         });
     });

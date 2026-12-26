@@ -47,6 +47,9 @@ fn locale_tables_are_complete_and_language_labels_differ() {
     assert!(en_wd.iter().all(|wd| en_texts.contains(wd)), "en weekdays");
     assert!(!ja.language_label.is_empty() && !en.language_label.is_empty());
     assert_ne!(ja.language_label, en.language_label);
+    assert_ne!(ja.not_playing, en.not_playing);
+    assert_ne!(ja.waiting_for_media, en.waiting_for_media);
+    assert_ne!(ja.clear_all, en.clear_all);
 }
 
 #[test]
@@ -54,11 +57,7 @@ fn wrist_views_switch_language_with_full_redraw_and_distinct_pixels() {
     let palette = palette_with("charcoal", false, 1.0);
     let mut fonts = FontCache::new();
     let full = DirtyRect::full(WRIST_TEX_WIDTH, WRIST_TEX_HEIGHT);
-    let views = [
-        WristView::Home,
-        WristView::BatteryDetail,
-        WristView::QuickSettings,
-    ];
+    let views = [WristView::Home, WristView::QuickSettings];
     for view in views {
         let mut renderer = WristRenderer::new();
         let mut snap = snapshot(view, clock(12, 34));
@@ -91,10 +90,10 @@ fn assert_only_rect_changed(base: &[u8], next: &[u8], rect: (u32, u32, u32, u32)
 fn quick_settings_language_row_hover_and_press_only_dirty_row_six() {
     assert_eq!(QUICK_SETTINGS_ROW_COUNT, 7);
     assert_eq!(QUICK_SETTINGS_ROW_HEIGHT, 52);
-    assert_eq!(QUICK_SETTINGS_ROW_Y_START, 154);
+    assert_eq!(QUICK_SETTINGS_ROW_Y_START, 78);
     assert_eq!(QUICK_SETTINGS_ROW_STRIDE, 62);
     let row6 = quick_row_rect(6);
-    assert_eq!(row6, (16, 526, 480, 52));
+    assert_eq!(row6, (16, 450, 480, 52));
     let row6_dirty = DirtyRect::from_tuple(row6);
     let action = WristButtonAction::ToggleLanguage;
     let has_toggle = QUICK_SETTINGS_BUTTONS.iter().any(|d| d.action == action);

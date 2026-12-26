@@ -146,13 +146,13 @@ fn collect_battery_entries_clamps_levels_filters_invalid_roles_and_respects_capa
 }
 
 #[test]
-fn six_plus_trackers_do_not_evict_hmd_or_controllers() {
-    let mut devices: Vec<RawDeviceBattery> = (1..=7)
+fn trackers_do_not_evict_hmd_or_controllers_and_ignore_14th_tracker() {
+    let mut devices: Vec<RawDeviceBattery> = (1..=14)
         .map(|i| raw_dev(i, TRACKED_DEVICE_CLASS_GENERIC_TRACKER, 0, true, 0.5, false))
         .collect();
-    devices.push(raw_dev(8, TRACKED_DEVICE_CLASS_HMD, 0, true, 0.95, false));
+    devices.push(raw_dev(15, TRACKED_DEVICE_CLASS_HMD, 0, true, 0.95, false));
     devices.push(raw_dev(
-        9,
+        16,
         TRACKED_DEVICE_CLASS_CONTROLLER,
         TRACKED_CONTROLLER_ROLE_LEFT_HAND,
         true,
@@ -160,7 +160,7 @@ fn six_plus_trackers_do_not_evict_hmd_or_controllers() {
         false,
     ));
     devices.push(raw_dev(
-        10,
+        17,
         TRACKED_DEVICE_CLASS_CONTROLLER,
         TRACKED_CONTROLLER_ROLE_RIGHT_HAND,
         true,
@@ -171,25 +171,26 @@ fn six_plus_trackers_do_not_evict_hmd_or_controllers() {
     let mut out: ArrayVec<TrackedDeviceBattery, MAX_TRACKED_DEVICES> = ArrayVec::new();
     collect_battery_entries(devices, &mut out);
 
-    assert_eq!(out.len(), 8);
+    assert_eq!(out.len(), MAX_TRACKED_DEVICES);
     let find = |role: DeviceRole| out.iter().find(|e| e.role == role);
     let hmd = find(DeviceRole::Hmd).expect("HMD must be present");
-    assert_eq!(hmd.device_index, 8);
+    assert_eq!(hmd.device_index, 15);
     assert!((hmd.battery.level - 0.95).abs() < 1e-6);
     let left = find(DeviceRole::LeftController).expect("left controller must be present");
-    assert_eq!(left.device_index, 9);
+    assert_eq!(left.device_index, 16);
     let right = find(DeviceRole::RightController).expect("right controller must be present");
-    assert_eq!(right.device_index, 10);
+    assert_eq!(right.device_index, 17);
     assert!(right.battery.is_charging);
 
     let trackers: Vec<&TrackedDeviceBattery> = out
         .iter()
         .filter(|e| matches!(e.role, DeviceRole::Tracker(_)))
         .collect();
-    assert_eq!(trackers.len(), 5);
+    assert_eq!(trackers.len(), MAX_TRACKED_DEVICES - 3);
     let roles: Vec<DeviceRole> = trackers.iter().map(|e| e.role).collect();
-    let expected: Vec<DeviceRole> = (0..5_u8).map(DeviceRole::Tracker).collect();
+    let expected: Vec<DeviceRole> = (0..13_u8).map(DeviceRole::Tracker).collect();
     assert_eq!(roles, expected);
     let indices: Vec<u32> = trackers.iter().map(|e| e.device_index).collect();
-    assert_eq!(indices, vec![1, 2, 3, 4, 5]);
+    assert_eq!(indices, (1..=13_u32).collect::<Vec<_>>());
+    assert!(out.iter().all(|e| e.device_index != 14));
 }

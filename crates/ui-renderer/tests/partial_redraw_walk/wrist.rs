@@ -1,17 +1,18 @@
 use domain::{
-    DeviceBattery, DeviceRole, Hand, KeyboardLayoutKind, KeyboardSize, Language,
-    MAX_TRACKED_DEVICES, ThemeName, WallClockKey, WristButtonAction, WristToast, WristView,
+    DeviceBattery, Hand, KeyboardLayoutKind, KeyboardSize, Language, MAX_TRACKED_DEVICES,
+    ThemeName, WallClockKey, WristButtonAction, WristView,
 };
 use ui_renderer::{DirtyRect, FontCache, WristRenderSnapshot, WristRenderer};
 
 use crate::common::{palette_with, premul_ok};
 use crate::{Lcg, changed_outside};
 
-const WRIST_ACTIONS: [WristButtonAction; 15] = [
+const WRIST_ACTIONS: [WristButtonAction; 16] = [
     WristButtonAction::AddWindow,
     WristButtonAction::ToggleDesktop,
     WristButtonAction::ToggleKeyboard,
     WristButtonAction::ResetPose,
+    WristButtonAction::ToggleMediaPlayer,
     WristButtonAction::ToggleQuickSettings,
     WristButtonAction::ToggleBatteryDetail,
     WristButtonAction::CycleTheme,
@@ -34,19 +35,6 @@ fn random_snapshot(rng: &mut Lcg) -> WristRenderSnapshot {
             is_charging: rng.bool(),
         };
     }
-    let toast = match rng.below(3) {
-        0 => None,
-        1 => Some(WristToast::low_battery(
-            rng.pick(&[
-                DeviceRole::Hmd,
-                DeviceRole::LeftController,
-                DeviceRole::RightController,
-                DeviceRole::Tracker(0),
-            ]),
-            rng.below(101) as u8,
-        )),
-        _ => Some(WristToast::notice("battery notice")),
-    };
     WristRenderSnapshot {
         clock: WallClockKey::new(
             12,
@@ -55,11 +43,7 @@ fn random_snapshot(rng: &mut Lcg) -> WristRenderSnapshot {
             rng.below(24) as u8,
             rng.below(60) as u8,
         ),
-        view: rng.pick(&[
-            WristView::Home,
-            WristView::BatteryDetail,
-            WristView::QuickSettings,
-        ]),
+        view: rng.pick(&[WristView::Home, WristView::QuickSettings]),
         hovered: if rng.bool() {
             Some(rng.pick(&WRIST_ACTIONS))
         } else {
@@ -70,7 +54,8 @@ fn random_snapshot(rng: &mut Lcg) -> WristRenderSnapshot {
         } else {
             None
         },
-        active_toast: toast,
+        media_player_visible: rng.bool(),
+        battery_detail_open: rng.bool(),
         batteries,
         desktop_visible: rng.bool(),
         keyboard_visible: rng.bool(),
@@ -97,7 +82,7 @@ fn wrist_random_walk_matches_full_redraw_and_confines_changes_to_dirty() {
     let mut incremental = WristRenderer::new();
     let mut reference = WristRenderer::new();
     let mut rng = Lcg::new(0x0BAD_5EED_1234_5678);
-    let (w, h) = (512_u32, 620_u32);
+    let (w, h) = (512_u32, 544_u32);
     let full = DirtyRect::full(w, h);
     let mut prev: Option<Vec<u8>> = None;
     let mut partial_hits = 0usize;

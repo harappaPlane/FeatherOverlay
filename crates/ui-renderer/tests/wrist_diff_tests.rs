@@ -2,12 +2,11 @@ mod common;
 
 use common::palette_with;
 use common::wrist_support::{
-    WIDTH, changed_in, changed_outside, clock, pixel, rect_is_transparent, render_frame, snapshot,
+    changed_in, changed_outside, clock, rect_is_transparent, render_frame, snapshot,
 };
 use domain::{
-    DOCK_BUTTONS, DeviceBattery, DeviceRole, ThemeName, WRIST_CLOCK_DIRTY_RECT,
-    WRIST_HOME_BATTERY_DIRTY_RECT, WRIST_TOAST_RECT, WristButtonAction, WristToast, WristView,
-    battery_detail_row_rect, button_px_rect,
+    DOCK_BUTTONS, DeviceBattery, ThemeName, WRIST_CLOCK_DIRTY_RECT, WRIST_HOME_BATTERY_DIRTY_RECT,
+    WristButtonAction, WristView, button_px_rect,
 };
 use ui_renderer::{DirtyRect, FontCache, WristRenderer};
 
@@ -23,7 +22,7 @@ fn first_full_then_empty_then_clock_only_partial_update() {
     let mut snap = snapshot(WristView::Home, clock(12, 34));
 
     let (first, dirty) = render_frame(&mut renderer, &snap, &palette, &mut fonts);
-    assert_eq!(dirty, DirtyRect::full(512, 620));
+    assert_eq!(dirty, DirtyRect::full(512, 544));
     assert_eq!(renderer.render_count(), 1);
 
     let (same, dirty) = render_frame(&mut renderer, &snap, &palette, &mut fonts);
@@ -53,7 +52,7 @@ fn home_hmd_battery_change_updates_only_battery_dirty_rect() {
         is_charging: false,
     };
     let (next, dirty) = render_frame(&mut renderer, &snap, &palette, &mut fonts);
-    assert_eq!(dirty, DirtyRect::new(404, 300, 96, 64));
+    assert_eq!(dirty, DirtyRect::new(404, 224, 96, 64));
     assert_eq!(dirty, rect(WRIST_HOME_BATTERY_DIRTY_RECT));
     assert!(changed_in(&base, &next, WRIST_HOME_BATTERY_DIRTY_RECT) > 0);
     assert_eq!(
@@ -61,7 +60,7 @@ fn home_hmd_battery_change_updates_only_battery_dirty_rect() {
         0
     );
 
-    // Non-HMD batteries are shown in BatteryDetail, not Home.
+    // Non-HMD batteries are shown in the right satellite, not Home.
     snap.batteries[1] = DeviceBattery {
         present: true,
         level: 0.41,
@@ -83,7 +82,7 @@ fn dock_button_hover_round_trip_20_times_restores_exact_bits() {
         .find(|d| d.action == WristButtonAction::ToggleDesktop)
         .expect("dock button");
     let target = button_px_rect(def);
-    assert_eq!((target.2, target.3), (80, 80));
+    assert_eq!((target.2, target.3), (72, 80));
 
     for cycle in 0..20 {
         snap.hovered = Some(WristButtonAction::ToggleDesktop);
@@ -101,45 +100,56 @@ fn dock_button_hover_round_trip_20_times_restores_exact_bits() {
 }
 
 #[test]
-fn toast_appear_and_remove_update_only_toast_rect_and_restore_transparency() {
+fn battery_detail_open_toggle_updates_only_battery_rect_and_restores() {
     let palette = palette_with("charcoal", false, 1.0);
     let mut renderer = WristRenderer::new();
     let mut fonts = FontCache::new();
     let mut snap = snapshot(WristView::Home, clock(12, 34));
+    snap.batteries[0] = DeviceBattery {
+        present: true,
+        level: 0.75,
+        is_charging: false,
+    };
     let (base, _) = render_frame(&mut renderer, &snap, &palette, &mut fonts);
 
-    snap.active_toast = Some(WristToast::low_battery(DeviceRole::Hmd, 20));
+    snap.battery_detail_open = true;
     let (shown, dirty) = render_frame(&mut renderer, &snap, &palette, &mut fonts);
-    assert_eq!(dirty, rect(WRIST_TOAST_RECT));
-    assert!(changed_in(&base, &shown, WRIST_TOAST_RECT) > 0);
-    assert_eq!(changed_outside(&base, &shown, WRIST_TOAST_RECT), 0);
+    let target = WRIST_HOME_BATTERY_DIRTY_RECT;
+    assert_eq!(dirty, rect(target));
+    assert!(changed_in(&base, &shown, target) > 0);
+    assert_eq!(changed_outside(&base, &shown, target), 0);
 
-    snap.active_toast = None;
+    snap.battery_detail_open = false;
     let (cleared, dirty) = render_frame(&mut renderer, &snap, &palette, &mut fonts);
-    assert_eq!(dirty, rect(WRIST_TOAST_RECT));
-    assert!(rect_is_transparent(&cleared, 0, 0, WIDTH, 68));
-    assert_eq!(pixel(&cleared, 0, 0), [0, 0, 0, 0]);
+    assert_eq!(dirty, rect(target));
     assert_eq!(cleared, base);
+    assert!(rect_is_transparent(&cleared, 0, 0, 1, 1));
 }
 
 #[test]
-fn battery_detail_single_slot_change_updates_only_its_row_rect() {
+fn media_dock_toggle_updates_only_media_button_rect_and_restores() {
     let palette = palette_with("charcoal", false, 1.0);
     let mut renderer = WristRenderer::new();
     let mut fonts = FontCache::new();
-    let mut snap = snapshot(WristView::BatteryDetail, clock(12, 34));
+    let mut snap = snapshot(WristView::Home, clock(12, 34));
+    let def = DOCK_BUTTONS
+        .iter()
+        .find(|d| d.action == WristButtonAction::ToggleMediaPlayer)
+        .expect("media dock button");
+    let target = button_px_rect(def);
+    assert_eq!(target, (343, 332, 72, 80));
     let (base, _) = render_frame(&mut renderer, &snap, &palette, &mut fonts);
 
-    snap.batteries[3] = DeviceBattery {
-        present: true,
-        level: 0.55,
-        is_charging: false,
-    };
-    let (next, dirty) = render_frame(&mut renderer, &snap, &palette, &mut fonts);
-    let row = battery_detail_row_rect(3).expect("row rect");
-    assert_eq!(dirty, rect(row));
-    assert!(changed_in(&base, &next, row) > 0);
-    assert_eq!(changed_outside(&base, &next, row), 0);
+    snap.media_player_visible = true;
+    let (shown, dirty) = render_frame(&mut renderer, &snap, &palette, &mut fonts);
+    assert_eq!(dirty, rect(target));
+    assert!(changed_in(&base, &shown, target) > 0);
+    assert_eq!(changed_outside(&base, &shown, target), 0);
+
+    snap.media_player_visible = false;
+    let (restored, dirty) = render_frame(&mut renderer, &snap, &palette, &mut fonts);
+    assert_eq!(dirty, rect(target));
+    assert_eq!(restored, base);
 }
 
 #[test]
@@ -155,14 +165,14 @@ fn view_switch_theme_change_and_invalidate_request_full_redraws() {
 
     renderer.invalidate();
     let (_, dirty) = render_frame(&mut renderer, &snap, &charcoal, &mut fonts);
-    assert_eq!(dirty, DirtyRect::full(512, 620));
+    assert_eq!(dirty, DirtyRect::full(512, 544));
 
     snap.view = WristView::QuickSettings;
     let (_, dirty) = render_frame(&mut renderer, &snap, &charcoal, &mut fonts);
-    assert_eq!(dirty, DirtyRect::full(512, 620));
+    assert_eq!(dirty, DirtyRect::full(512, 544));
 
     snap.theme_name = ThemeName::from("paper").expect("theme");
     let (_, dirty) = render_frame(&mut renderer, &snap, &paper, &mut fonts);
-    assert_eq!(dirty, DirtyRect::full(512, 620));
+    assert_eq!(dirty, DirtyRect::full(512, 544));
     assert_eq!(renderer.render_count(), 4);
 }

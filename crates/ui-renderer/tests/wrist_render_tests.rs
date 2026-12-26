@@ -6,8 +6,8 @@ use common::wrist_support::{
 };
 use common::{palette_with, premul_ok};
 use domain::{
-    DeviceBattery, DeviceRole, Hand, KeyboardLayoutKind, KeyboardSize, ThemeName,
-    WRIST_GAP_Y_RANGE, WRIST_TOAST_RECT, WristToast, WristView, battery_detail_row_rect,
+    DOCK_BUTTONS, DeviceBattery, Hand, KeyboardLayoutKind, KeyboardSize, ThemeName,
+    WRIST_GAP_Y_RANGE, WristButtonAction, WristView, button_px_rect,
 };
 use ui_renderer::{DirtyRect, FontCache, WristRenderSnapshot, WristRenderer};
 
@@ -18,7 +18,7 @@ fn drawn(frame: &[u8]) -> bool {
 #[test]
 fn fixed_resolution_and_four_themes_with_reduce_transparency_smoke() {
     let mut renderer = WristRenderer::new();
-    assert_eq!(renderer.dimensions(), (512, 620));
+    assert_eq!(renderer.dimensions(), (512, 544));
     let mut fonts = FontCache::new();
     for theme in ["charcoal", "paper", "stone", "midnight"] {
         for reduce in [false, true] {
@@ -30,7 +30,7 @@ fn fixed_resolution_and_four_themes_with_reduce_transparency_smoke() {
             assert_eq!(frame.len(), (WIDTH * HEIGHT * 4) as usize);
             assert_eq!(
                 (dirty.x, dirty.y, dirty.width, dirty.height),
-                (0, 0, 512, 620)
+                (0, 0, 512, 544)
             );
             assert!(
                 drawn(&frame) && premul_ok(&frame),
@@ -41,16 +41,15 @@ fn fixed_resolution_and_four_themes_with_reduce_transparency_smoke() {
 }
 
 #[test]
-fn transparent_gap_and_upper_toast_band_are_fully_transparent() {
+fn transparent_gap_between_plates_and_bottom_strip_are_fully_transparent() {
     let palette = palette_with("charcoal", false, 1.0);
     let snap = snapshot(WristView::Home, clock(12, 34));
     let mut renderer = WristRenderer::new();
     let mut fonts = FontCache::new();
     let (frame, _) = render_frame(&mut renderer, &snap, &palette, &mut fonts);
     let (gap_start, gap_end) = WRIST_GAP_Y_RANGE;
-    assert_eq!((gap_start, gap_end), (376, 396));
-    // Interior rows between the two plates are fully transparent (the 1px
-    // anti-aliased plate borders touch the outer boundary rows).
+    assert_eq!((gap_start, gap_end), (300, 320));
+    // Outer gap boundary rows are the 1px AA plate borders; interior is clear.
     assert!(rect_is_transparent(
         &frame,
         0,
@@ -58,29 +57,24 @@ fn transparent_gap_and_upper_toast_band_are_fully_transparent() {
         WIDTH,
         gap_end - 2
     ));
-    assert!(rect_is_transparent(&frame, 0, 0, WIDTH, 64));
-    assert!(rect_has_visible(&frame, 0, 76, WIDTH, 376));
+    assert!(rect_is_transparent(&frame, 0, 424, WIDTH, HEIGHT));
+    assert!(rect_has_visible(&frame, 0, 0, WIDTH, 300));
+    assert!(rect_has_visible(&frame, 0, 320, WIDTH, 424));
 }
 
 #[test]
-fn home_battery_detail_and_quick_settings_render_distinct_frames() {
+fn home_and_quick_settings_render_distinct_frames() {
     let palette = palette_with("charcoal", false, 1.0);
     let mut renderer = WristRenderer::new();
     let mut fonts = FontCache::new();
     let mut frames = Vec::new();
-    for view in [
-        WristView::Home,
-        WristView::BatteryDetail,
-        WristView::QuickSettings,
-    ] {
+    for view in [WristView::Home, WristView::QuickSettings] {
         let snap = snapshot(view, clock(12, 34));
         let (frame, dirty) = render_frame(&mut renderer, &snap, &palette, &mut fonts);
-        assert_eq!(dirty, DirtyRect::full(512, 620));
+        assert_eq!(dirty, DirtyRect::full(512, 544));
         frames.push(frame);
     }
     assert_ne!(frames[0], frames[1]);
-    assert_ne!(frames[0], frames[2]);
-    assert_ne!(frames[1], frames[2]);
 }
 
 #[test]
@@ -104,42 +98,44 @@ fn home_updates_pixels_for_clock_battery_hover_press_and_toggles() {
         is_charging: false,
     };
     check(&snap, &mut prev);
-    snap.hovered = Some(domain::WristButtonAction::ToggleDesktop);
+    snap.hovered = Some(WristButtonAction::ToggleDesktop);
     check(&snap, &mut prev);
-    snap.pressed = Some(domain::WristButtonAction::ToggleDesktop);
+    snap.pressed = Some(WristButtonAction::ToggleDesktop);
     check(&snap, &mut prev);
     snap.desktop_visible = false;
     check(&snap, &mut prev);
     snap.keyboard_visible = true;
     check(&snap, &mut prev);
+    snap.media_player_visible = true;
+    check(&snap, &mut prev);
 }
 
 #[test]
-fn battery_detail_renders_all_eight_slots_in_their_rows() {
+fn six_button_dock_toggles_media_accent_and_partial_dirty() {
+    assert_eq!(DOCK_BUTTONS.len(), 6);
     let palette = palette_with("charcoal", false, 1.0);
     let mut renderer = WristRenderer::new();
     let mut fonts = FontCache::new();
-    let mut snap = snapshot(WristView::BatteryDetail, clock(12, 34));
-    let mut prev = render_frame(&mut renderer, &snap, &palette, &mut fonts).0;
-    for slot in 0..8 {
-        snap.batteries[slot] = DeviceBattery {
-            present: true,
-            level: 0.9 - slot as f32 * 0.1,
-            is_charging: slot % 2 == 1,
-        };
-        let (frame, _) = render_frame(&mut renderer, &snap, &palette, &mut fonts);
-        let rect = battery_detail_row_rect(slot).expect("row rect");
-        assert!(
-            changed_in(&prev, &frame, rect) > 0,
-            "slot {slot} row missing"
-        );
-        assert_eq!(
-            changed_outside(&prev, &frame, rect),
-            0,
-            "slot {slot} touched other rows"
-        );
-        prev = frame;
-    }
+    let mut snap = snapshot(WristView::Home, clock(12, 34));
+    let def = DOCK_BUTTONS
+        .iter()
+        .find(|d| d.action == WristButtonAction::ToggleMediaPlayer)
+        .expect("ToggleMediaPlayer dock button");
+    let target = button_px_rect(def);
+    assert_eq!(target, (343, 332, 72, 80));
+    let rect = DirtyRect::from_tuple(target);
+    let (base, _) = render_frame(&mut renderer, &snap, &palette, &mut fonts);
+
+    snap.media_player_visible = true;
+    let (enabled, dirty) = render_frame(&mut renderer, &snap, &palette, &mut fonts);
+    assert_eq!(dirty, rect);
+    assert!(changed_in(&base, &enabled, target) > 0);
+    assert_eq!(changed_outside(&base, &enabled, target), 0);
+
+    snap.media_player_visible = false;
+    let (restored, dirty) = render_frame(&mut renderer, &snap, &palette, &mut fonts);
+    assert_eq!(dirty, rect);
+    assert_eq!(restored, base);
 }
 
 #[test]
@@ -169,31 +165,12 @@ fn quick_settings_field_changes_update_pixels() {
 }
 
 #[test]
-fn wrist_toast_draws_in_upper_band_and_clears_to_transparent() {
+fn quick_settings_expanded_plate_bottom_strip_is_transparent() {
     let palette = palette_with("charcoal", false, 1.0);
     let mut renderer = WristRenderer::new();
     let mut fonts = FontCache::new();
-    let mut snap = snapshot(WristView::Home, clock(12, 34));
-    let base = render_frame(&mut renderer, &snap, &palette, &mut fonts).0;
-    assert!(rect_is_transparent(&base, 0, 0, WIDTH, 64));
-    let (rx, ry, rw, rh) = WRIST_TOAST_RECT;
-
-    for toast in [
-        WristToast::low_battery(DeviceRole::Hmd, 15),
-        WristToast::notice("hello"),
-    ] {
-        snap.active_toast = Some(toast);
-        let (shown, _) = render_frame(&mut renderer, &snap, &palette, &mut fonts);
-        assert!(rect_has_visible(&shown, 0, 0, WIDTH, 64));
-        assert!(changed_in(&base, &shown, (rx, ry, rw, rh)) > 0);
-        assert_eq!(
-            changed_outside(&base, &shown, (rx, ry, rw, rh)),
-            0,
-            "toast leaked outside toast rect"
-        );
-        snap.active_toast = None;
-        let (cleared, _) = render_frame(&mut renderer, &snap, &palette, &mut fonts);
-        assert!(rect_is_transparent(&cleared, 0, 0, WIDTH, 64));
-        assert_eq!(pixel(&cleared, 0, 0), [0, 0, 0, 0]);
-    }
+    let snap = snapshot(WristView::QuickSettings, clock(12, 34));
+    let (frame, _) = render_frame(&mut renderer, &snap, &palette, &mut fonts);
+    assert!(rect_is_transparent(&frame, 0, 528, WIDTH, HEIGHT));
+    assert_eq!(pixel(&frame, 0, 0), [0, 0, 0, 0]);
 }

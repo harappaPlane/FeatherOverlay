@@ -3,16 +3,57 @@ mod common;
 use common::foreground_support::{
     bar_changed_in, bar_snapshot, present_battery, render_bar, render_wrist_fresh,
 };
+use common::frame_support::{changed_in as sat_changed_in, rect_has_visible as sat_has_visible};
 use common::palette_with;
-use common::wrist_support::{changed_in, clock, rect_has_visible, snapshot};
+use common::wrist_support::{changed_in, clock, snapshot};
 use domain::{
-    AppConfig, AppState, DeviceRole, Language, MonitorLayout, MonitorRect,
-    QUICK_SETTINGS_ROW_COUNT, QUICK_SETTINGS_ROW_HEIGHT, QUICK_SETTINGS_ROW_STRIDE,
-    QUICK_SETTINGS_ROW_Y_START, WRIST_TOAST_RECT, WristToast, WristView, battery_detail_row_rect,
-    new_command_buffer,
+    AppConfig, AppState, DeviceBattery, DeviceRole, Language, MAX_TRACKED_DEVICES, MonitorLayout,
+    MonitorRect, QUICK_SETTINGS_ROW_COUNT, QUICK_SETTINGS_ROW_HEIGHT, QUICK_SETTINGS_ROW_STRIDE,
+    QUICK_SETTINGS_ROW_Y_START, ThemePalette, WRIST_TOAST_VISIBLE_SLOTS, WristToast,
+    WristToastEntry, WristView, new_command_buffer,
 };
-use ui_renderer::{DesktopBarRenderSnapshot, FontCache};
+use ui_renderer::{
+    DesktopBarRenderSnapshot, FontCache, WristBatteryRenderSnapshot, WristBatteryRenderer,
+    WristToastRenderSnapshot, WristToastRenderer,
+};
 
+const SATELLITE_W: u32 = 424;
+const TOAST_CARD_RECT: (u32, u32, u32, u32) = (0, 56, 408, 128);
+
+fn render_battery(
+    snap: &WristBatteryRenderSnapshot,
+    palette: &ThemePalette,
+    fonts: &mut FontCache,
+) -> Vec<u8> {
+    let mut renderer = WristBatteryRenderer::new();
+    let out = renderer.render(snap, palette, fonts);
+    assert_eq!((out.width, out.height), (424, 424));
+    out.pixels_rgba_pm.to_vec()
+}
+
+fn render_toast(
+    snap: &WristToastRenderSnapshot,
+    palette: &ThemePalette,
+    fonts: &mut FontCache,
+) -> Vec<u8> {
+    let mut renderer = WristToastRenderer::new();
+    let out = renderer.render(snap, palette, fonts);
+    assert_eq!((out.width, out.height), (424, 468));
+    out.pixels_rgba_pm.to_vec()
+}
+
+fn toast_with_one(toast: WristToast, language: Language) -> WristToastRenderSnapshot {
+    let mut entries = [None; WRIST_TOAST_VISIBLE_SLOTS];
+    entries[0] = Some(WristToastEntry { id: 1, toast });
+    WristToastRenderSnapshot {
+        entries,
+        total_count: 1,
+        scroll_row: 0,
+        hovered: None,
+        pressed: None,
+        language,
+    }
+}
 #[test]
 fn desktop_bar_snapshot_from_state_matches_window_and_rejects_missing_id() {
     let mut cfg = AppConfig::default();
@@ -31,7 +72,6 @@ fn desktop_bar_snapshot_from_state_matches_window_and_rejects_missing_id() {
     let pose = state.keyboard_pose;
     let id = state.add_window(pose, &mut cmds).expect("window 0");
     assert_eq!(id, 0);
-
     let snap = DesktopBarRenderSnapshot::from_state(&state, 0).expect("snapshot for window 0");
     assert_eq!(snap.window_id, 0);
     assert_eq!(snap.language, Language::En);
@@ -45,44 +85,41 @@ fn desktop_bar_snapshot_from_state_matches_window_and_rejects_missing_id() {
     assert!(snap.pressed.is_none());
     assert!(DesktopBarRenderSnapshot::from_state(&state, 99).is_none());
 }
-
 #[test]
-fn battery_detail_labels_each_present_slot_and_localizes_left_right() {
+fn battery_satellite_labels_each_present_slot_and_localizes_left_right() {
     let palette = palette_with("charcoal", false, 1.0);
     let mut fonts = FontCache::new();
-    let absent = snapshot(WristView::BatteryDetail, clock(12, 34));
-    let absent_frame = render_wrist_fresh(&absent, &palette, &mut fonts);
-    let mut ja = absent;
-    for bat in ja.batteries.iter_mut().take(4) {
+    let mut absent = WristBatteryRenderSnapshot {
+        batteries: [DeviceBattery::default(); MAX_TRACKED_DEVICES],
+        scroll_row: 0,
+        language: Language::Ja,
+    };
+    let absent_frame = render_battery(&absent, &palette, &mut fonts);
+    for bat in absent.batteries.iter_mut().take(4) {
         *bat = present_battery();
     }
-    let ja_frame = render_wrist_fresh(&ja, &palette, &mut fonts);
-    for slot in 0..4 {
-        let (_, row_y, _, _) = battery_detail_row_rect(slot).expect("row rect");
-        let label_rect = (52, row_y, 96, 48);
+    let ja_frame = render_battery(&absent, &palette, &mut fonts);
+    let tiles = [(20, 18), (212, 18), (20, 152), (212, 152)];
+    for (slot, &(x, y)) in tiles.iter().enumerate() {
         assert!(
-            changed_in(&absent_frame, &ja_frame, label_rect) > 0,
-            "slot {slot} left label missing"
+            sat_changed_in(&absent_frame, &ja_frame, SATELLITE_W, (x, y, 176, 120)) > 0,
+            "slot {slot} tile missing"
         );
     }
-    let mut en = ja;
+    let mut en = absent;
     en.language = Language::En;
-    let en_frame = render_wrist_fresh(&en, &palette, &mut fonts);
-    for slot in [1usize, 2] {
-        let (_, row_y, _, _) = battery_detail_row_rect(slot).expect("row rect");
+    let en_frame = render_battery(&en, &palette, &mut fonts);
+    for (slot, (x, y)) in [(1usize, (212, 18)), (2, (20, 152))] {
         assert!(
-            changed_in(&ja_frame, &en_frame, (52, row_y, 96, 48)) > 0,
-            "slot {slot} left label must differ between Ja and En"
+            sat_changed_in(&ja_frame, &en_frame, SATELLITE_W, (x + 16, y + 12, 140, 36)) > 0,
+            "slot {slot} left/right label must differ between Ja and En"
         );
     }
 }
-
 #[test]
 fn low_battery_toasts_draw_all_roles_and_differ_by_language() {
     let palette = palette_with("charcoal", false, 1.0);
     let mut fonts = FontCache::new();
-    let (rx, ry, rw, rh) = WRIST_TOAST_RECT;
-    let toast_rect = (rx, ry, rw, rh);
     let roles = [
         DeviceRole::Hmd,
         DeviceRole::LeftController,
@@ -90,40 +127,33 @@ fn low_battery_toasts_draw_all_roles_and_differ_by_language() {
         DeviceRole::Tracker(0),
     ];
     for role in roles {
-        let mut ja = snapshot(WristView::Home, clock(12, 34));
-        ja.active_toast = Some(WristToast::low_battery(role, 15));
-        let ja_frame = render_wrist_fresh(&ja, &palette, &mut fonts);
+        let ja = toast_with_one(WristToast::low_battery(role, 15), Language::Ja);
+        let ja_frame = render_toast(&ja, &palette, &mut fonts);
         assert!(
-            rect_has_visible(&ja_frame, rx, ry, rx + rw, ry + rh),
+            sat_has_visible(&ja_frame, SATELLITE_W, TOAST_CARD_RECT),
             "{role:?} toast drew no visible pixels"
         );
-        let mut en = ja;
-        en.language = Language::En;
-        let en_frame = render_wrist_fresh(&en, &palette, &mut fonts);
+        let en = toast_with_one(WristToast::low_battery(role, 15), Language::En);
+        let en_frame = render_toast(&en, &palette, &mut fonts);
         assert!(
-            changed_in(&ja_frame, &en_frame, toast_rect) > 0,
+            sat_changed_in(&ja_frame, &en_frame, SATELLITE_W, TOAST_CARD_RECT) > 0,
             "{role:?} toast must differ between Ja and En"
         );
     }
 }
-
 #[test]
-fn notice_toast_text_changes_pixels_inside_toast_rect() {
+fn notice_toast_text_changes_pixels_inside_card_rect() {
     let palette = palette_with("charcoal", false, 1.0);
     let mut fonts = FontCache::new();
-    let (rx, ry, rw, rh) = WRIST_TOAST_RECT;
-    let mut empty = snapshot(WristView::Home, clock(12, 34));
-    empty.active_toast = Some(WristToast::notice(""));
-    let empty_frame = render_wrist_fresh(&empty, &palette, &mut fonts);
-    let mut notice = empty;
-    notice.active_toast = Some(WristToast::notice("Notice"));
-    let notice_frame = render_wrist_fresh(&notice, &palette, &mut fonts);
+    let empty = toast_with_one(WristToast::notice(""), Language::En);
+    let empty_frame = render_toast(&empty, &palette, &mut fonts);
+    let notice = toast_with_one(WristToast::notice("Notice"), Language::En);
+    let notice_frame = render_toast(&notice, &palette, &mut fonts);
     assert!(
-        changed_in(&empty_frame, &notice_frame, (rx, ry, rw, rh)) > 0,
-        "notice toast text must change toast pixels"
+        sat_changed_in(&empty_frame, &notice_frame, SATELLITE_W, TOAST_CARD_RECT) > 0,
+        "notice toast text must change card pixels"
     );
 }
-
 #[test]
 fn desktop_bar_opacity_foreground_localizes_title_and_reflects_percent() {
     let palette = palette_with("charcoal", false, 1.0);
@@ -144,7 +174,6 @@ fn desktop_bar_opacity_foreground_localizes_title_and_reflects_percent() {
         "opacity slider must differ between 55 and 100"
     );
 }
-
 #[test]
 fn quick_settings_back_and_all_row_labels_differ_between_languages() {
     let palette = palette_with("charcoal", false, 1.0);
@@ -156,7 +185,7 @@ fn quick_settings_back_and_all_row_labels_differ_between_languages() {
     en.language = Language::En;
     let en_frame = render_wrist_fresh(&en, &palette, &mut fonts);
     assert!(
-        changed_in(&ja_frame, &en_frame, (16, 86, 140, 60)) > 0,
+        changed_in(&ja_frame, &en_frame, (16, 10, 140, 60)) > 0,
         "back button label must differ between Ja and En"
     );
     for row in 0..QUICK_SETTINGS_ROW_COUNT {

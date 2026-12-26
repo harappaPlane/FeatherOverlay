@@ -1,68 +1,79 @@
 mod common;
-
-use common::wrist_support::{clock, pixel, render_frame, snapshot};
+use common::frame_support::{changed_in, changed_outside, pixel as rgba};
 use common::{palette_with, premul_ok};
-use domain::{DeviceBattery, Rgba8, ThemePalette, WristView, battery_detail_row_rect};
-use ui_renderer::{DirtyRect, FontCache, GlassSurface, RectF, WristRenderer};
-
-fn render_battery_level(level: f32, palette: &ThemePalette, fonts: &mut FontCache) -> Vec<u8> {
-    let mut snap = snapshot(WristView::BatteryDetail, clock(12, 34));
-    snap.batteries[0] = DeviceBattery {
-        present: true,
-        level,
-        is_charging: false,
+use domain::{
+    DeviceBattery, MAX_TRACKED_DEVICES, Rgba8, ThemePalette, WRIST_BATTERY_TEX_HEIGHT,
+    WRIST_BATTERY_TEX_WIDTH,
+};
+use ui_renderer::{
+    DirtyRect, FontCache, GlassSurface, RectF, WristBatteryRenderSnapshot, WristBatteryRenderer,
+};
+const TILE_RECT: (u32, u32, u32, u32) = (20, 18, 176, 120);
+fn render_battery_tile(
+    level: Option<f32>,
+    palette: &ThemePalette,
+    fonts: &mut FontCache,
+) -> Vec<u8> {
+    let mut batteries = [DeviceBattery::default(); MAX_TRACKED_DEVICES];
+    if let Some(level) = level {
+        batteries[0] = DeviceBattery {
+            present: true,
+            level,
+            is_charging: false,
+        };
+    }
+    let snap = WristBatteryRenderSnapshot {
+        batteries,
+        scroll_row: 0,
+        language: domain::Language::Ja,
     };
-    let mut renderer = WristRenderer::new();
-    render_frame(&mut renderer, &snap, palette, fonts).0
+    let mut renderer = WristBatteryRenderer::new();
+    let out = renderer.render(&snap, palette, fonts);
+    assert_eq!(
+        (out.width, out.height),
+        (WRIST_BATTERY_TEX_WIDTH, WRIST_BATTERY_TEX_HEIGHT)
+    );
+    assert!(
+        premul_ok(out.pixels_rgba_pm),
+        "level {level:?}: premultiplied"
+    );
+    out.pixels_rgba_pm.to_vec()
 }
-
-fn rgba(px: &[u8], width: u32, x: u32, y: u32) -> [u8; 4] {
-    let i = ((y * width + x) * 4) as usize;
-    [px[i], px[i + 1], px[i + 2], px[i + 3]]
-}
-
 #[test]
-fn low_battery_bar_is_visible_and_clipped_inside_rounded_track() {
+fn low_battery_tile_is_visible_and_clipped_inside_rounded_tile() {
     let palette = palette_with("charcoal", false, 1.0);
     let mut fonts = FontCache::new();
-    let base = render_battery_level(0.0, &palette, &mut fonts);
-    let (_, row_y, _, _) = battery_detail_row_rect(0).expect("row 0 rect");
-    let (tx, ty, tw, th) = (170_u32, row_y + 19, 190_u32, 14_u32);
-
+    let base = render_battery_tile(None, &palette, &mut fonts);
+    let w = WRIST_BATTERY_TEX_WIDTH;
     for level in [0.01_f32, 0.05, 0.07, 0.50] {
-        let frame = render_battery_level(level, &palette, &mut fonts);
-        assert!(premul_ok(&frame), "level {level}: premultiplied");
-        let mut changed_in_track = 0usize;
-        for y in ty..ty + th {
-            for x in tx..tx + tw {
-                if pixel(&frame, x, y) != pixel(&base, x, y) {
-                    changed_in_track += 1;
-                }
-            }
-        }
+        let frame = render_battery_tile(Some(level), &palette, &mut fonts);
         assert!(
-            changed_in_track > 0,
-            "level {level}: fill bar not visible inside track"
+            changed_in(&base, &frame, w, TILE_RECT) > 0,
+            "level {level}: battery tile not drawn"
         );
-        for (x, y) in [(tx, ty), (tx, ty + th - 1)] {
+        assert_eq!(
+            changed_outside(
+                &base,
+                &frame,
+                w,
+                WRIST_BATTERY_TEX_HEIGHT,
+                (19, 17, 178, 122)
+            ),
+            0,
+            "level {level}: battery tile leaked outside tile bounds"
+        );
+        for (x, y) in [(20, 18), (195, 18), (20, 137), (195, 137)] {
             assert_eq!(
-                pixel(&frame, x, y),
-                pixel(&base, x, y),
-                "level {level}: fill leaked outside rounded track corner ({x},{y})"
+                rgba(&frame, w, x, y),
+                rgba(&base, w, x, y),
+                "level {level}: tile leaked outside rounded corner ({x},{y})"
             );
         }
-        if level < 0.1 {
-            for (x, y) in [(tx + 25, ty + th / 2), (tx + tw - 10, ty + th / 2)] {
-                assert_eq!(
-                    pixel(&frame, x, y),
-                    pixel(&base, x, y),
-                    "level {level}: fill must stop at ratio width ({x},{y})"
-                );
-            }
-        }
     }
+    let one = render_battery_tile(Some(0.01), &palette, &mut fonts);
+    let fifty = render_battery_tile(Some(0.50), &palette, &mut fonts);
+    assert!(changed_in(&one, &fifty, w, TILE_RECT) > 0);
 }
-
 #[test]
 fn glass_panel_border_is_inset_and_visible_on_all_themes() {
     for theme in ["charcoal", "paper", "stone", "midnight"] {
@@ -77,11 +88,9 @@ fn glass_panel_border_is_inset_and_visible_on_all_themes() {
         }
     }
 }
-
 fn alpha_at(px: &[u8], width: u32, x: u32, y: u32) -> u8 {
     px[((y * width + x) * 4 + 3) as usize]
 }
-
 #[test]
 fn glass_panel_sheen_is_not_double_masked_and_corners_stay_clear() {
     let base = palette_with("charcoal", false, 1.0);
@@ -113,7 +122,6 @@ fn glass_panel_sheen_is_not_double_masked_and_corners_stay_clear() {
         "center sheen must be full white without double masking"
     );
 }
-
 fn border_only_pixels(w: u32, h: u32, rect: RectF, radius: f32) -> Vec<u8> {
     let clear = Rgba8::new(0, 0, 0, 0);
     let palette = ThemePalette {
@@ -131,7 +139,6 @@ fn border_only_pixels(w: u32, h: u32, rect: RectF, radius: f32) -> Vec<u8> {
     assert!(premul_ok(&px), "border-only output must stay premultiplied");
     px
 }
-
 #[test]
 fn inset_border_outer_edges_are_opaque_and_one_pixel_inside_is_clear() {
     let px = border_only_pixels(200, 100, RectF::new(0.0, 0.0, 200.0, 100.0), 16.0);
@@ -142,7 +149,6 @@ fn inset_border_outer_edges_are_opaque_and_one_pixel_inside_is_clear() {
         assert_eq!(alpha_at(&px, 200, x, y), 0, "inner ({x},{y})");
     }
 }
-
 #[test]
 fn inset_border_offset_rect_hits_only_single_pixel_ring() {
     let px = border_only_pixels(60, 40, RectF::new(10.0, 10.0, 40.0, 20.0), 6.0);
@@ -156,7 +162,6 @@ fn inset_border_offset_rect_hits_only_single_pixel_ring() {
         assert_eq!(alpha_at(&px, 60, x, y), 255, "ring ({x},{y})");
     }
 }
-
 #[test]
 fn inset_border_corner_radius_changes_corner_pixels() {
     let rect = RectF::new(10.0, 10.0, 40.0, 20.0);
@@ -179,7 +184,6 @@ fn inset_border_corner_radius_changes_corner_pixels() {
         "radius 6 inset geometry"
     );
 }
-
 #[test]
 fn inset_border_thin_rectangles_stay_premultiplied_and_visible() {
     for (w, h, target, side) in [(1.0, 10.0, (4, 8), (3, 8)), (10.0, 1.0, (8, 4), (8, 3))] {

@@ -25,7 +25,7 @@ fn block_vr_input_button_rect() -> (u32, u32, u32, u32) {
 #[test]
 fn quick_settings_block_vr_input_render_changes_row_five_pixels() {
     let row5 = quick_row_five_rect();
-    assert_eq!(row5, (16, 464, 480, 52));
+    assert_eq!(row5, (16, 388, 480, 52));
     let target = block_vr_input_button_rect();
     let palette = palette_with("charcoal", false, 1.0);
     let mut renderer = WristRenderer::new();
@@ -63,7 +63,7 @@ fn quick_settings_block_vr_input_and_toggle_states_diff_only_row_five() {
     let mut snap = snapshot(WristView::QuickSettings, clock(12, 34));
 
     let (base, dirty) = render_frame(&mut renderer, &snap, &palette, &mut fonts);
-    assert_eq!(dirty, DirtyRect::full(512, 620));
+    assert_eq!(dirty, DirtyRect::full(512, 544));
     let mut renders = 1u64;
     let mut prev = base.clone();
 
