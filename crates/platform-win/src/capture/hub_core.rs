@@ -97,7 +97,7 @@ impl<S: HubSession, T: HubSlot> CaptureHubCore<S, T> {
         }
 
         if let Some(idx) = self.find_session_index(hmonitor) {
-            if self.is_entry_closed(idx) {
+            if self.is_entry_unhealthy(idx) {
                 return self.restart_closed_session(idx, wid, fps, start_session);
             }
             if let Some(entry) = self.sessions[idx].as_mut() {

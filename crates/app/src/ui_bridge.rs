@@ -18,6 +18,7 @@ mod upload;
 mod wrist;
 
 pub use convert::{rgba_pm_to_bgra_region, subregion_byte_offset, subregion_row_pitch};
+pub use upload::ui_submit_bit;
 
 static SUBMIT_ERR_COUNT: AtomicU64 = AtomicU64::new(0);
 
@@ -42,6 +43,8 @@ pub struct UiBridge {
     desktop_bar_renderers: [Option<DesktopBarRenderer>; MAX_DESKTOP_WINDOWS],
     desktop_bar_textures: [Option<ID3D11Texture2D>; MAX_DESKTOP_WINDOWS],
     desktop_bar_delayed_releases: DelayedReleaseQueue<ID3D11Texture2D>,
+    defer_gpu_submit: bool,
+    pending_submit_mask: u32,
     last_frame_index: u64,
 }
 
@@ -85,6 +88,8 @@ impl UiBridge {
             desktop_bar_renderers: [const { None }; MAX_DESKTOP_WINDOWS],
             desktop_bar_textures: [const { None }; MAX_DESKTOP_WINDOWS],
             desktop_bar_delayed_releases: DelayedReleaseQueue::default(),
+            defer_gpu_submit: false,
+            pending_submit_mask: 0,
             last_frame_index: 0,
         }
     }
@@ -127,7 +132,7 @@ impl UiBridge {
         tex: &ID3D11Texture2D,
         out: RenderOutput<'_>,
     ) -> bool {
-        Self::upload_output(&mut self.scratch_bgra, d3d, overlays, id, tex, out)
+        Self::upload_output(&mut self.scratch_bgra, d3d, overlays, id, tex, out, None)
     }
 
     /// Submits a D3D11 texture to OpenVR with rate-limited error logging.

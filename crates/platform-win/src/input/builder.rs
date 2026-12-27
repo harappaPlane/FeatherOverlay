@@ -105,7 +105,7 @@ pub fn build_key_scancode_input(scancode: u16, extended: bool, pressed: bool) ->
 
 /// Zero-allocation batch of Win32 `INPUT` records sent in a single atomic
 /// `SendInput` call (e.g. `MoveMouseAbs` + `MouseButton` in the same tick).
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct InputBatch {
     items: ArrayVec<INPUT, MAX_INPUT_BATCH>,
 }
@@ -163,5 +163,17 @@ impl InputBatch {
     /// Clears all queued inputs without freeing memory.
     pub fn clear(&mut self) {
         self.items.clear();
+    }
+
+    /// Returns `true` iff this batch contains a single absolute virtual-desktop mouse move
+    /// (safe to coalesce with an adjacent queued move-only batch).
+    #[must_use]
+    pub fn is_move_only(&self) -> bool {
+        if self.items.len() != 1 || self.items[0].r#type != INPUT_MOUSE {
+            return false;
+        }
+        // SAFETY: `r#type == INPUT_MOUSE` guarantees the `mi` union arm is initialized.
+        let flags = unsafe { self.items[0].Anonymous.mi.dwFlags };
+        flags == (MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK)
     }
 }

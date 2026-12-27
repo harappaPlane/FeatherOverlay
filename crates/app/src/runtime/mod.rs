@@ -17,7 +17,7 @@ use platform_win::{HighResTimer, init_com_mta};
 use vr_openvr::{BatteryPoller, DEFAULT_RETRY_INTERVAL, VrContext, VrError, VrEventAction};
 
 use crate::config_watcher::ConfigWatcher;
-use crate::latency::LatencyTracker;
+use crate::perf_breakdown::{PerfBreakdown, PerfPhase, TickPhaseNanos, elapsed_ns};
 
 pub use self::args::{
     AppError, CliOptions, clamp_wall_clock, cli_usage, cli_version, current_wall_clock,
@@ -29,7 +29,7 @@ pub use self::ctrl_c::{
     wait_for_shutdown_complete,
 };
 use self::loop_helpers::{
-    FramePollInput, poll_input_and_tick, poll_monitors_and_recover, record_and_log_latency,
+    FramePollInput, poll_input_and_tick, poll_monitors_and_recover, record_and_log_perf,
     sleep_for_remaining, sync_theme_if_changed,
 };
 pub use self::paths::{resolve_path_with_bases, resolve_runtime_path, strip_verbatim_prefix};
@@ -40,6 +40,8 @@ pub use self::recovery::{
 use self::session::RuntimeResources;
 pub use self::toast_queue::{PendingToastQueue, tick_with_polled_input};
 use self::windows_submit::submit_desktop_textures;
+
+const EVENT_POLL_INTERVAL_MS: u64 = 100;
 
 /// Runs the Phase 1 MVP VR desktop overlay application until SteamVR or a console signal requests quit.
 pub fn run(opts: CliOptions) -> Result<(), AppError> {
@@ -101,11 +103,12 @@ pub fn run(opts: CliOptions) -> Result<(), AppError> {
     let mut battery_alerts = BatteryAlertTracker::new();
     let mut pending_toasts = PendingToastQueue::new();
     let mut cmd_buffer = new_command_buffer();
-    let mut latency = LatencyTracker::new();
+    let mut perf = opts.perf_log.then(PerfBreakdown::new_boxed);
     let start_time = Instant::now();
     let mut last_tick = start_time;
     let mut last_monitor_check = start_time;
     let mut frame_index: u64 = 0;
+    let mut last_event_poll_ms: Option<u64> = None;
     let mut input_err_streak: u64 = 0;
     let mut ui_rebuild_backoff = recovery::UiRebuildBackoff::new();
 
@@ -123,10 +126,18 @@ pub fn run(opts: CliOptions) -> Result<(), AppError> {
         last_tick = tick_start;
         frame_index = frame_index.wrapping_add(1);
 
+        let measure = perf.is_some();
+        let mut sample = TickPhaseNanos::default();
+        let t_phase = measure.then(Instant::now);
         let bundle = config_watcher.load_bundle();
         let cfg = &bundle.config;
-        if res.vr_ctx.poll_events() == VrEventAction::Quit {
-            break;
+        if last_event_poll_ms
+            .is_none_or(|last| now_ms.saturating_sub(last) >= EVENT_POLL_INTERVAL_MS)
+        {
+            last_event_poll_ms = Some(now_ms);
+            if res.vr_ctx.poll_events() == VrEventAction::Quit {
+                break;
+            }
         }
         sync_theme_if_changed(
             &mut res,
@@ -134,9 +145,12 @@ pub fn run(opts: CliOptions) -> Result<(), AppError> {
             bundle.palette,
             bundle.theme_generation,
         );
-
         res.capture_hub.recycle_delayed_releases(frame_index);
         res.executor.recycle_delayed_releases(frame_index);
+        if let Some(t) = t_phase {
+            sample.phases_ns[PerfPhase::Events as usize] = elapsed_ns(t);
+        }
+        let t_phase = measure.then(Instant::now);
         battery_poller.set_interval_secs(cfg.wrist.battery_poll_sec as u32);
         let polled = battery_poller.should_poll(now_ms);
         battery_poller.poll(&res.vr_ctx, now_ms);
@@ -144,8 +158,12 @@ pub fn run(opts: CliOptions) -> Result<(), AppError> {
         if polled {
             pending_toasts.extend(battery_alerts.evaluate_all(&batteries));
         }
+        if let Some(t) = t_phase {
+            sample.phases_ns[PerfPhase::Battery as usize] = elapsed_ns(t);
+            sample.polled_battery = polled;
+        }
         let poll = FramePollInput::new(now_ms, dt_secs, batteries);
-        let Some(clock_key) = poll_input_and_tick(
+        let (Some(clock_key), vr_input_ns, domain_ns) = poll_input_and_tick(
             &mut res,
             &mut state,
             cfg,
@@ -153,11 +171,15 @@ pub fn run(opts: CliOptions) -> Result<(), AppError> {
             &mut pending_toasts,
             &mut input_err_streak,
             &mut cmd_buffer,
+            measure,
         ) else {
             sleep_for_remaining(&timer, tick_start, &state, &cfg.performance);
             continue;
         };
-        res.executor.execute(
+        sample.phases_ns[PerfPhase::VrInput as usize] = vr_input_ns;
+        sample.phases_ns[PerfPhase::Domain as usize] = domain_ns;
+        let t_phase = measure.then(Instant::now);
+        let exec = res.executor.execute_timed(
             &cmd_buffer,
             &state,
             &mut res.capture_hub,
@@ -170,12 +192,23 @@ pub fn run(opts: CliOptions) -> Result<(), AppError> {
             &res.vr_input,
             &res.vr_ctx,
             &res.media_service,
+            measure,
         );
-
+        if let Some(t) = t_phase {
+            sample.phases_ns[PerfPhase::Exec as usize] = elapsed_ns(t);
+            sample.exec = exec;
+            sample.cmd_count = cmd_buffer.len().min(u16::MAX as usize) as u16;
+        }
+        let t_phase = measure.then(Instant::now);
         res.capture_hub
             .set_all_paused(state.visible_window_count() == 0);
-        submit_desktop_textures(&mut res, &mut monitors, &mut state);
-        poll_monitors_and_recover(
+        let submitted = submit_desktop_textures(&mut res, &mut monitors, &mut state);
+        if let Some(t) = t_phase {
+            sample.phases_ns[PerfPhase::Submit as usize] = elapsed_ns(t);
+            sample.submitted_windows = submitted;
+        }
+        let t_phase = measure.then(Instant::now);
+        let polled_monitors = poll_monitors_and_recover(
             &mut res,
             &mut monitors,
             &mut state,
@@ -183,12 +216,12 @@ pub fn run(opts: CliOptions) -> Result<(), AppError> {
             &mut last_monitor_check,
             now_ms,
         );
-        record_and_log_latency(
-            &mut latency,
-            frame_index,
-            tick_start.elapsed(),
-            opts.perf_log,
-        );
+        if let Some(t) = t_phase {
+            sample.phases_ns[PerfPhase::Monitors as usize] = elapsed_ns(t);
+            sample.polled_monitors = polled_monitors;
+            sample.total_ns = elapsed_ns(tick_start);
+            record_and_log_perf(&mut perf, frame_index, &sample);
+        }
         sleep_for_remaining(&timer, tick_start, &state, &cfg.performance);
     }
 

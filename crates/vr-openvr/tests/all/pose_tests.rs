@@ -1,6 +1,7 @@
 use glam::{Affine3A, Quat, Vec3};
 use vr_openvr::input::pose::{
-    affine_to_hmd_matrix34, extract_raw_poses, hmd_matrix34_to_affine, tracked_pose_to_affine,
+    affine_to_hmd_matrix34, extract_raw_poses, hmd_matrix34_to_affine, required_pose_array_len,
+    tracked_pose_to_affine,
 };
 use vr_openvr::openvr_capi::{
     HmdMatrix34_t, K_UN_TRACKED_DEVICE_INDEX_INVALID, TrackedDevicePose_t,
@@ -110,4 +111,22 @@ fn extract_raw_poses_maps_valid_devices_and_rejects_invalid() {
     assert!(l.is_none() && r.is_none());
     let empty: [TrackedDevicePose_t; 0] = [];
     assert!(extract_raw_poses(&empty, 0, 0).0.is_none());
+}
+
+#[test]
+fn required_pose_array_len_clamps_to_valid_range() {
+    assert_eq!(
+        required_pose_array_len(
+            K_UN_TRACKED_DEVICE_INDEX_INVALID,
+            K_UN_TRACKED_DEVICE_INDEX_INVALID
+        ),
+        1
+    );
+    assert_eq!(required_pose_array_len(1, 2), 3);
+    assert_eq!(
+        required_pose_array_len(5, K_UN_TRACKED_DEVICE_INDEX_INVALID),
+        6
+    );
+    assert_eq!(required_pose_array_len(63, 2), 64);
+    assert_eq!(required_pose_array_len(64, 2), 3);
 }

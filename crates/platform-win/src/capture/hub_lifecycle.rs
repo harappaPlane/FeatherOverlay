@@ -114,10 +114,10 @@ impl<S: HubSession, T: HubSlot> CaptureHubCore<S, T> {
             .position(|slot| slot.as_ref().is_some_and(|e| e.hmonitor == hmonitor))
     }
 
-    pub(crate) fn is_entry_closed(&self, idx: usize) -> bool {
+    pub(crate) fn is_entry_unhealthy(&self, idx: usize) -> bool {
         self.sessions[idx]
             .as_ref()
-            .is_some_and(|e| e.session.is_monitor_closed())
+            .is_some_and(|e| e.session.is_monitor_closed() || e.session.is_start_failed())
     }
 
     pub(crate) fn sync_effective_fps(&self, hmonitor: isize) {

@@ -14,7 +14,7 @@ use windows::core::{IInspectable, Interface};
 pub use crate::capture::frame_compat::{
     is_frame_throttled, is_surface_compatible, needs_subresource_copy, should_skip_frame,
 };
-use crate::capture::triple_buffer::TripleBufferSlot;
+use crate::capture::triple_buffer::{CaptureSlot, TripleBufferSlot};
 use crate::d3d::D3dContext;
 use crate::error::{PlatformError, PlatformResult};
 
@@ -22,7 +22,7 @@ use crate::error::{PlatformError, PlatformResult};
 pub(crate) struct FrameSink {
     pub d3d: D3dContext,
     pub capture_fps: Arc<AtomicU32>,
-    pub slot_store: Arc<ArcSwap<TripleBufferSlot>>,
+    pub slot_store: Arc<ArcSwap<CaptureSlot>>,
     pub stopped: Arc<AtomicBool>,
     pub paused: Arc<AtomicBool>,
 }
@@ -91,7 +91,10 @@ fn process_frame(
     if content_w == 0 || content_h == 0 {
         return;
     }
-    let slot = sink.slot_store.load_full();
+    let slot_wrap = sink.slot_store.load_full();
+    let Some(slot) = slot_wrap.as_triple() else {
+        return;
+    };
     if (content_w, content_h) != (slot.width, slot.height) {
         // WGC requires closing the active frame BEFORE calling `FramePool::Recreate`.
         drop(guard);
@@ -116,7 +119,7 @@ fn process_frame(
         if sink.stopped.load(Ordering::Acquire) {
             return;
         }
-        sink.slot_store.swap(Arc::new(resized));
+        sink.slot_store.swap(Arc::new(CaptureSlot::ready(resized)));
         return;
     }
     let Ok(surface) = guard.0.Surface() else {

@@ -6,7 +6,8 @@ use domain::{
 };
 use platform_win::{HighResTimer, MonitorSnapshot};
 
-use crate::latency::{LATENCY_RING_CAPACITY, LatencyTracker};
+use crate::latency::LATENCY_RING_CAPACITY;
+use crate::perf_breakdown::{PerfBreakdown, TickPhaseNanos, elapsed_ns};
 
 use super::args::{current_wall_clock, is_active_loop_mode, target_frame_interval};
 use super::recovery::{self, UiRebuildBackoff};
@@ -50,21 +51,22 @@ pub(super) fn sleep_for_remaining(
     let _ = timer.sleep(remaining);
 }
 
-pub(super) fn record_and_log_latency(
-    latency: &mut LatencyTracker,
+pub(super) fn record_and_log_perf(
+    perf: &mut Option<Box<PerfBreakdown>>,
     frame_index: u64,
-    elapsed: Duration,
-    perf_log: bool,
+    sample: &TickPhaseNanos,
 ) {
-    latency.record(elapsed);
-    if perf_log
-        && frame_index.is_multiple_of(LATENCY_RING_CAPACITY as u64)
-        && let Some(summary) = latency.summary()
+    let Some(tracker) = perf.as_deref_mut() else {
+        return;
+    };
+    tracker.record(sample);
+    if let Some(spike) = PerfBreakdown::format_spike(frame_index, sample) {
+        eprintln!("{spike}");
+    }
+    if frame_index.is_multiple_of(LATENCY_RING_CAPACITY as u64)
+        && let Some(report) = tracker.format_report()
     {
-        eprintln!(
-            "[perf] tick latency (n={}): P50={:.1}us P95={:.1}us P99={:.1}us max={:.1}us",
-            summary.sample_count, summary.p50_us, summary.p95_us, summary.p99_us, summary.max_us
-        );
+        eprint!("{report}");
     }
 }
 
@@ -88,6 +90,7 @@ impl FramePollInput {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn poll_input_and_tick(
     res: &mut RuntimeResources,
     state: &mut AppState,
@@ -96,13 +99,15 @@ pub(super) fn poll_input_and_tick(
     pending_toasts: &mut PendingToastQueue,
     input_err_streak: &mut u64,
     cmd_buffer: &mut CommandBuffer,
-) -> Option<WallClockKey> {
+    measure: bool,
+) -> (Option<WallClockKey>, u64, u64) {
     let scope = vr_openvr::PollInputScope {
         active_hand: state.high_priority_hand(),
         scroll_hand: state.scroll_action_hand(),
         grab_depth_hand: state.grab_depth_hand(),
         block_vr_input: cfg.input.block_vr_input,
     };
+    let t_input = measure.then(Instant::now);
     let media_state = res.media_service.poll_tick_state();
     let polled = res.vr_input.poll_frame_input(
         &res.vr_ctx,
@@ -111,7 +116,9 @@ pub(super) fn poll_input_and_tick(
         scope,
         poll.batteries,
     );
-    match tick_with_polled_input(
+    let vr_input_ns = t_input.map_or(0, elapsed_ns);
+    let t_domain = measure.then(Instant::now);
+    let result = tick_with_polled_input(
         state,
         cfg,
         polled,
@@ -119,17 +126,19 @@ pub(super) fn poll_input_and_tick(
         pending_toasts,
         current_wall_clock,
         cmd_buffer,
-    ) {
+    );
+    let domain_ns = t_domain.map_or(0, elapsed_ns);
+    match result {
         Ok(clock_key) => {
             *input_err_streak = 0;
-            Some(clock_key)
+            (Some(clock_key), vr_input_ns, domain_ns)
         }
         Err(err) => {
             *input_err_streak = input_err_streak.saturating_add(1);
             if *input_err_streak == 1 || input_err_streak.is_multiple_of(90) {
                 eprintln!("[input] poll_frame_input failed: {err}");
             }
-            None
+            (None, vr_input_ns, domain_ns)
         }
     }
 }
@@ -141,17 +150,21 @@ pub(super) fn poll_monitors_and_recover(
     ui_rebuild_backoff: &mut UiRebuildBackoff,
     last_monitor_check: &mut Instant,
     now_ms: u64,
-) {
+) -> bool {
+    let mut active = false;
     if res.capture_hub.has_closed_monitor() || last_monitor_check.elapsed() >= MONITOR_POLL_INTERVAL
     {
         *last_monitor_check = Instant::now();
         recovery::refresh_monitors(monitors, state, res);
+        active = true;
     }
 
     if res.capture_hub.is_device_lost() {
         recovery::recover_device(monitors, state, res);
         ui_rebuild_backoff.reset();
+        active = true;
     } else if res.executor.needs_ui_texture_rebuild() && ui_rebuild_backoff.should_attempt(now_ms) {
+        active = true;
         let d3d = res.capture_hub.d3d();
         let result = res.executor.rebuild_ui_textures(d3d, &res.overlays);
         match result {
@@ -171,4 +184,5 @@ pub(super) fn poll_monitors_and_recover(
             Err(_) => {}
         }
     }
+    active
 }
