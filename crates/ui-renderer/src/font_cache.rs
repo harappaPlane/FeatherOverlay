@@ -1,11 +1,14 @@
 use std::collections::HashMap;
+use std::path::PathBuf;
 
 use domain::Rgba8;
 use fontdue::{Font, FontSettings};
 use tiny_skia::Pixmap;
 
+mod fallback;
 mod glyph;
 
+use self::fallback::FallbackFonts;
 use self::glyph::{CachedGlyph, composite_glyph};
 
 const SORA_LIGHT_BYTES: &[u8] = include_bytes!("../../../assets/fonts/Sora-Light.ttf");
@@ -35,6 +38,7 @@ pub struct FontCache {
     regular: Font,
     medium: Font,
     glyphs: HashMap<GlyphKey, CachedGlyph>,
+    fallbacks: FallbackFonts,
 }
 
 impl Default for FontCache {
@@ -47,11 +51,22 @@ impl FontCache {
     /// Parses all embedded fonts and prewarms common clock and UI glyphs.
     #[must_use]
     pub fn new() -> Self {
+        Self::with_fallbacks(FallbackFonts::system_default())
+    }
+
+    /// Creates a [`FontCache`] using explicit fallback font file paths (useful for tests).
+    #[must_use]
+    pub fn with_fallback_paths(paths: Vec<PathBuf>) -> Self {
+        Self::with_fallbacks(FallbackFonts::from_paths(paths))
+    }
+
+    fn with_fallbacks(fallbacks: FallbackFonts) -> Self {
         let mut cache = Self {
             clock: load_font(SORA_LIGHT_BYTES, "Sora-Light"),
             regular: load_font(IBM_PLEX_REGULAR_BYTES, "IBMPlexSansJP-Regular"),
             medium: load_font(IBM_PLEX_MEDIUM_BYTES, "IBMPlexSansJP-Medium"),
             glyphs: HashMap::new(),
+            fallbacks,
         };
         cache.prewarm(FontRole::ClockLight, 92.0, "0123456789");
         cache.prewarm(FontRole::ClockLight, 73.6, ":");
@@ -94,7 +109,14 @@ impl FontCache {
         if self.glyphs.contains_key(&key) {
             return;
         }
-        let (metrics, bitmap) = self.font_for(role).rasterize(ch, px);
+        let has_primary = self.font_for(role).lookup_glyph_index(ch) != 0;
+        let (metrics, bitmap) = if has_primary {
+            self.font_for(role).rasterize(ch, px)
+        } else if let Some(fb) = self.fallbacks.rasterize_fallback(ch, px) {
+            fb
+        } else {
+            self.font_for(role).rasterize(ch, px)
+        };
         self.glyphs.insert(key, CachedGlyph { metrics, bitmap });
     }
 
@@ -118,6 +140,12 @@ impl FontCache {
     #[must_use]
     pub fn has_glyph(&self, role: FontRole, ch: char) -> bool {
         self.font_for(role).lookup_glyph_index(ch) != 0
+    }
+
+    /// Returns `true` when either the embedded font or a lazy Windows fallback contains `ch`.
+    #[must_use]
+    pub fn has_glyph_with_fallback(&mut self, role: FontRole, ch: char) -> bool {
+        self.has_glyph(role, ch) || self.fallbacks.has_glyph(ch)
     }
 
     /// Returns the number of cached glyph raster entries.
