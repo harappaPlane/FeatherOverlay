@@ -1,0 +1,10 @@
+cap_lints = true
+timeout_multiplier = 3.0
+minimum_test_timeout = 30.0
+skip_calls = ["with_capacity", "reserve", "reserve_exact", "shrink_to_fit"]
+exclude_globs = [
+    "crates/vr-openvr/src/openvr_capi.rs",
+    "crates/domain/src/keyboard_layout/jis_*.rs",
+    "crates/domain/src/keyboard_layout/us_*.rs",
+    "crates/app/src/main.rs",
+]
