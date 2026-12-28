@@ -118,18 +118,33 @@ pub fn atomic_write_bytes(path: &Path, content: &[u8]) -> io::Result<Option<Syst
         Ok(())
     })();
     if let Err(err) = write_res {
-        let _ = fs::remove_file(&tmp_path);
+        remove_temp_file(&tmp_path);
         return Err(err);
     }
 
     if let Err(err) = retry_io_op(RENAME_RETRY_ATTEMPTS, RENAME_RETRY_DELAY, || {
         fs::rename(&tmp_path, path)
     }) {
-        let _ = fs::remove_file(&tmp_path);
+        remove_temp_file(&tmp_path);
         return Err(err);
     }
 
     Ok(file_mtime(path))
+}
+
+fn remove_temp_file(path: &Path) {
+    match fs::remove_file(path) {
+        Ok(()) => {}
+        Err(err) if err.kind() == io::ErrorKind::NotFound => {
+            // Temporary file was already absent; nothing to clean up.
+        }
+        Err(err) => {
+            log::warn!(
+                "[config] failed to remove temp file {}: {err}",
+                path.display()
+            );
+        }
+    }
 }
 
 /// Atomically writes raw UTF-8 `content` to `path` via a sibling temp file, `sync_all()`, and `rename`.

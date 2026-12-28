@@ -5,15 +5,12 @@ use std::time::Instant;
 use arc_swap::ArcSwap;
 use windows::Foundation::{EventRegistrationToken, TypedEventHandler};
 use windows::Graphics::Capture::{Direct3D11CaptureFrame, Direct3D11CaptureFramePool};
-use windows::Graphics::DirectX::DirectXPixelFormat;
-use windows::Graphics::SizeInt32;
-use windows::Win32::Graphics::Direct3D11::{D3D11_BOX, D3D11_TEXTURE2D_DESC, ID3D11Texture2D};
-use windows::Win32::System::WinRT::Direct3D11::IDirect3DDxgiInterfaceAccess;
-use windows::core::{IInspectable, Interface};
+use windows::core::IInspectable;
 
 pub use crate::capture::frame_compat::{
     is_frame_throttled, is_surface_compatible, needs_subresource_copy, should_skip_frame,
 };
+use crate::capture::frame_process::process_frame;
 use crate::capture::triple_buffer::TripleBufferSlot;
 use crate::d3d::D3dContext;
 use crate::error::{PlatformError, PlatformResult};
@@ -26,18 +23,24 @@ pub(crate) struct FrameSink {
     pub stopped: Arc<AtomicBool>,
     pub paused: Arc<AtomicBool>,
 }
+
 /// Producer-only state serialized by a `Mutex` (guarantees single producer).
-struct ProducerState {
-    epoch: Instant,
-    last_copy_ns: Option<u64>,
+pub(crate) struct ProducerState {
+    pub(crate) epoch: Instant,
+    pub(crate) last_copy_ns: Option<u64>,
 }
+
 /// Calls `Direct3D11CaptureFrame::Close` on every exit path.
-struct FrameGuard(Direct3D11CaptureFrame);
+pub(crate) struct FrameGuard(pub(crate) Direct3D11CaptureFrame);
+
 impl Drop for FrameGuard {
     fn drop(&mut self) {
-        let _ = self.0.Close();
+        if let Err(err) = self.0.Close() {
+            log::warn!("[capture] Direct3D11CaptureFrame::Close failed: {err}");
+        }
     }
 }
+
 pub(crate) fn register_frame_arrived(
     frame_pool: &Direct3D11CaptureFramePool,
     sink: FrameSink,
@@ -68,117 +71,4 @@ pub(crate) fn register_frame_arrived(
     frame_pool
         .FrameArrived(&handler)
         .map_err(|err| PlatformError::wgc("FrameArrived", err))
-}
-fn process_frame(
-    sink: &FrameSink,
-    pool: &Direct3D11CaptureFramePool,
-    guard: FrameGuard,
-    state: &mut ProducerState,
-) {
-    let now_ns = state.epoch.elapsed().as_nanos() as u64;
-    let fps = sink.capture_fps.load(Ordering::Relaxed);
-    let paused = sink.paused.load(Ordering::Acquire);
-    if should_skip_frame(paused, state.last_copy_ns, now_ns, fps) {
-        return;
-    }
-    let Ok(size) = guard.0.ContentSize() else {
-        return;
-    };
-    let (Ok(content_w), Ok(content_h)) = (u32::try_from(size.Width), u32::try_from(size.Height))
-    else {
-        return;
-    };
-    if content_w == 0 || content_h == 0 {
-        return;
-    }
-    let slot = sink.slot_store.load_full();
-    if (content_w, content_h) != (slot.width, slot.height) {
-        // WGC requires closing the active frame BEFORE calling `FramePool::Recreate`.
-        drop(guard);
-        if sink.stopped.load(Ordering::Acquire) {
-            return;
-        }
-        let recreated = pool.Recreate(
-            sink.d3d.winrt_device(),
-            DirectXPixelFormat::B8G8R8A8UIntNormalized,
-            2,
-            SizeInt32 {
-                Width: size.Width,
-                Height: size.Height,
-            },
-        );
-        if recreated.is_err() {
-            return;
-        }
-        let Ok(resized) = TripleBufferSlot::new(&sink.d3d, content_w, content_h) else {
-            return;
-        };
-        if sink.stopped.load(Ordering::Acquire) {
-            return;
-        }
-        sink.slot_store.swap(Arc::new(resized));
-        return;
-    }
-    let Ok(surface) = guard.0.Surface() else {
-        return;
-    };
-    let Ok(access) = surface.cast::<IDirect3DDxgiInterfaceAccess>() else {
-        return;
-    };
-    // SAFETY: `GetInterface` returns an AddRef'd `ID3D11Texture2D` for the capture surface.
-    let Ok(src_tex) = (unsafe { access.GetInterface::<ID3D11Texture2D>() }) else {
-        return;
-    };
-    let mut desc = D3D11_TEXTURE2D_DESC::default();
-    // SAFETY: `desc` is a valid, writable `D3D11_TEXTURE2D_DESC`.
-    unsafe { src_tex.GetDesc(&mut desc) };
-
-    // Frames from the pre-Recreate pool keep the old size: skip them without
-    // touching `last_copy_ns` so the first new-size frame copies immediately.
-    if !is_surface_compatible(
-        desc.Width,
-        desc.Height,
-        desc.Format,
-        slot.width,
-        slot.height,
-    ) {
-        return;
-    }
-
-    if sink.stopped.load(Ordering::Acquire) {
-        return;
-    }
-
-    let write_idx = slot.write_index();
-    // SAFETY: `d3d` has `ID3D11Multithread` protection enabled, size/format were
-    // verified, and the source box lies within the source surface.
-    unsafe {
-        if needs_subresource_copy(desc.Width, desc.Height, slot.width, slot.height) {
-            let src_box = D3D11_BOX {
-                left: 0,
-                top: 0,
-                front: 0,
-                right: slot.width,
-                bottom: slot.height,
-                back: 1,
-            };
-            sink.d3d.context().CopySubresourceRegion(
-                &slot.textures[write_idx],
-                0,
-                0,
-                0,
-                0,
-                &src_tex,
-                0,
-                Some(&src_box),
-            );
-        } else {
-            sink.d3d
-                .context()
-                .CopyResource(&slot.textures[write_idx], &src_tex);
-        }
-        sink.d3d.context().Flush();
-    }
-    slot.commit_write();
-    state.last_copy_ns = Some(now_ns);
 }

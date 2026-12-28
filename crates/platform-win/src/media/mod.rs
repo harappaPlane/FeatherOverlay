@@ -119,13 +119,16 @@ impl MediaService {
                 stop,
                 worker: Some(worker),
             },
-            Err(_) => Self {
-                snapshot,
-                meta,
-                cmd_tx: None,
-                stop,
-                worker: None,
-            },
+            Err(err) => {
+                log::error!("[media] failed to spawn feather-media worker thread: {err}");
+                Self {
+                    snapshot,
+                    meta,
+                    cmd_tx: None,
+                    stop,
+                    worker: None,
+                }
+            }
         }
     }
 
@@ -161,13 +164,10 @@ impl Drop for MediaService {
     fn drop(&mut self) {
         self.stop.store(true, std::sync::atomic::Ordering::Release);
         self.cmd_tx = None;
-        if let Some(worker) = self.worker.take() {
-            match worker.join() {
-                Ok(()) => {}
-                Err(_) => {
-                    // Worker panicked; its COM guards unwound on the worker thread.
-                }
-            }
+        if let Some(worker) = self.worker.take()
+            && worker.join().is_err()
+        {
+            log::error!("[media] feather-media worker thread panicked");
         }
     }
 }

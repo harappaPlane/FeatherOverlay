@@ -5,6 +5,7 @@ mod config_watcher_tests;
 mod deliverables_and_laser_themes;
 mod input_hide_dispatch_tests;
 mod latency_tests;
+mod logging_tests;
 mod manifest_resource_tests;
 mod monitor_resize_recovery_tests;
 mod recovery_and_shutdown_tests;

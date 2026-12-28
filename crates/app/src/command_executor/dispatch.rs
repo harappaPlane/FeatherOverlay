@@ -6,6 +6,7 @@ use vr_openvr::{OverlayManager, VrContext, VrInputAdapter};
 use crate::config_watcher::ConfigWatcher;
 
 use super::CommandExecutor;
+use super::log_helpers::log_err;
 
 pub(super) struct DispatchCtx<'a> {
     pub state: &'a AppState,
@@ -25,49 +26,59 @@ impl CommandExecutor {
     pub(super) fn dispatch_one(&mut self, cmd: AppCommand, ctx: &mut DispatchCtx<'_>) {
         match cmd {
             AppCommand::MoveMouseAbs { x, y } => {
-                let _ = self.input_sender.queue_mouse_move(x, y);
+                let res = self.input_sender.queue_mouse_move(x, y);
+                log_err!("[input] queue_mouse_move", res);
             }
             AppCommand::MouseButton { button, pressed } => {
-                let _ = self.input_sender.queue_mouse_button(button, pressed);
+                let res = self.input_sender.queue_mouse_button(button, pressed);
+                log_err!("[input] queue_mouse_button", res);
             }
             AppCommand::MouseWheel { delta } => {
-                let _ = self.input_sender.queue_mouse_wheel(delta);
+                let res = self.input_sender.queue_mouse_wheel(delta);
+                log_err!("[input] queue_mouse_wheel", res);
             }
             AppCommand::KeyScanCode {
                 scancode,
                 extended,
                 pressed,
             } => {
-                let _ = self
+                let res = self
                     .input_sender
                     .queue_key_scancode(scancode, extended, pressed);
+                log_err!("[input] queue_key_scancode", res);
             }
             AppCommand::ReleaseAllInputs => self.release_all_inputs(),
             AppCommand::SetOverlayTransform { target, transform } => {
-                let _ = ctx.overlays.set_transform_absolute(target, transform);
+                let res = ctx.overlays.set_transform_absolute(target, transform);
+                log_err!("[overlay] set_transform_absolute", res);
             }
             AppCommand::SetOverlayTransformTrackedDevice {
                 target,
                 role,
                 transform,
             } => {
-                let _ = ctx.overlays.set_transform_for_role(target, role, transform);
+                let res = ctx.overlays.set_transform_for_role(target, role, transform);
+                log_err!("[overlay] set_transform_for_role", res);
             }
             AppCommand::SetOverlayVisible { target, visible } => {
-                let _ = ctx.overlays.set_visible(target, visible);
+                let res = ctx.overlays.set_visible(target, visible);
+                log_err!("[overlay] set_visible", res);
             }
             AppCommand::SetOverlayWidth {
                 target,
                 width_meters,
             } => {
-                let _ = ctx.overlays.set_width_meters(target, width_meters);
+                let res = ctx.overlays.set_width_meters(target, width_meters);
+                log_err!("[overlay] set_width_meters", res);
             }
             AppCommand::SetOverlayAlpha { target, alpha } => {
-                let _ = ctx.overlays.set_alpha(target, alpha);
+                let res = ctx.overlays.set_alpha(target, alpha);
+                log_err!("[overlay] set_alpha", res);
             }
             AppCommand::UpdateLaser(visual) => {
                 let show_beam = ctx.state.effective_config().display.show_laser_beam;
-                let _ = ctx.overlays.update_laser_with_beam(&visual, show_beam);
+                let res = ctx.overlays.update_laser_with_beam(&visual, show_beam);
+                log_err!("[overlay] update_laser_with_beam", res);
             }
             AppCommand::SetHighPriorityActionSet { .. } => {}
             AppCommand::AttachWindowMonitor {
@@ -79,18 +90,19 @@ impl CommandExecutor {
                 if wid >= MAX_DESKTOP_WINDOWS {
                     return;
                 }
-                let _ = ctx.overlays.clear_texture(OverlayId::Desktop(window_id));
+                let res = ctx.overlays.clear_texture(OverlayId::Desktop(window_id));
+                log_err!("[overlay] clear_texture(Desktop)", res);
                 ctx.last_desktop_texs[wid] = None;
                 match ctx.monitors.hmonitor_at(monitor_idx) {
                     Ok(hmon) => {
                         if let Err(err) = ctx.capture_hub.attach_window(window_id, hmon, fps) {
-                            eprintln!(
+                            log::error!(
                                 "[capture] attach_window({window_id}, mon={monitor_idx}, fps={fps}) failed: {err}"
                             );
                         }
                     }
                     Err(err) => {
-                        eprintln!(
+                        log::error!(
                             "[capture] hmonitor_at({monitor_idx}) for window {window_id} failed: {err}"
                         );
                         ctx.capture_hub.detach_window(window_id);
@@ -98,12 +110,14 @@ impl CommandExecutor {
                 }
             }
             AppCommand::DetachWindow { window_id } => {
-                let _ = ctx.overlays.clear_texture(OverlayId::Desktop(window_id));
+                let res = ctx.overlays.clear_texture(OverlayId::Desktop(window_id));
+                log_err!("[overlay] clear_texture(Desktop)", res);
                 if let Some(slot) = ctx.last_desktop_texs.get_mut(usize::from(window_id)) {
                     *slot = None;
                 }
                 ctx.capture_hub.detach_window(window_id);
-                let _ = ctx.overlays.clear_texture(OverlayId::DesktopBar(window_id));
+                let res = ctx.overlays.clear_texture(OverlayId::DesktopBar(window_id));
+                log_err!("[overlay] clear_texture(DesktopBar)", res);
                 self.ui_bridge.release_desktop_bar_texture(window_id);
             }
             AppCommand::SetWindowFps { window_id, fps } => {
@@ -153,8 +167,7 @@ impl CommandExecutor {
                 ctx.config_watcher.request_save(cfg);
             }
             AppCommand::CycleTheme => {
-                let _ = ctx
-                    .config_watcher
+                ctx.config_watcher
                     .cycle_theme(*ctx.state.effective_config());
             }
             AppCommand::TriggerHaptic { hand, kind } => {
@@ -174,7 +187,7 @@ impl CommandExecutor {
                     .vr_input
                     .trigger_haptic(ctx.vr_ctx, hand, duration, frequency, amplitude)
                 {
-                    eprintln!("[haptic] trigger_haptic failed: {err}");
+                    log::error!("[haptic] trigger_haptic failed: {err}");
                 }
             }
         }

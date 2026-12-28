@@ -49,8 +49,9 @@ pub(crate) unsafe fn destroy_if_valid(
 ) {
     if handle != INVALID_OVERLAY_HANDLE
         && let Some(destroy_fn) = unsafe { &*overlay_fn }.DestroyOverlay
+        && let Err(err) = check_err("DestroyOverlay", unsafe { destroy_fn(handle) })
     {
-        let _ = unsafe { destroy_fn(handle) };
+        log::warn!("[overlay] DestroyOverlay failed: {err}");
     }
 }
 

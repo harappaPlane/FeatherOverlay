@@ -1,4 +1,5 @@
 mod dispatch;
+mod log_helpers;
 mod satellites;
 
 use domain::{
@@ -39,7 +40,7 @@ impl CommandExecutor {
             UiBridge::with_keyboard(initial_palette, initial_generation, layout, size);
         ui_bridge.init_textures(d3d, overlays)?;
         if let Err(err) = overlays.set_laser_color(initial_palette.laser) {
-            eprintln!("[overlay] initial set_laser_color failed: {err}");
+            log::warn!("[overlay] initial set_laser_color failed: {err}");
         }
 
         Ok(Self {
@@ -62,7 +63,7 @@ impl CommandExecutor {
     /// Updates laser beam and dot colors to match `color`.
     pub fn set_laser_color(&self, overlays: &OverlayManager, color: Rgba8) {
         if let Err(err) = overlays.set_laser_color(color) {
-            eprintln!("[overlay] set_laser_color failed: {err}");
+            log::warn!("[overlay] set_laser_color failed: {err}");
         }
     }
 
@@ -93,12 +94,14 @@ impl CommandExecutor {
 
     /// Drops retired UI textures whose 3-frame deferred release window has elapsed.
     pub fn recycle_delayed_releases(&mut self, frame_index: u64) {
-        let _ = self.ui_bridge.recycle_delayed_releases(frame_index);
+        self.ui_bridge.recycle_delayed_releases(frame_index);
     }
 
     /// Releases any held mouse buttons or keyboard scancodes immediately.
     pub fn release_all_inputs(&mut self) {
-        let _ = self.input_sender.release_all_stuck_inputs();
+        if let Err(err) = self.input_sender.release_all_stuck_inputs() {
+            log::error!("[input] release_all_stuck_inputs failed: {err}");
+        }
     }
 
     /// Releases keyboard, wrist, and desktop bar D3D11 textures (must run before recreating the D3D11 device).
@@ -155,6 +158,8 @@ impl CommandExecutor {
         for &cmd in commands {
             self.dispatch_one(cmd, &mut ctx);
         }
-        let _ = self.input_sender.flush_batch();
+        if let Err(err) = self.input_sender.flush_batch() {
+            log::error!("[input] flush_batch failed: {err}");
+        }
     }
 }

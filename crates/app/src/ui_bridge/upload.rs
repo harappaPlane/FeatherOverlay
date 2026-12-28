@@ -24,9 +24,11 @@ impl UiBridge {
             scratch_bgra,
         ) else {
             if !out.dirty.is_empty() {
-                eprintln!(
+                log::error!(
                     "[overlay] upload_render_output({id:?}) skipped: conversion failed for dirty region {:?} (surface {}x{})",
-                    out.dirty, out.width, out.height
+                    out.dirty,
+                    out.width,
+                    out.height
                 );
             }
             return false;
@@ -62,7 +64,7 @@ impl UiBridge {
                 Self::submit_texture(overlays, id, tex)
             }
             Err(err) => {
-                eprintln!("[overlay] update_texture_region({id:?}) failed: {err}");
+                log::error!("[overlay] update_texture_region({id:?}) failed: {err}");
                 false
             }
         }

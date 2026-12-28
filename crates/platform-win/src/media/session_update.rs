@@ -73,7 +73,10 @@ pub(crate) fn read_timeline(
 pub(crate) fn unix_now_100ns() -> i64 {
     match SystemTime::now().duration_since(UNIX_EPOCH) {
         Ok(duration) => (duration.as_nanos() / 100).min(i64::MAX as u128) as i64,
-        Err(_) => 0,
+        Err(err) => {
+            log::warn!("[media] system clock is before UNIX_EPOCH: {err}");
+            0
+        }
     }
 }
 

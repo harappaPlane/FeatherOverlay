@@ -84,8 +84,12 @@ pub(super) fn refresh_monitors(
     res: &mut RuntimeResources,
 ) {
     let closed = res.capture_hub.has_closed_monitor();
-    let Ok(latest) = enumerate_monitors() else {
-        return;
+    let latest = match enumerate_monitors() {
+        Ok(latest) => latest,
+        Err(err) => {
+            log::warn!("[capture] enumerate_monitors failed during recovery: {err}");
+            return;
+        }
     };
     let layout_changed = latest.layout_hash != monitors.layout_hash;
     let has_missing_referenced_monitor = has_missing_monitor(state, &latest, res);
@@ -96,7 +100,7 @@ pub(super) fn refresh_monitors(
     let closed_hmons = res.capture_hub.closed_hmonitors();
     let prev_hmons = snapshot_window_hmons(state, monitors, res);
     *monitors = latest;
-    let _ = sync_monitor_topology(prev_hmons, monitors, state);
+    sync_monitor_topology(prev_hmons, monitors, state);
 
     for wid in 0..MAX_DESKTOP_WINDOWS {
         let id = wid as WindowId;
@@ -109,15 +113,19 @@ pub(super) fn refresh_monitors(
         let target_alive = next_hmon.is_some_and(|h| res.capture_hub.has_active_session_for(h));
 
         if was_closed || cur_hmon != next_hmon {
-            let _ = res.overlays.clear_texture(OverlayId::Desktop(id));
+            if let Err(err) = res.overlays.clear_texture(OverlayId::Desktop(id)) {
+                log::warn!("[overlay] clear_texture(Desktop({id})) failed: {err}");
+            }
             res.last_desktop_texs[wid] = None;
         }
         match next_hmon {
             Some(hmon) if cur_hmon != Some(hmon) || !target_alive => {
-                let _ = res.overlays.clear_texture(OverlayId::Desktop(id));
+                if let Err(err) = res.overlays.clear_texture(OverlayId::Desktop(id)) {
+                    log::warn!("[overlay] clear_texture(Desktop({id})) failed: {err}");
+                }
                 res.last_desktop_texs[wid] = None;
                 if let Err(err) = res.capture_hub.attach_window(id, hmon, win.fps) {
-                    eprintln!("[capture] monitor recovery failed for window {id}: {err}");
+                    log::error!("[capture] monitor recovery failed for window {id}: {err}");
                 }
             }
             None => {
@@ -155,8 +163,12 @@ pub(super) fn sync_monitors_on_resize(
     state: &mut AppState,
     res: &RuntimeResources,
 ) {
-    let Ok(latest) = enumerate_monitors() else {
-        return;
+    let latest = match enumerate_monitors() {
+        Ok(latest) => latest,
+        Err(err) => {
+            log::warn!("[capture] enumerate_monitors failed during resize sync: {err}");
+            return;
+        }
     };
     let prev_hmons = snapshot_window_hmons(state, monitors, res);
     if prev_hmons
@@ -167,5 +179,5 @@ pub(super) fn sync_monitors_on_resize(
         return;
     }
     *monitors = latest;
-    let _ = sync_monitor_topology(prev_hmons, monitors, state);
+    sync_monitor_topology(prev_hmons, monitors, state);
 }

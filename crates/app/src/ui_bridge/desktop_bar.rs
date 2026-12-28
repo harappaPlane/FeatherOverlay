@@ -22,7 +22,7 @@ impl UiBridge {
         if self.wrist_texture.is_none() {
             let wrist_tex = d3d.create_bgra8_texture(WRIST_TEX_WIDTH, WRIST_TEX_HEIGHT, None)?;
             self.wrist_renderer.invalidate();
-            let _ = Self::submit_texture(overlays, OverlayId::Wrist, &wrist_tex);
+            Self::submit_texture(overlays, OverlayId::Wrist, &wrist_tex);
             self.wrist_texture = Some(wrist_tex);
         }
         self.init_satellite_textures(d3d, overlays)?;
@@ -150,7 +150,7 @@ impl UiBridge {
                     }
                 }
                 Err(err) => {
-                    eprintln!(
+                    log::error!(
                         "[overlay] create_bgra8_texture(DesktopBar({window_id})) failed: {err}"
                     );
                     return;
@@ -184,7 +184,9 @@ impl UiBridge {
             out,
         );
         if created && !ok {
-            let _ = overlays.clear_texture(OverlayId::DesktopBar(window_id));
+            if let Err(err) = overlays.clear_texture(OverlayId::DesktopBar(window_id)) {
+                log::warn!("[overlay] clear_texture(DesktopBar({window_id})) failed: {err}");
+            }
             if let Some(failed_tex) = desktop_bar_textures[wid].take() {
                 desktop_bar_delayed_releases.push(*last_frame_index, failed_tex);
             }

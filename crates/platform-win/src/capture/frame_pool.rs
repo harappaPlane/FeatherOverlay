@@ -91,8 +91,10 @@ impl WgcSession {
         session_ref
             .SetIsCursorCaptureEnabled(true)
             .map_err(|err| PlatformError::wgc("SetIsCursorCaptureEnabled", err))?;
-        // Windows 11+ hides the yellow capture border; ignore error on older Windows 10 builds.
-        let _ = session_ref.SetIsBorderRequired(false);
+        // Windows 11+ hides the yellow capture border; older Windows 10 builds may reject this.
+        if let Err(err) = session_ref.SetIsBorderRequired(false) {
+            log::debug!("[capture] SetIsBorderRequired(false) failed: {err}");
+        }
 
         let closed_flag = Arc::clone(&wgc.monitor_closed);
         let closed_token = wgc
@@ -137,19 +139,30 @@ impl WgcSession {
 impl Drop for WgcSession {
     fn drop(&mut self) {
         self.stopped.store(true, Ordering::Release);
-        if let Some(session) = self.session.as_ref() {
-            let _ = session.Close();
+        if let Some(session) = self.session.as_ref()
+            && let Err(err) = session.Close()
+        {
+            log::debug!("[capture] GraphicsCaptureSession::Close failed during teardown: {err}");
         }
         if let (Some(pool), Some(token)) =
             (self.frame_pool.as_ref(), self.frame_arrived_token.take())
+            && let Err(err) = pool.RemoveFrameArrived(token)
         {
-            let _ = pool.RemoveFrameArrived(token);
+            log::debug!("[capture] RemoveFrameArrived failed during teardown: {err}");
         }
-        if let Some(pool) = self.frame_pool.as_ref() {
-            let _ = pool.Close();
+        if let Some(pool) = self.frame_pool.as_ref()
+            && let Err(err) = pool.Close()
+        {
+            log::debug!(
+                "[capture] Direct3D11CaptureFramePool::Close failed during teardown: {err}"
+            );
         }
-        if let Some(token) = self.closed_token.take() {
-            let _ = self.item.RemoveClosed(token);
+        if let Some(token) = self.closed_token.take()
+            && let Err(err) = self.item.RemoveClosed(token)
+        {
+            log::debug!(
+                "[capture] GraphicsCaptureItem::RemoveClosed failed during teardown: {err}"
+            );
         }
     }
 }

@@ -12,7 +12,9 @@ fn detach_keyboard_texture_deferred(
     keyboard_delayed_releases: &mut DelayedReleaseQueue<ID3D11Texture2D>,
     frame_index: u64,
 ) {
-    let _ = overlays.clear_texture(OverlayId::Keyboard);
+    if let Err(err) = overlays.clear_texture(OverlayId::Keyboard) {
+        log::warn!("[overlay] clear_texture(Keyboard) failed: {err}");
+    }
     if let Some(old_tex) = keyboard_texture.take() {
         keyboard_delayed_releases.push(frame_index, old_tex);
     }
@@ -75,7 +77,9 @@ impl UiBridge {
             &kb_tex,
             out,
         ) {
-            let _ = overlays.clear_texture(OverlayId::Keyboard);
+            if let Err(err) = overlays.clear_texture(OverlayId::Keyboard) {
+                log::warn!("[overlay] clear_texture(Keyboard) failed: {err}");
+            }
             return Err(PlatformError::InvalidArgument(
                 "keyboard initial upload/submit failed",
             ));
@@ -111,7 +115,7 @@ impl UiBridge {
         let Some(tex) = keyboard_texture.as_ref() else {
             return;
         };
-        let _ = Self::upload_output(scratch_bgra, d3d, overlays, OverlayId::Keyboard, tex, out);
+        Self::upload_output(scratch_bgra, d3d, overlays, OverlayId::Keyboard, tex, out);
     }
 
     /// Switches keyboard layout/size, recreating the D3D11 texture with 3-frame delayed release on resize.
@@ -155,10 +159,7 @@ impl UiBridge {
                     ok
                 }
                 Err(err) => {
-                    eprintln!(
-                        "[overlay] create_bgra8_texture(Keyboard {}x{}) failed: {err}",
-                        new_dims.0, new_dims.1
-                    );
+                    log::error!("[overlay] create Keyboard texture {new_dims:?} failed: {err}");
                     false
                 }
             };
@@ -172,7 +173,7 @@ impl UiBridge {
                 );
             }
         } else if let Some(tex) = keyboard_texture.as_ref() {
-            let _ = Self::upload_output(scratch_bgra, d3d, overlays, OverlayId::Keyboard, tex, out);
+            Self::upload_output(scratch_bgra, d3d, overlays, OverlayId::Keyboard, tex, out);
         }
     }
 
@@ -194,6 +195,6 @@ impl UiBridge {
         let Some(tex) = keyboard_texture.as_ref() else {
             return;
         };
-        let _ = Self::upload_output(scratch_bgra, d3d, overlays, OverlayId::Keyboard, tex, out);
+        Self::upload_output(scratch_bgra, d3d, overlays, OverlayId::Keyboard, tex, out);
     }
 }
