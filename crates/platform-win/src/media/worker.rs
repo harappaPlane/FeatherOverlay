@@ -6,13 +6,15 @@ use std::time::{Duration, Instant};
 use arc_swap::ArcSwap;
 use domain::MediaControlCmd;
 
-use super::session_update::SessionUpdate;
+use super::session_update::{self, SessionUpdate};
 use super::tick_meta::MediaTickValues;
 use super::{MediaDisplaySnapshot, MediaTickMeta, compute_timeline_state, gsmtc};
 
 const REFRESH_INTERVAL: Duration = Duration::from_millis(500);
 const METADATA_FORCE_INTERVAL: Duration = Duration::from_secs(5);
 const COMMAND_POLL_INTERVAL: Duration = Duration::from_millis(100);
+const SEEK_OPTIMISTIC_HOLD: Duration = Duration::from_millis(400);
+const SEEK_STALE_TOLERANCE_100NS: i64 = 20_000_000;
 
 pub(crate) fn run_worker(
     snapshot: Arc<ArcSwap<MediaDisplaySnapshot>>,
@@ -36,17 +38,29 @@ pub(crate) fn run_worker(
     let mut generation = 0u64;
     let mut last_refresh: Option<Instant> = None;
     let mut last_metadata: Option<Instant> = None;
+    let mut optimistic_seek: Option<(i64, Instant)> = None;
 
     while !stop.load(std::sync::atomic::Ordering::Acquire) {
-        if drain_commands(&cmd_rx, &mut monitor) {
+        let Some(latest_seek) = drain_commands(&cmd_rx, &mut monitor) else {
             break;
+        };
+        if let Some(target_100ns) = latest_seek {
+            apply_optimistic_seek(
+                target_100ns,
+                &snapshot,
+                &meta,
+                &mut last_update,
+                &mut generation,
+                &mut optimistic_seek,
+            );
         }
         let refresh_due = dirty.swap(false, std::sync::atomic::Ordering::AcqRel)
             || last_refresh.is_none_or(|at| at.elapsed() >= REFRESH_INTERVAL);
         let metadata_due = metadata_dirty.swap(false, std::sync::atomic::Ordering::AcqRel)
             || last_metadata.is_none_or(|at| at.elapsed() >= METADATA_FORCE_INTERVAL);
         if refresh_due || metadata_due {
-            let update = monitor.refresh(metadata_due);
+            let mut update = monitor.refresh(metadata_due);
+            guard_optimistic_seek(&mut update, last_update.as_ref(), &mut optimistic_seek);
             last_refresh = Some(Instant::now());
             if metadata_due {
                 last_metadata = Some(Instant::now());
@@ -54,20 +68,83 @@ pub(crate) fn run_worker(
             publish_if_changed(&snapshot, &meta, &mut last_update, &mut generation, &update);
         }
         match cmd_rx.recv_timeout(COMMAND_POLL_INTERVAL) {
-            Ok(cmd) => monitor.handle_command(cmd),
+            Ok(cmd) => {
+                if let Some(target_100ns) = monitor.handle_command(cmd) {
+                    apply_optimistic_seek(
+                        target_100ns,
+                        &snapshot,
+                        &meta,
+                        &mut last_update,
+                        &mut generation,
+                        &mut optimistic_seek,
+                    );
+                }
+            }
             Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => break,
         }
     }
 }
 
-fn drain_commands(cmd_rx: &Receiver<MediaControlCmd>, monitor: &mut gsmtc::SessionMonitor) -> bool {
+fn drain_commands(
+    cmd_rx: &Receiver<MediaControlCmd>,
+    monitor: &mut gsmtc::SessionMonitor,
+) -> Option<Option<i64>> {
+    let mut last_seek = None;
     loop {
         match cmd_rx.try_recv() {
-            Ok(cmd) => monitor.handle_command(cmd),
-            Err(TryRecvError::Empty) => return false,
-            Err(TryRecvError::Disconnected) => return true,
+            Ok(cmd) => {
+                if let Some(target) = monitor.handle_command(cmd) {
+                    last_seek = Some(target);
+                }
+            }
+            Err(TryRecvError::Empty) => return Some(last_seek),
+            Err(TryRecvError::Disconnected) => return None,
         }
+    }
+}
+
+fn apply_optimistic_seek(
+    target_100ns: i64,
+    snapshot: &ArcSwap<MediaDisplaySnapshot>,
+    meta: &MediaTickMeta,
+    last_update: &mut Option<SessionUpdate>,
+    generation: &mut u64,
+    optimistic_seek: &mut Option<(i64, Instant)>,
+) {
+    let Some(prev) = last_update.clone().filter(|u| u.has_session) else {
+        return;
+    };
+    let next = SessionUpdate {
+        raw_position_100ns: target_100ns,
+        last_updated_unix_100ns: session_update::unix_now_100ns(),
+        ..prev
+    };
+    publish_if_changed(snapshot, meta, last_update, generation, &next);
+    *optimistic_seek = Some((target_100ns, Instant::now() + SEEK_OPTIMISTIC_HOLD));
+}
+
+fn guard_optimistic_seek(
+    update: &mut SessionUpdate,
+    last_update: Option<&SessionUpdate>,
+    optimistic_seek: &mut Option<(i64, Instant)>,
+) {
+    let Some((target, until)) = *optimistic_seek else {
+        return;
+    };
+    let same_track = last_update.is_some_and(|prev| {
+        prev.has_session == update.has_session
+            && prev.is_playing == update.is_playing
+            && prev.title == update.title
+    });
+    if Instant::now() < until
+        && same_track
+        && (update.raw_position_100ns - target).abs() > SEEK_STALE_TOLERANCE_100NS
+    {
+        update.raw_position_100ns = target;
+        update.last_updated_unix_100ns = session_update::unix_now_100ns();
+    } else {
+        *optimistic_seek = None;
     }
 }
 

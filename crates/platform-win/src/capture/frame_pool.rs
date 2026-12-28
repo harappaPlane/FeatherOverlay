@@ -13,7 +13,7 @@ use windows::Win32::System::WinRT::Graphics::Capture::IGraphicsCaptureItemIntero
 use windows::core::IInspectable;
 
 use crate::capture::frame_handler::{FrameSink, register_frame_arrived};
-use crate::capture::triple_buffer::TripleBufferSlot;
+use crate::capture::triple_buffer::{CaptureSlot, TripleBufferSlot};
 use crate::d3d::D3dContext;
 use crate::error::{PlatformError, PlatformResult};
 
@@ -34,13 +34,36 @@ pub struct WgcSession {
 
 impl WgcSession {
     /// Creates and starts a WGC capture session for `hmonitor`, returning the
-    /// active session and its shared lock-free [`ArcSwap<TripleBufferSlot>`].
+    /// active session and its shared lock-free [`ArcSwap<CaptureSlot>`].
     pub(crate) fn start(
         d3d: &D3dContext,
         hmonitor: isize,
         capture_fps: Arc<AtomicU32>,
         paused: Arc<AtomicBool>,
-    ) -> PlatformResult<(Self, Arc<ArcSwap<TripleBufferSlot>>)> {
+    ) -> PlatformResult<(Self, Arc<ArcSwap<CaptureSlot>>)> {
+        let monitor_closed = Arc::new(AtomicBool::new(false));
+        let slot_store = Arc::new(ArcSwap::from_pointee(CaptureSlot::pending()));
+        let session = Self::start_into(
+            d3d,
+            hmonitor,
+            capture_fps,
+            paused,
+            monitor_closed,
+            Arc::clone(&slot_store),
+        )?;
+        Ok((session, slot_store))
+    }
+
+    /// Creates and starts a WGC capture session writing its ready triple buffer and
+    /// monitor-closed status into caller-provided shared atomics (safe for background startup).
+    pub(crate) fn start_into(
+        d3d: &D3dContext,
+        hmonitor: isize,
+        capture_fps: Arc<AtomicU32>,
+        paused: Arc<AtomicBool>,
+        monitor_closed: Arc<AtomicBool>,
+        slot_store: Arc<ArcSwap<CaptureSlot>>,
+    ) -> PlatformResult<Self> {
         let item = create_capture_item_for_monitor(hmonitor)?;
         let initial_size = item
             .Size()
@@ -54,15 +77,14 @@ impl WgcSession {
             ));
         }
 
-        let slot_store = Arc::new(ArcSwap::from(Arc::new(TripleBufferSlot::new(
-            d3d, width, height,
-        )?)));
+        let triple = TripleBufferSlot::new(d3d, width, height)?;
+        slot_store.store(Arc::new(CaptureSlot::ready(triple)));
 
         // Construct RAII guard immediately so any fallible step below cleans up
         // already-created WinRT objects and event registrations in `Drop`.
         let mut wgc = Self {
             stopped: Arc::new(AtomicBool::new(false)),
-            monitor_closed: Arc::new(AtomicBool::new(false)),
+            monitor_closed,
             frame_arrived_token: None,
             closed_token: None,
             session: None,
@@ -111,7 +133,7 @@ impl WgcSession {
             FrameSink {
                 d3d: d3d.clone(),
                 capture_fps,
-                slot_store: Arc::clone(&slot_store),
+                slot_store,
                 stopped: Arc::clone(&wgc.stopped),
                 paused,
             },
@@ -124,7 +146,7 @@ impl WgcSession {
             .StartCapture()
             .map_err(|err| PlatformError::wgc("StartCapture", err))?;
 
-        Ok((wgc, slot_store))
+        Ok(wgc)
     }
 
     /// Returns `true` if `GraphicsCaptureItem::Closed` has fired (monitor disconnected).

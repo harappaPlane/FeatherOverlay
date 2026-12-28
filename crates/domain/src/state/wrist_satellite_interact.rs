@@ -54,6 +54,21 @@ fn media_hit_matches(pressed: WristMediaHit, hovered: WristMediaHit) -> bool {
     }
 }
 
+fn media_seek_ratio_from_uv(uv: Vec2) -> f32 {
+    if !uv.x.is_finite() {
+        return 0.0;
+    }
+    ((uv.x * wrist::WRIST_MEDIA_TEX_WIDTH as f32 - 22.0) / 468.0).clamp(0.0, 1.0)
+}
+
+fn hit_option_kind_changed(prev: Option<WristMediaHit>, next: Option<WristMediaHit>) -> bool {
+    match (prev, next) {
+        (Some(p), Some(n)) => !media_hit_matches(p, n),
+        (None, None) => false,
+        _ => true,
+    }
+}
+
 pub(super) fn step_media_interaction(
     state: &mut AppState,
     opp_hand: Hand,
@@ -68,14 +83,41 @@ pub(super) fn step_media_interaction(
 
     let can_seek = state.wrist.last_media.can_seek;
     let prev_hovered = state.wrist.media_hovered;
+    let prev_pressed = state.wrist.media_pressed;
     let hovered = wrist::hit_test_wrist_media(uv, can_seek);
-    let mut pressed = state.wrist.media_pressed;
+    let mut pressed = prev_pressed;
     let mut confirmed = false;
 
     if pressed.is_none() && trigger_rising {
         pressed = hovered;
     } else if pressed.is_some() && !ctrl.trigger_value.is_finite() {
         pressed = None;
+    } else if let Some(WristMediaHit::SeekBar(prev_r)) = pressed {
+        if ctrl.trigger_value <= state.config.input.trigger_release_threshold {
+            let r = if can_seek {
+                media_seek_ratio_from_uv(uv)
+            } else {
+                prev_r
+            };
+            pressed = None;
+            if can_seek {
+                out.push(AppCommand::MediaControl(MediaControlCmd::SeekRatio(r)));
+                emit_haptic(state, opp_hand, HapticKind::ButtonConfirm, out);
+                if state.wrist.last_media.duration_secs > 0 {
+                    let dur = state.wrist.last_media.duration_secs;
+                    state.wrist.last_media.position_secs =
+                        (r * dur as f32).round().clamp(0.0, dur as f32) as u32;
+                }
+                state.wrist.media_seek_only_dirty = true;
+                confirmed = true;
+            }
+        } else {
+            let live_r = media_seek_ratio_from_uv(uv);
+            pressed = Some(WristMediaHit::SeekBar(live_r));
+            if (live_r - prev_r).abs() > 1e-3 {
+                state.wrist.media_seek_only_dirty = true;
+            }
+        }
     } else if pressed.is_some()
         && ctrl.trigger_value <= state.config.input.trigger_release_threshold
         && let Some(p) = pressed.take()
@@ -93,16 +135,12 @@ pub(super) fn step_media_interaction(
         confirmed = true;
     }
 
-    let hover_kind_changed = match (prev_hovered, hovered) {
-        (Some(p), Some(h)) => !media_hit_matches(p, h),
-        (None, None) => false,
-        _ => true,
-    };
+    let hover_kind_changed = hit_option_kind_changed(prev_hovered, hovered);
     if !confirmed && hover_kind_changed && hovered.is_some() {
         emit_haptic(state, opp_hand, HapticKind::HoverTick, out);
     }
-    let pressed_changed = state.wrist.media_pressed != pressed;
-    if hover_kind_changed || pressed_changed {
+    let pressed_kind_changed = hit_option_kind_changed(prev_pressed, pressed);
+    if hover_kind_changed || pressed_kind_changed {
         state.wrist.media_dirty = true;
     }
     state.wrist.media_hovered = hovered;

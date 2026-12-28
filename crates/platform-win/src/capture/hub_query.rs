@@ -120,13 +120,13 @@ impl<S: HubSession, T: HubSlot> CaptureHubCore<S, T> {
         out
     }
 
-    /// Returns `true` if `hmonitor` has a live (non-closed) capture session.
+    /// Returns `true` if `hmonitor` has a live (non-closed, non-failed) capture session.
     #[must_use]
     pub fn has_active_session_for(&self, hmonitor: isize) -> bool {
         self.find_session_index(hmonitor).is_some_and(|idx| {
             self.sessions[idx]
                 .as_ref()
-                .is_some_and(|e| !e.session.is_monitor_closed())
+                .is_some_and(|e| !e.session.is_monitor_closed() && !e.session.is_start_failed())
         })
     }
 

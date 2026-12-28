@@ -1,9 +1,34 @@
+use std::sync::Arc;
+
 use windows::Win32::Graphics::Direct3D11::ID3D11Texture2D;
 
 pub use crate::capture::delayed_release::{DEFAULT_DELAY_FRAMES, DelayedReleaseQueue};
 pub use crate::capture::triple_core::TripleBufferCore;
 use crate::d3d::D3dContext;
 use crate::error::{PlatformError, PlatformResult};
+
+/// Pending-or-ready wrapper around a [`TripleBufferSlot`] so `MonitorCaptureHub` can publish
+/// a monitor entry immediately while WGC initializes its textures on a background thread.
+#[derive(Clone)]
+pub(crate) struct CaptureSlot(pub(crate) Option<Arc<TripleBufferSlot>>);
+
+impl CaptureSlot {
+    pub(crate) const fn pending() -> Self {
+        Self(None)
+    }
+
+    pub(crate) fn ready(slot: TripleBufferSlot) -> Self {
+        Self(Some(Arc::new(slot)))
+    }
+
+    pub(crate) fn as_triple(&self) -> Option<&Arc<TripleBufferSlot>> {
+        self.0.as_ref()
+    }
+
+    pub(crate) fn acquire_display(&self) -> Option<usize> {
+        self.0.as_ref()?.acquire_display()
+    }
+}
 
 /// Computes the minimum nanosecond interval between captured frames for `capture_fps`.
 #[must_use]

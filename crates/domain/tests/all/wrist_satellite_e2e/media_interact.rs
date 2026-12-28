@@ -173,3 +173,52 @@ fn track_media_state_single_field_changes_trigger_redraw() {
     );
     assert!(!rig.state.wrist.last_media.has_session);
 }
+
+#[test]
+fn seek_bar_drag_previews_live_and_commits_on_vertical_drift_release() {
+    let mut rig = Rig::new();
+    let media_w = rig.settle_media();
+    rig.media = MediaTickState {
+        generation: 1,
+        has_session: true,
+        is_playing: true,
+        can_seek: true,
+        position_secs: 10,
+        duration_secs: 100,
+    };
+    rig.tick(ray_missing_all());
+
+    let mut press = rig.aim_media(media_w, uv_px(115.6, 98.0, 512.0, 116.0));
+    press.trigger_value = 1.0;
+    rig.tick(press);
+    assert!(matches!(
+        rig.state.wrist.media_pressed,
+        Some(WristMediaHit::SeekBar(r)) if (r - 0.2).abs() < 0.03
+    ));
+
+    // Drag horizontally to ~0.75 while staying on seek band: partial seek-only redraw.
+    let mut drag = rig.aim_media(media_w, uv_px(373.0, 98.0, 512.0, 116.0));
+    drag.trigger_value = 1.0;
+    rig.tick(drag);
+    assert!(matches!(
+        rig.state.wrist.media_pressed,
+        Some(WristMediaHit::SeekBar(r)) if (r - 0.75).abs() < 0.03
+    ));
+    assert!(rig.cmds.contains(&AppCommand::RedrawWristMedia));
+
+    // Release even after drifting vertically above the seek strip (y=40).
+    let mut release = rig.aim_media(media_w, uv_px(373.0, 40.0, 512.0, 116.0));
+    release.trigger_value = rig.cfg.input.trigger_release_threshold;
+    rig.tick(release);
+    assert_eq!(rig.state.wrist.media_pressed, None);
+    let ratio = rig
+        .cmds
+        .iter()
+        .find_map(|c| match *c {
+            AppCommand::MediaControl(MediaControlCmd::SeekRatio(r)) => Some(r),
+            _ => None,
+        })
+        .expect("SeekRatio emitted despite vertical drift");
+    assert!((ratio - 0.75).abs() < 0.03, "ratio={ratio}");
+    assert!((rig.state.wrist.last_media.position_secs as i32 - 75).abs() <= 3);
+}

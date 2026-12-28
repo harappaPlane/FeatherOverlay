@@ -2,6 +2,8 @@
 mod hub_mock;
 
 mod adapter_dpi_and_release_tests;
+mod async_input_sender_tests;
+mod async_wgc_session_tests;
 mod capture_hub_closed_retry;
 mod capture_hub_lifecycle;
 mod capture_hub_tests;

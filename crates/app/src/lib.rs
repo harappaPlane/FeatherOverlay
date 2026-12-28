@@ -1,6 +1,7 @@
 pub mod command_executor;
 pub mod config_watcher;
 pub mod latency;
+pub mod perf_breakdown;
 pub mod runtime;
 pub mod theme_loader;
 pub mod ui_bridge;
@@ -11,6 +12,10 @@ pub use config_watcher::{
     file_mtime, load_config_file,
 };
 pub use latency::{LATENCY_RING_CAPACITY, LatencySummary, LatencyTracker};
+pub use perf_breakdown::{
+    ExecCmdBucket, ExecTiming, PERF_PHASE_COUNT, PerfBreakdown, PerfPhase, SPIKE_THRESHOLD_NS,
+    TickPhaseNanos, classify_exec_cmd,
+};
 pub use runtime::{
     AppError, CliOptions, CtrlHandlerGuard, PendingToastQueue, clamp_wall_clock, cli_usage,
     cli_version, current_wall_clock, install_ctrl_handler, is_active_loop_mode,
@@ -20,4 +25,6 @@ pub use runtime::{
     tick_with_polled_input, wait_for_shutdown_complete,
 };
 pub use theme_loader::{ThemeCatalog, ThemeLoadError, load_themes_file, parse_themes_toml};
-pub use ui_bridge::{UiBridge, rgba_pm_to_bgra_region, subregion_byte_offset, subregion_row_pitch};
+pub use ui_bridge::{
+    UiBridge, rgba_pm_to_bgra_region, subregion_byte_offset, subregion_row_pitch, ui_submit_bit,
+};

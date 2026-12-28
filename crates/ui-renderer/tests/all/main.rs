@@ -2,6 +2,7 @@
 mod common;
 
 mod desktop_bar_render_tests;
+mod font_fallback_and_seek_drag_tests;
 mod glass_visual_polish_tests;
 mod i18n_and_glyph_tests;
 mod keyboard_diff_tests;

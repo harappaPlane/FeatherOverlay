@@ -28,6 +28,8 @@ impl UiBridge {
             fonts,
             wrist_renderer,
             wrist_texture,
+            defer_gpu_submit,
+            pending_submit_mask,
             ..
         } = self;
         let Some(tex) = wrist_texture.as_ref() else {
@@ -37,6 +39,15 @@ impl UiBridge {
         if out.dirty.is_empty() {
             return;
         }
-        Self::upload_output(scratch_bgra, d3d, overlays, OverlayId::Wrist, tex, out);
+        let mask = defer_gpu_submit.then_some(pending_submit_mask);
+        Self::upload_output(
+            scratch_bgra,
+            d3d,
+            overlays,
+            OverlayId::Wrist,
+            tex,
+            out,
+            mask,
+        );
     }
 }

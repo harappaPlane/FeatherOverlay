@@ -96,27 +96,36 @@ impl SessionMonitor {
     }
 
     /// Executes a transport command against the currently tracked session.
-    pub(crate) fn handle_command(&mut self, cmd: MediaControlCmd) {
-        let Some(tracked) = self.tracked.as_ref() else {
-            return;
-        };
+    /// Returns `Some(target_100ns)` when a seek request was accepted so the worker
+    /// can publish an optimistic position immediately.
+    pub(crate) fn handle_command(&mut self, cmd: MediaControlCmd) -> Option<i64> {
+        let tracked = self.tracked.as_ref()?;
         let session = &tracked.session;
-        let accepted = match cmd {
-            MediaControlCmd::PlayPause => run_bool(session.TryTogglePlayPauseAsync()),
-            MediaControlCmd::Next => run_bool(session.TrySkipNextAsync()),
-            MediaControlCmd::Prev => run_bool(session.TrySkipPreviousAsync()),
+        match cmd {
+            MediaControlCmd::PlayPause => {
+                if run_bool(session.TryTogglePlayPauseAsync()) {
+                    self.dirty.store(true, Ordering::Release);
+                }
+                None
+            }
+            MediaControlCmd::Next => {
+                if run_bool(session.TrySkipNextAsync()) {
+                    self.dirty.store(true, Ordering::Release);
+                }
+                None
+            }
+            MediaControlCmd::Prev => {
+                if run_bool(session.TrySkipPreviousAsync()) {
+                    self.dirty.store(true, Ordering::Release);
+                }
+                None
+            }
             MediaControlCmd::SeekRatio(ratio) => {
                 let timeline = read_timeline(session);
-                let Some(target) =
-                    compute_seek_target_100ns(timeline.start_100ns, timeline.end_100ns, ratio)
-                else {
-                    return;
-                };
-                run_bool(session.TryChangePlaybackPositionAsync(target))
+                let target =
+                    compute_seek_target_100ns(timeline.start_100ns, timeline.end_100ns, ratio)?;
+                run_bool(session.TryChangePlaybackPositionAsync(target)).then_some(target)
             }
-        };
-        if accepted {
-            self.dirty.store(true, Ordering::Release);
         }
     }
 

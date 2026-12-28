@@ -32,7 +32,7 @@ pub struct WristMediaRenderSnapshot<'a> {
 pub struct WristMediaRenderer {
     surface: GlassSurface,
     last_key: Option<MediaVisualKey>,
-    last_position_secs: u32,
+    last_seek_milli: u16,
     render_count: u64,
 }
 
@@ -51,7 +51,7 @@ impl WristMediaRenderer {
         Self {
             surface,
             last_key: None,
-            last_position_secs: 0,
+            last_seek_milli: 0,
             render_count: 0,
         }
     }
@@ -71,7 +71,7 @@ impl WristMediaRenderer {
     /// Forces a full redraw on the next [`Self::render`] call.
     pub fn invalidate(&mut self) {
         self.last_key = None;
-        self.last_position_secs = 0;
+        self.last_seek_milli = 0;
     }
 
     /// Renders `snap` and returns the premultiplied RGBA8 work buffer plus its dirty region.
@@ -82,9 +82,10 @@ impl WristMediaRenderer {
         fonts: &mut FontCache,
     ) -> RenderOutput<'_> {
         let key = MediaVisualKey::from_snapshot(snap, palette);
+        let cur_seek_milli = (seek::seek_ratio(snap) * 1000.0).round().clamp(0.0, 1000.0) as u16;
         if self.last_key == Some(key) {
-            if self.last_position_secs != snap.position_secs {
-                self.last_position_secs = snap.position_secs;
+            if self.last_seek_milli != cur_seek_milli {
+                self.last_seek_milli = cur_seek_milli;
                 let dirty = DirtyRect::from_tuple(WRIST_MEDIA_SEEK_DIRTY_RECT);
                 self.surface.restore_rect_from_base(dirty);
                 seek::draw_seek(&mut self.surface, snap, palette);
@@ -95,7 +96,7 @@ impl WristMediaRenderer {
         }
         self.render_full(snap, palette, fonts);
         self.last_key = Some(key);
-        self.last_position_secs = snap.position_secs;
+        self.last_seek_milli = cur_seek_milli;
         self.render_count = self.render_count.saturating_add(1);
         self.surface.output(DirtyRect::full(
             WRIST_MEDIA_TEX_WIDTH,
