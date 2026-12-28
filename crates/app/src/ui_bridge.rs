@@ -146,7 +146,7 @@ impl UiBridge {
             Err(err) => {
                 let count = SUBMIT_ERR_COUNT.fetch_add(1, Ordering::Relaxed);
                 if count == 0 || count.is_multiple_of(60) {
-                    eprintln!("[overlay] submit_d3d11_texture({id:?}) failed: {err}");
+                    log::error!("[overlay] submit_d3d11_texture({id:?}) failed: {err}");
                 }
                 false
             }

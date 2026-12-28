@@ -26,9 +26,10 @@ pub use d3d::D3dContext;
 pub use dpi::{enable_per_monitor_dpi_awareness_v2, is_current_thread_pmv2};
 pub use error::{PlatformError, PlatformResult};
 pub use input::{
-    ASYNC_INPUT_QUEUE_CAP, AsyncWinInputSender, InputBatch, InputTracker, MAX_INPUT_BATCH,
-    MAX_TRACKED_KEYS, WinInputSender, build_key_scancode_input, build_mouse_button_input,
-    build_mouse_move_input, build_mouse_wheel_input, emergency_release_all_inputs,
+    ASYNC_INPUT_QUEUE_CAP, AsyncWinInputSender, EmergencyReleaseReport, InputBatch, InputTracker,
+    MAX_INPUT_BATCH, MAX_TRACKED_KEYS, WinInputSender, build_key_scancode_input,
+    build_mouse_button_input, build_mouse_move_input, build_mouse_wheel_input,
+    emergency_release_all_inputs, emergency_release_all_inputs_checked,
     emergency_release_all_inputs_with,
 };
 pub use media::{MEDIA_ARTWORK_SIZE, MediaDisplaySnapshot, MediaService};

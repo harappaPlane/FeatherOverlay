@@ -51,6 +51,7 @@ dependencies = [
  "arc-swap",
  "domain",
  "glam",
+ "log",
  "platform-win",
  "serde",
  "toml",
@@ -610,6 +611,7 @@ dependencies = [
  "arc-swap",
  "arrayvec",
  "domain",
+ "log",
  "windows",
 ]
 
@@ -978,6 +980,7 @@ dependencies = [
  "domain",
  "glam",
  "libloading",
+ "log",
 ]
 
 [[package]]

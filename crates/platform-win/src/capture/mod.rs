@@ -5,6 +5,7 @@ pub mod delayed_release;
 pub mod frame_compat;
 pub mod frame_handler;
 pub mod frame_pool;
+mod frame_process;
 pub mod hub;
 pub mod hub_core;
 mod hub_lifecycle;

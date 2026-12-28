@@ -99,8 +99,10 @@ fn submit_for_window(
             true
         }
         Err(err) => {
-            eprintln!("[overlay] submit_d3d11_texture({overlay_id:?}) failed: {err}");
-            let _ = res.overlays.clear_texture(overlay_id);
+            log::error!("[overlay] submit_d3d11_texture({overlay_id:?}) failed: {err}");
+            if let Err(clear_err) = res.overlays.clear_texture(overlay_id) {
+                log::warn!("[overlay] clear_texture({overlay_id:?}) failed: {clear_err}");
+            }
             res.last_desktop_texs[wid] = None;
             false
         }

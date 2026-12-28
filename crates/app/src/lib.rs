@@ -1,6 +1,7 @@
 pub mod command_executor;
 pub mod config_watcher;
 pub mod latency;
+pub mod logging;
 pub mod perf_breakdown;
 pub mod runtime;
 pub mod theme_loader;

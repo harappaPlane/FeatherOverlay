@@ -23,7 +23,7 @@ pub(super) fn load_or_init(path: &Path) -> (AppConfig, Option<SystemTime>, bool)
         let mtime = match atomic_write_text(path, DEFAULT_CONFIG_TEMPLATE) {
             Ok(mtime) => mtime,
             Err(err) => {
-                eprintln!(
+                log::warn!(
                     "[config] initial default config write failed ({err}); using in-memory defaults"
                 );
                 None
@@ -35,7 +35,7 @@ pub(super) fn load_or_init(path: &Path) -> (AppConfig, Option<SystemTime>, bool)
     match load_config_file(path) {
         Ok(cfg) => (cfg, mtime, false),
         Err(err) => {
-            eprintln!("[config] initial load failed ({err}); using default config");
+            log::warn!("[config] initial load failed ({err}); using default config");
             (AppConfig::default(), mtime, true)
         }
     }
@@ -83,13 +83,13 @@ pub(super) fn poller_loop(
             if mtimes.disk_invalid && path.exists() {
                 match backup_invalid_config(path) {
                     Ok(bak_path) => {
-                        eprintln!(
+                        log::warn!(
                             "[config] backed up invalid config to {}",
                             bak_path.display()
                         );
                     }
                     Err(err) => {
-                        eprintln!(
+                        log::error!(
                             "[config] backup failed ({err}); aborting config overwrite to protect user settings"
                         );
                         backup_ok = false;
@@ -104,7 +104,7 @@ pub(super) fn poller_loop(
                         control.save_count.fetch_add(1, Ordering::Release);
                     }
                     Err(err) => {
-                        eprintln!("[config] atomic write failed: {err}");
+                        log::error!("[config] atomic write failed: {err}");
                     }
                 }
             }
@@ -123,9 +123,9 @@ pub(super) fn poller_loop(
                     mtimes.disk_invalid = false;
                     if publish_external_config(cfg, seen_save_seq, store, bundle_store, control) {
                         control.reload_count.fetch_add(1, Ordering::Release);
-                        eprintln!("[config] reloaded {}", path.display());
+                        log::info!("[config] reloaded {}", path.display());
                     } else {
-                        eprintln!(
+                        log::info!(
                             "[config] stale external reload skipped for {}",
                             path.display()
                         );
@@ -133,7 +133,9 @@ pub(super) fn poller_loop(
                 }
                 Err(err) => {
                     mtimes.disk_invalid = true;
-                    eprintln!("[config] hot-reload ignored ({err}); keeping previous valid config");
+                    log::warn!(
+                        "[config] hot-reload ignored ({err}); keeping previous valid config"
+                    );
                 }
             }
         }
@@ -145,10 +147,12 @@ pub(super) fn poller_loop(
                 Ok(catalog) => {
                     publish_themes(catalog, bundle_store, control);
                     control.theme_reload_count.fetch_add(1, Ordering::Release);
-                    eprintln!("[themes] reloaded {}", themes_path.display());
+                    log::info!("[themes] reloaded {}", themes_path.display());
                 }
                 Err(err) => {
-                    eprintln!("[themes] hot-reload ignored ({err}); keeping previous valid themes");
+                    log::warn!(
+                        "[themes] hot-reload ignored ({err}); keeping previous valid themes"
+                    );
                 }
             }
         }

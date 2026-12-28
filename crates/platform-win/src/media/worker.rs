@@ -24,7 +24,10 @@ pub(crate) fn run_worker(
 ) {
     let _com = match crate::com::init_com_mta() {
         Ok(guard) => guard,
-        Err(_) => return,
+        Err(err) => {
+            log::error!("[media] worker COM MTA initialization failed: {err}");
+            return;
+        }
     };
     let dirty = Arc::new(AtomicBool::new(true));
     let metadata_dirty = Arc::new(AtomicBool::new(true));

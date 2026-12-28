@@ -21,7 +21,7 @@ fn ensure_satellite_texture(
     }
     let (width, height) = dims;
     let tex = d3d.create_bgra8_texture(width, height, None)?;
-    let _ = UiBridge::submit_texture(overlays, id, &tex);
+    UiBridge::submit_texture(overlays, id, &tex);
     *slot = Some(tex);
     Ok(true)
 }

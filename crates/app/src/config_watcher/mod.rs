@@ -107,9 +107,7 @@ impl ConfigWatcher {
             }) {
             Ok(handle) => Some(handle),
             Err(err) => {
-                eprintln!(
-                    "[config] failed to spawn config-poller thread ({err}); hot-reload disabled"
-                );
+                log::error!("[config] config-poller spawn failed ({err}); hot-reload disabled");
                 None
             }
         };
@@ -192,8 +190,10 @@ impl Drop for ConfigWatcher {
             guard.stop = true;
             self.control.wake.notify_all();
         }
-        if let Some(handle) = self.worker.take() {
-            let _ = handle.join();
+        if let Some(handle) = self.worker.take()
+            && handle.join().is_err()
+        {
+            log::warn!("[config] config-poller thread panicked during shutdown");
         }
     }
 }

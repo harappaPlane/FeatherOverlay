@@ -159,7 +159,7 @@ impl SessionStarter {
                 Err(err) => {
                     if !cancelled_w.load(Ordering::Acquire) {
                         failed_w.store(true, Ordering::Release);
-                        eprintln!("[capture] async session start failed: {err}");
+                        log::error!("[capture] async session start failed: {err}");
                     }
                 }
             }

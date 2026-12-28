@@ -51,7 +51,7 @@ pub fn run(opts: CliOptions) -> Result<(), AppError> {
     // Must stay alive for the entire run and drop after all GPU/WGC/OpenVR resources.
     let _com_guard = init_com_mta()?;
     let _ctrl_guard = install_ctrl_handler()
-        .inspect_err(|err| eprintln!("[ctrl] failed to install console ctrl handler: {err}"))
+        .inspect_err(|err| log::error!("[ctrl] failed to install console ctrl handler: {err}"))
         .ok();
 
     let config_path = resolve_runtime_path(&opts.config_path, false);
@@ -69,7 +69,7 @@ pub fn run(opts: CliOptions) -> Result<(), AppError> {
         #[allow(clippy::arc_with_non_send_sync)]
         Ok(ctx) => Arc::new(ctx),
         Err(VrError::InitCancelled) if is_stop_requested() => {
-            eprintln!("[app] stop requested while waiting for SteamVR; exiting cleanly");
+            log::info!("[app] stop requested while waiting for SteamVR; exiting cleanly");
             return Ok(());
         }
         Err(err) => return Err(err.into()),
@@ -78,7 +78,7 @@ pub fn run(opts: CliOptions) -> Result<(), AppError> {
     if opts.register_manifest {
         vr_ctx.register_manifest(&manifest_path, false)?;
         vr_ctx.set_application_auto_launch(vr_openvr::VR_OVERLAY_APP_KEY, true)?;
-        eprintln!(
+        log::info!(
             "[app] registered SteamVR manifest and enabled auto-launch: {}",
             manifest_path.display()
         );

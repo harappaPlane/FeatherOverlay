@@ -48,17 +48,25 @@ impl TrackedSession {
             Ok(())
         });
 
-        let media_token = session.MediaPropertiesChanged(&media_handler).ok()?;
+        let media_token = match session.MediaPropertiesChanged(&media_handler) {
+            Ok(token) => token,
+            Err(err) => {
+                log::warn!("[media] MediaPropertiesChanged subscription failed: {err}");
+                return None;
+            }
+        };
         let playback_token = match session.PlaybackInfoChanged(&playback_handler) {
             Ok(token) => token,
-            Err(_) => {
+            Err(err) => {
+                log::warn!("[media] PlaybackInfoChanged subscription failed: {err}");
                 release_event_handler(session.RemoveMediaPropertiesChanged(media_token));
                 return None;
             }
         };
         let timeline_token = match session.TimelinePropertiesChanged(&timeline_handler) {
             Ok(token) => token,
-            Err(_) => {
+            Err(err) => {
+                log::warn!("[media] TimelinePropertiesChanged subscription failed: {err}");
                 release_event_handler(session.RemovePlaybackInfoChanged(playback_token));
                 release_event_handler(session.RemoveMediaPropertiesChanged(media_token));
                 return None;
@@ -88,8 +96,9 @@ impl Drop for TrackedSession {
 pub(super) fn release_event_handler(result: windows::core::Result<()>) {
     match result {
         Ok(()) => {}
-        Err(_) => {
-            // The session/manager is already tearing down; handlers drop with it.
+        Err(err) => {
+            // The session/manager is normally tearing down; handlers drop with it.
+            log::debug!("[media] event handler removal failed during teardown: {err}");
         }
     }
 }

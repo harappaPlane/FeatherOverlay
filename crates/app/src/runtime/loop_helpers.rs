@@ -48,7 +48,9 @@ pub(super) fn sleep_for_remaining(
     );
     let target_interval = target_frame_interval(active, perf);
     let remaining = target_interval.saturating_sub(tick_start.elapsed());
-    let _ = timer.sleep(remaining);
+    if let Err(err) = timer.sleep(remaining) {
+        log::warn!("[timer] high-resolution sleep failed: {err}");
+    }
 }
 
 pub(super) fn record_and_log_perf(
@@ -61,12 +63,12 @@ pub(super) fn record_and_log_perf(
     };
     tracker.record(sample);
     if let Some(spike) = PerfBreakdown::format_spike(frame_index, sample) {
-        eprintln!("{spike}");
+        log::info!("{spike}");
     }
     if frame_index.is_multiple_of(LATENCY_RING_CAPACITY as u64)
         && let Some(report) = tracker.format_report()
     {
-        eprint!("{report}");
+        log::info!("{}", report.trim_end());
     }
 }
 
@@ -136,7 +138,7 @@ pub(super) fn poll_input_and_tick(
         Err(err) => {
             *input_err_streak = input_err_streak.saturating_add(1);
             if *input_err_streak == 1 || input_err_streak.is_multiple_of(90) {
-                eprintln!("[input] poll_frame_input failed: {err}");
+                log::warn!("[input] poll_frame_input failed: {err}");
             }
             (None, vr_input_ns, domain_ns)
         }
@@ -179,9 +181,11 @@ pub(super) fn poll_monitors_and_recover(
                 recovery::mark_all_bars_dirty(state);
             }
             Err(err) if ui_rebuild_backoff.record_failure(now_ms) => {
-                eprintln!("[d3d] deferred rebuild_ui_textures failed: {err}");
+                log::error!("[d3d] deferred rebuild_ui_textures failed: {err}");
             }
-            Err(_) => {}
+            Err(_) => {
+                // Backoff suppresses repeated failures until the next retry window.
+            }
         }
     }
     active

@@ -14,6 +14,7 @@ platform-win = { path = "../platform-win" }
 vr-openvr = { path = "../vr-openvr" }
 ui-renderer = { path = "../ui-renderer" }
 arc-swap.workspace = true
+log.workspace = true
 serde.workspace = true
 toml.workspace = true
 windows = { workspace = true, features = [

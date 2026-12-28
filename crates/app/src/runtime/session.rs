@@ -55,7 +55,7 @@ impl RuntimeResources {
         let d3d = match D3dContext::new_on_adapter(adapter_idx) {
             Ok(d3d) => d3d,
             Err(err) if adapter_idx.is_some() => {
-                eprintln!(
+                log::warn!(
                     "[d3d] D3D11CreateDevice on adapter {adapter_idx:?} failed ({err}); falling back to default adapter"
                 );
                 D3dContext::new()?
@@ -95,7 +95,9 @@ impl RuntimeResources {
         }
         self.cleaned_up = true;
         self.executor.release_all_inputs();
-        let _ = self.overlays.clear_all_textures();
+        if let Err(err) = self.overlays.clear_all_textures() {
+            log::warn!("[overlay] clear_all_textures during shutdown failed: {err}");
+        }
     }
 }
 
