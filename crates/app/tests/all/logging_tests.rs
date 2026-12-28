@@ -51,7 +51,7 @@ fn read_log(path: &Path) -> String {
 fn logging_constants_match_contract() {
     assert_eq!(DEFAULT_LOG_REL_PATH, "logs/feather-overlay.log");
     assert_eq!(DEFAULT_MAX_LOG_BYTES, 5 * 1024 * 1024);
-    assert_eq!(DEFAULT_DEDUP_WINDOW, Duration::from_secs(5));
+    assert_eq!(DEFAULT_DEDUP_WINDOW, Duration::from_secs(20));
 }
 
 #[test]

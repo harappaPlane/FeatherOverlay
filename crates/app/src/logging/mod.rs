@@ -15,5 +15,5 @@ use std::time::Duration;
 pub const DEFAULT_LOG_REL_PATH: &str = "logs/feather-overlay.log";
 /// Default maximum log file size before rotation (5 MiB).
 pub const DEFAULT_MAX_LOG_BYTES: u64 = 5 * 1024 * 1024;
-/// Default suppression window for repeated `Error`/`Warn` call sites.
-pub const DEFAULT_DEDUP_WINDOW: Duration = Duration::from_secs(5);
+/// Default suppression window for repeated `Error`/`Warn` call sites (20 seconds).
+pub const DEFAULT_DEDUP_WINDOW: Duration = Duration::from_secs(20);
