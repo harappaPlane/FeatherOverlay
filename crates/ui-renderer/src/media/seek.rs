@@ -9,8 +9,17 @@ const SEEK_X: f32 = 22.0;
 const SEEK_Y: f32 = 96.0;
 const SEEK_WIDTH: f32 = 468.0;
 
-fn seek_ratio(snap: &WristMediaRenderSnapshot<'_>) -> f32 {
-    if !snap.has_session || snap.duration_secs == 0 {
+pub(super) fn seek_ratio(snap: &WristMediaRenderSnapshot<'_>) -> f32 {
+    if !snap.has_session {
+        return 0.0;
+    }
+    if snap.can_seek
+        && let Some(WristMediaHit::SeekBar(r)) = snap.pressed
+        && r.is_finite()
+    {
+        return r.clamp(0.0, 1.0);
+    }
+    if snap.duration_secs == 0 {
         return 0.0;
     }
     (snap.position_secs as f32 / snap.duration_secs as f32).clamp(0.0, 1.0)
@@ -21,8 +30,10 @@ pub(super) fn draw_seek(
     snap: &WristMediaRenderSnapshot<'_>,
     palette: &ThemePalette,
 ) {
-    let hovered = snap.can_seek && matches!(snap.hovered, Some(WristMediaHit::SeekBar(_)));
-    let height = if hovered { 6.0 } else { 4.0 };
+    let active = snap.can_seek
+        && (matches!(snap.hovered, Some(WristMediaHit::SeekBar(_)))
+            || matches!(snap.pressed, Some(WristMediaHit::SeekBar(_))));
+    let height = if active { 6.0 } else { 4.0 };
     let rect = RectF::new(SEEK_X, SEEK_Y, SEEK_WIDTH, height);
     let ratio = seek_ratio(snap);
     let (track, fill) = if snap.can_seek {
@@ -34,7 +45,7 @@ pub(super) fn draw_seek(
         )
     };
     surface.draw_pill_progress(rect, ratio, track, fill);
-    if hovered {
+    if active {
         let cx = SEEK_X + SEEK_WIDTH * ratio;
         let cy = SEEK_Y + height * 0.5;
         surface.draw_circle(cx, cy, 6.0, palette.accent);

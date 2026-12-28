@@ -41,6 +41,8 @@ impl UiBridge {
         self.desktop_bar_delayed_releases.drain_all();
         self.invalidate_all_desktop_bars();
         self.release_satellite_textures();
+        self.defer_gpu_submit = false;
+        self.pending_submit_mask = 0;
     }
 
     /// Returns `true` when core UI textures (keyboard, wrist, or satellites) need rebuilding.
@@ -106,6 +108,7 @@ impl UiBridge {
         if let Some(renderer) = self.desktop_bar_renderers[wid].as_mut() {
             renderer.invalidate();
         }
+        self.clear_pending_submit(OverlayId::DesktopBar(window_id));
     }
 
     /// Renders a window's desktop bar on the CPU (lazily creating its renderer) and returns
@@ -164,6 +167,8 @@ impl UiBridge {
             desktop_bar_renderers,
             desktop_bar_textures,
             desktop_bar_delayed_releases,
+            defer_gpu_submit,
+            pending_submit_mask,
             last_frame_index,
             ..
         } = self;
@@ -175,6 +180,14 @@ impl UiBridge {
         let Some(tex) = desktop_bar_textures[wid].as_ref() else {
             return;
         };
+        let mask = if created {
+            if let Some(bit) = super::ui_submit_bit(OverlayId::DesktopBar(window_id)) {
+                *pending_submit_mask &= !bit;
+            }
+            None
+        } else {
+            defer_gpu_submit.then_some(pending_submit_mask)
+        };
         let ok = Self::upload_output(
             scratch_bgra,
             d3d,
@@ -182,6 +195,7 @@ impl UiBridge {
             OverlayId::DesktopBar(window_id),
             tex,
             out,
+            mask,
         );
         if created && !ok {
             if let Err(err) = overlays.clear_texture(OverlayId::DesktopBar(window_id)) {

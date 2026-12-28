@@ -11,7 +11,7 @@ pub use crate::capture::frame_compat::{
     is_frame_throttled, is_surface_compatible, needs_subresource_copy, should_skip_frame,
 };
 use crate::capture::frame_process::process_frame;
-use crate::capture::triple_buffer::TripleBufferSlot;
+use crate::capture::triple_buffer::CaptureSlot;
 use crate::d3d::D3dContext;
 use crate::error::{PlatformError, PlatformResult};
 
@@ -19,7 +19,7 @@ use crate::error::{PlatformError, PlatformResult};
 pub(crate) struct FrameSink {
     pub d3d: D3dContext,
     pub capture_fps: Arc<AtomicU32>,
-    pub slot_store: Arc<ArcSwap<TripleBufferSlot>>,
+    pub slot_store: Arc<ArcSwap<CaptureSlot>>,
     pub stopped: Arc<AtomicBool>,
     pub paused: Arc<AtomicBool>,
 }

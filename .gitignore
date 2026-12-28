@@ -31,3 +31,7 @@ openvr_api.lib
 Thumbs.db
 Desktop.ini
 .DS_Store
+
+# Mutation testing outputs (cargo-mutants)
+mutants.out/
+mutants.out.old/

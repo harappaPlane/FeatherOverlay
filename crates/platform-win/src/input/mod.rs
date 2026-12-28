@@ -1,3 +1,4 @@
+pub mod async_sender;
 pub mod builder;
 pub mod emergency;
 pub mod tracker;
@@ -9,6 +10,7 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{INPUT, SendInput};
 
 use crate::error::{PlatformError, PlatformResult};
 
+pub use async_sender::{ASYNC_INPUT_QUEUE_CAP, AsyncWinInputSender};
 pub use builder::{
     InputBatch, InputTracker, MAX_INPUT_BATCH, MAX_TRACKED_KEYS, build_key_scancode_input,
     build_mouse_button_input, build_mouse_move_input, build_mouse_wheel_input,
@@ -119,16 +121,22 @@ impl WinInputSender {
         if self.batch.is_empty() {
             return Ok(0);
         }
-        let result = dispatch(self.batch.as_slice());
-        if let Ok(sent) = result {
-            let accepted = (sent as usize).min(self.batch.len());
-            for input in &self.batch.as_slice()[..accepted] {
-                self.tracker.apply_accepted_input(input);
-            }
-            emergency::sync_emergency_state(&self.tracker);
-        }
+        let result = dispatch_slice(&mut self.tracker, self.batch.as_slice(), dispatch);
         self.batch.clear();
         result
+    }
+
+    /// Dispatches an arbitrary batch slice through `dispatch` and records the OS-accepted
+    /// prefix into the stuck-input tracker and emergency release state.
+    pub(crate) fn dispatch_batch_with<F>(
+        &mut self,
+        inputs: &[INPUT],
+        dispatch: F,
+    ) -> PlatformResult<u32>
+    where
+        F: FnOnce(&[INPUT]) -> PlatformResult<u32>,
+    {
+        dispatch_slice(&mut self.tracker, inputs, dispatch)
     }
 
     /// Releases every currently pressed mouse button and scancode key in a single
@@ -151,17 +159,32 @@ impl WinInputSender {
             return Ok(0);
         }
         self.tracker.collect_release_inputs(&mut self.batch);
-        let result = dispatch(self.batch.as_slice());
-        if let Ok(sent) = result {
-            let accepted = (sent as usize).min(self.batch.len());
-            for input in &self.batch.as_slice()[..accepted] {
-                self.tracker.apply_accepted_input(input);
-            }
-            emergency::sync_emergency_state(&self.tracker);
-        }
+        let result = dispatch_slice(&mut self.tracker, self.batch.as_slice(), dispatch);
         self.batch.clear();
         result
     }
+}
+
+fn dispatch_slice<F>(
+    tracker: &mut InputTracker,
+    inputs: &[INPUT],
+    dispatch: F,
+) -> PlatformResult<u32>
+where
+    F: FnOnce(&[INPUT]) -> PlatformResult<u32>,
+{
+    if inputs.is_empty() {
+        return Ok(0);
+    }
+    let result = dispatch(inputs);
+    if let Ok(sent) = result {
+        let accepted = (sent as usize).min(inputs.len());
+        for input in &inputs[..accepted] {
+            tracker.apply_accepted_input(input);
+        }
+        emergency::sync_emergency_state(tracker);
+    }
+    result
 }
 
 impl Drop for WinInputSender {

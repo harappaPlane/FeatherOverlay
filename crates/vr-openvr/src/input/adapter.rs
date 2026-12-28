@@ -11,19 +11,21 @@ use crate::input::actions::{
     get_action_set, get_input_source, read_analog, read_analog_state, read_digital,
     read_digital_state, read_pose,
 };
-use crate::input::pose::poll_device_poses;
+use crate::input::pose::{poll_device_poses_with_indices, query_controller_indices};
 use crate::input::{
     ACTION_SET_GLOBAL, ACTION_SET_OVERLAY_ACTIVE, ACTION_SET_OVERLAY_GRAB_DEPTH,
     ACTION_SET_OVERLAY_SCROLL, HandActionHandles, ScopedActionSetDevices, ScopedActionSetHandles,
     build_active_action_sets_scoped,
 };
 use crate::openvr_capi::{
-    INVALID_INPUT_VALUE_HANDLE, VR_INPUT_ERROR_NONE, VR_IVRInput_FnTable, VRActiveActionSet_t,
-    VRInputValueHandle_t,
+    INVALID_INPUT_VALUE_HANDLE, K_UN_TRACKED_DEVICE_INDEX_INVALID, VR_INPUT_ERROR_NONE,
+    VR_IVRInput_FnTable, VRActiveActionSet_t, VRInputValueHandle_t,
 };
 use domain::{ControllerSample, DeviceBattery, FrameInput, Hand, MAX_TRACKED_DEVICES};
 
 use super::VrInputAdapter;
+
+const CONTROLLER_ROLE_REFRESH_MS: u64 = 500;
 
 /// Per-tick hand scoping and SteamVR input-suppression policy.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -72,6 +74,11 @@ impl VrInputAdapter {
             grab_depth: get_action(input, ACT_GRAB_DEPTH)?,
             haptic: get_action(input, ACT_HAPTIC)?,
             last_hmd_pose: Cell::new(Affine3A::IDENTITY),
+            cached_controller_indices: Cell::new((
+                K_UN_TRACKED_DEVICE_INDEX_INVALID,
+                K_UN_TRACKED_DEVICE_INDEX_INVALID,
+            )),
+            last_role_refresh_ms: Cell::new(None),
         })
     }
 
@@ -131,7 +138,18 @@ impl VrInputAdapter {
             });
         }
 
-        let (hmd_raw, left_raw, right_raw) = poll_device_poses(ctx);
+        if self
+            .last_role_refresh_ms
+            .get()
+            .is_none_or(|last| now_ms.saturating_sub(last) >= CONTROLLER_ROLE_REFRESH_MS)
+        {
+            self.cached_controller_indices
+                .set(query_controller_indices(ctx));
+            self.last_role_refresh_ms.set(Some(now_ms));
+        }
+        let (left_idx, right_idx) = self.cached_controller_indices.get();
+        let (hmd_raw, left_raw, right_raw) =
+            poll_device_poses_with_indices(ctx, left_idx, right_idx);
         let mut last_hmd_pose = self.last_hmd_pose.get();
         let hmd_pose = crate::input::resolve_hmd_pose(hmd_raw, &mut last_hmd_pose);
         self.last_hmd_pose.set(last_hmd_pose);
@@ -180,15 +198,23 @@ pub fn sample_hand_from_table(
     scope: PollInputScope,
     raw_pose: Option<Affine3A>,
 ) -> ControllerSample {
-    let (valid, pose) = match read_pose(input, handles.pose_hand, source) {
-        Some(p) => (true, p),
-        None => (false, Affine3A::IDENTITY),
+    let Some(pose) = read_pose(input, handles.pose_hand, source) else {
+        return ControllerSample {
+            valid: false,
+            actions_sampled: false,
+            raw_pose,
+            ..ControllerSample::default()
+        };
     };
     let (trig_active, trig_data) = read_analog_state(input, handles.trigger, source);
     let trigger_value = trig_data.x.clamp(0.0, 1.0);
-    let right_click_mod = read_digital(input, handles.right_click_mod, source);
+    let right_click_mod = if trigger_value > 0.0 {
+        read_digital(input, handles.right_click_mod, source)
+    } else {
+        false
+    };
     let (grab_active, grab_pressed) = read_digital_state(input, handles.grab, source);
-    let actions_sampled = valid && (trig_active || grab_active);
+    let actions_sampled = trig_active || grab_active;
     let stick = if scope.grab_depth_hand == Some(hand) {
         let s = read_analog(input, handles.grab_depth, source);
         Vec2::new(s.x, s.y)
@@ -199,7 +225,7 @@ pub fn sample_hand_from_table(
         Vec2::ZERO
     };
     ControllerSample {
-        valid,
+        valid: true,
         pose,
         raw_pose,
         trigger_value,

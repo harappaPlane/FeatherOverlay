@@ -12,7 +12,7 @@ use crate::capture::frame_compat::{
     is_surface_compatible, needs_subresource_copy, should_skip_frame,
 };
 use crate::capture::frame_handler::{FrameGuard, FrameSink, ProducerState};
-use crate::capture::triple_buffer::TripleBufferSlot;
+use crate::capture::triple_buffer::{CaptureSlot, TripleBufferSlot};
 
 pub(crate) fn process_frame(
     sink: &FrameSink,
@@ -45,7 +45,10 @@ pub(crate) fn process_frame(
     if content_w == 0 || content_h == 0 {
         return;
     }
-    let slot = sink.slot_store.load_full();
+    let slot_wrap = sink.slot_store.load_full();
+    let Some(slot) = slot_wrap.as_triple() else {
+        return;
+    };
     if (content_w, content_h) != (slot.width, slot.height) {
         // WGC requires closing the active frame BEFORE calling `FramePool::Recreate`.
         drop(guard);
@@ -80,7 +83,7 @@ pub(crate) fn process_frame(
         if sink.stopped.load(Ordering::Acquire) {
             return;
         }
-        sink.slot_store.swap(Arc::new(resized));
+        sink.slot_store.swap(Arc::new(CaptureSlot::ready(resized)));
         return;
     }
     let surface = match guard.0.Surface() {

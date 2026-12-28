@@ -91,4 +91,6 @@ pub struct VrInputAdapter {
     grab_depth: VRActionHandle_t,
     haptic: VRActionHandle_t,
     last_hmd_pose: Cell<Affine3A>,
+    cached_controller_indices: Cell<(u32, u32)>,
+    last_role_refresh_ms: Cell<Option<u64>>,
 }

@@ -1,3 +1,4 @@
+pub mod async_session;
 mod captured_texture;
 mod capturer_lifecycle;
 pub mod delayed_release;
@@ -19,13 +20,14 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
 use arc_swap::ArcSwap;
 
+pub use crate::capture::async_session::{AsyncSession, SessionStarter};
 pub use crate::capture::captured_texture::CapturedTexture;
 use crate::capture::frame_pool::WgcSession;
 pub use crate::capture::hub::{
     AcquiredSlot, CaptureHubCore, HubFrameUpdate, HubSession, HubSlot, MAX_HUB_WINDOWS,
     MonitorCaptureHub,
 };
-use crate::capture::triple_buffer::{DEFAULT_DELAY_FRAMES, DelayedReleaseQueue, TripleBufferSlot};
+use crate::capture::triple_buffer::{CaptureSlot, DEFAULT_DELAY_FRAMES, DelayedReleaseQueue};
 use crate::d3d::D3dContext;
 use crate::error::PlatformResult;
 
@@ -35,9 +37,9 @@ use crate::error::PlatformResult;
 /// `d3d` is declared LAST so all WGC/GPU textures and slots drop before `D3dContext`.
 pub struct WgcCapturer {
     session: Option<WgcSession>,
-    slot_store: Option<Arc<ArcSwap<TripleBufferSlot>>>,
-    active_display_slot: Option<Arc<TripleBufferSlot>>,
-    delayed_release: DelayedReleaseQueue<Arc<TripleBufferSlot>>,
+    slot_store: Option<Arc<ArcSwap<CaptureSlot>>>,
+    active_display_slot: Option<Arc<CaptureSlot>>,
+    delayed_release: DelayedReleaseQueue<Arc<CaptureSlot>>,
     capture_fps: Arc<AtomicU32>,
     paused: Arc<AtomicBool>,
     current_hmonitor: Option<isize>,
@@ -113,6 +115,7 @@ impl WgcCapturer {
         let slot_guard = store.load();
         let next_idx = slot_guard.acquire_display()?;
         let slot = Arc::clone(&*slot_guard);
+        let triple = Arc::clone(slot.as_triple()?);
         match &self.active_display_slot {
             Some(prev) if Arc::ptr_eq(prev, &slot) => {}
             Some(_) => {
@@ -124,7 +127,7 @@ impl WgcCapturer {
                 self.active_display_slot = Some(Arc::clone(&slot));
             }
         }
-        Some(CapturedTexture::new(slot, next_idx))
+        Some(CapturedTexture::new(triple, next_idx))
     }
 
     /// Drops deferred GPU slots older than `delay_frames` from their retirement frame.
@@ -174,7 +177,7 @@ impl WgcCapturer {
     pub fn current_size(&self) -> Option<(u32, u32)> {
         let store = self.slot_store.as_ref()?;
         let slot = store.load();
-        Some((slot.width, slot.height))
+        slot.as_triple().map(|s| (s.width, s.height))
     }
 
     /// Returns the `HMONITOR` currently being captured, if any.

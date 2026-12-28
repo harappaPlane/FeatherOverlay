@@ -18,17 +18,18 @@ pub use capture::triple_core::{
     DIRTY_BIT, IDX_MASK, TripleBufferConsumer, TripleBufferProducer, split_triple_buffer_core,
 };
 pub use capture::{
-    AcquiredSlot, CaptureHubCore, CapturedTexture, HubFrameUpdate, HubSession, HubSlot,
-    MAX_HUB_WINDOWS, MonitorCaptureHub, WgcCapturer,
+    AcquiredSlot, AsyncSession, CaptureHubCore, CapturedTexture, HubFrameUpdate, HubSession,
+    HubSlot, MAX_HUB_WINDOWS, MonitorCaptureHub, SessionStarter, WgcCapturer,
 };
 pub use com::{ComMtaGuard, init_com_mta};
 pub use d3d::D3dContext;
 pub use dpi::{enable_per_monitor_dpi_awareness_v2, is_current_thread_pmv2};
 pub use error::{PlatformError, PlatformResult};
 pub use input::{
-    EmergencyReleaseReport, InputBatch, InputTracker, MAX_INPUT_BATCH, MAX_TRACKED_KEYS,
-    WinInputSender, build_key_scancode_input, build_mouse_button_input, build_mouse_move_input,
-    build_mouse_wheel_input, emergency_release_all_inputs, emergency_release_all_inputs_checked,
+    ASYNC_INPUT_QUEUE_CAP, AsyncWinInputSender, EmergencyReleaseReport, InputBatch, InputTracker,
+    MAX_INPUT_BATCH, MAX_TRACKED_KEYS, WinInputSender, build_key_scancode_input,
+    build_mouse_button_input, build_mouse_move_input, build_mouse_wheel_input,
+    emergency_release_all_inputs, emergency_release_all_inputs_checked,
     emergency_release_all_inputs_with,
 };
 pub use media::{MEDIA_ARTWORK_SIZE, MediaDisplaySnapshot, MediaService};

@@ -14,12 +14,12 @@ fn sample_hand_actions_sampled_truth_table_across_ticks() {
     let scope = PollInputScope::default();
     let raw = Some(Affine3A::from_translation(Vec3::new(0.25, 1.5, -0.5)));
     let cases = [
-        (true, 1u8, 0u8, true),
-        (true, 0, 1, true),
-        (true, 0, 0, false),
-        (false, 1, 1, false),
+        (true, 1u8, 0u8, true, (3, 3, 9)),
+        (true, 0, 1, true, (3, 3, 6)),
+        (true, 0, 0, false, (3, 3, 6)),
+        (false, 1, 1, false, (3, 0, 0)),
     ];
-    for (valid, trig_active, grab_active, expected) in cases {
+    for (valid, trig_active, grab_active, expected, expected_calls) in cases {
         reset_mock();
         set_pose_active(HANDLE_POSE, u8::from(valid));
         set_analog(HANDLE_TRIGGER, trig_active, 0.4, 0.0);
@@ -30,12 +30,20 @@ fn sample_hand_actions_sampled_truth_table_across_ticks() {
             let sample = sample_hand_from_table(&table, h, TEST_SOURCE, Hand::Left, scope, raw);
             assert_eq!(sample.actions_sampled, expected, "tick={tick}");
             assert_eq!(sample.valid, valid, "tick={tick}");
-            assert!(sample.right_click_mod, "tick={tick}");
-            assert_eq!(sample.grab_pressed, grab_active != 0, "tick={tick}");
-            assert!(sample.toggle_overlay, "tick={tick}");
+            assert_eq!(
+                sample.right_click_mod,
+                valid && trig_active != 0,
+                "tick={tick}"
+            );
+            assert_eq!(
+                sample.grab_pressed,
+                valid && grab_active != 0,
+                "tick={tick}"
+            );
+            assert_eq!(sample.toggle_overlay, valid, "tick={tick}");
             assert_eq!(sample.raw_pose, raw, "tick={tick}");
         }
-        assert_eq!(call_counts(), (3, 3, 9));
+        assert_eq!(call_counts(), expected_calls);
     }
 }
 
@@ -69,6 +77,7 @@ fn sample_hand_clamps_trigger_and_routes_digital_and_raw_pose() {
     assert!(!sample.grab_pressed);
     assert!(!sample.toggle_overlay);
     assert_eq!(sample.raw_pose, None);
+    assert_eq!(call_counts(), (1, 1, 2));
 }
 
 #[test]

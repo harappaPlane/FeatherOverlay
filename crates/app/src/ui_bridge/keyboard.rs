@@ -76,6 +76,7 @@ impl UiBridge {
             OverlayId::Keyboard,
             &kb_tex,
             out,
+            None,
         ) {
             if let Err(err) = overlays.clear_texture(OverlayId::Keyboard) {
                 log::warn!("[overlay] clear_texture(Keyboard) failed: {err}");
@@ -104,6 +105,8 @@ impl UiBridge {
             keyboard_renderer,
             keyboard_tex_dims,
             keyboard_texture,
+            defer_gpu_submit,
+            pending_submit_mask,
             ..
         } = self;
         let Some(out) = keyboard_renderer.redraw_key(key_idx, state, active_palette, fonts) else {
@@ -115,7 +118,16 @@ impl UiBridge {
         let Some(tex) = keyboard_texture.as_ref() else {
             return;
         };
-        Self::upload_output(scratch_bgra, d3d, overlays, OverlayId::Keyboard, tex, out);
+        let mask = defer_gpu_submit.then_some(pending_submit_mask);
+        let _ = Self::upload_output(
+            scratch_bgra,
+            d3d,
+            overlays,
+            OverlayId::Keyboard,
+            tex,
+            out,
+            mask,
+        );
     }
 
     /// Switches keyboard layout/size, recreating the D3D11 texture with 3-frame delayed release on resize.
@@ -135,11 +147,16 @@ impl UiBridge {
             keyboard_tex_dims,
             keyboard_texture,
             keyboard_delayed_releases,
+            defer_gpu_submit,
+            pending_submit_mask,
             ..
         } = self;
         let out = keyboard_renderer.set_layout(kind, size, active_palette, fonts);
         let new_dims = (out.width, out.height);
         if *keyboard_tex_dims != new_dims || keyboard_texture.is_none() {
+            if let Some(bit) = super::ui_submit_bit(OverlayId::Keyboard) {
+                *pending_submit_mask &= !bit;
+            }
             let uploaded = match d3d.create_bgra8_texture(new_dims.0, new_dims.1, None) {
                 Ok(new_tex) => {
                     let ok = Self::upload_output(
@@ -149,6 +166,7 @@ impl UiBridge {
                         OverlayId::Keyboard,
                         &new_tex,
                         out,
+                        None,
                     );
                     if ok {
                         if let Some(old_tex) = keyboard_texture.replace(new_tex) {
@@ -173,7 +191,16 @@ impl UiBridge {
                 );
             }
         } else if let Some(tex) = keyboard_texture.as_ref() {
-            Self::upload_output(scratch_bgra, d3d, overlays, OverlayId::Keyboard, tex, out);
+            let mask = defer_gpu_submit.then_some(pending_submit_mask);
+            let _ = Self::upload_output(
+                scratch_bgra,
+                d3d,
+                overlays,
+                OverlayId::Keyboard,
+                tex,
+                out,
+                mask,
+            );
         }
     }
 
@@ -195,6 +222,14 @@ impl UiBridge {
         let Some(tex) = keyboard_texture.as_ref() else {
             return;
         };
-        Self::upload_output(scratch_bgra, d3d, overlays, OverlayId::Keyboard, tex, out);
+        let _ = Self::upload_output(
+            scratch_bgra,
+            d3d,
+            overlays,
+            OverlayId::Keyboard,
+            tex,
+            out,
+            None,
+        );
     }
 }

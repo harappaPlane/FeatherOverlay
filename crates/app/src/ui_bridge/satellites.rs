@@ -80,6 +80,9 @@ impl UiBridge {
         self.wrist_media_renderer.invalidate();
         self.wrist_battery_renderer.invalidate();
         self.wrist_toast_renderer.invalidate();
+        self.clear_pending_submit(OverlayId::WristMedia);
+        self.clear_pending_submit(OverlayId::WristBattery);
+        self.clear_pending_submit(OverlayId::WristToast);
     }
 
     /// Returns `true` when any wrist satellite texture needs rebuilding.
@@ -106,6 +109,8 @@ impl UiBridge {
             fonts,
             wrist_media_renderer,
             wrist_media_texture,
+            defer_gpu_submit,
+            pending_submit_mask,
             ..
         } = self;
         let Some(tex) = wrist_media_texture.as_ref() else {
@@ -115,7 +120,16 @@ impl UiBridge {
         if out.dirty.is_empty() {
             return;
         }
-        Self::upload_output(scratch_bgra, d3d, overlays, OverlayId::WristMedia, tex, out);
+        let mask = defer_gpu_submit.then_some(pending_submit_mask);
+        Self::upload_output(
+            scratch_bgra,
+            d3d,
+            overlays,
+            OverlayId::WristMedia,
+            tex,
+            out,
+            mask,
+        );
     }
 
     /// Renders the battery satellite and uploads any dirty sub-region to `WristBattery`.
@@ -134,6 +148,8 @@ impl UiBridge {
             fonts,
             wrist_battery_renderer,
             wrist_battery_texture,
+            defer_gpu_submit,
+            pending_submit_mask,
             ..
         } = self;
         let Some(tex) = wrist_battery_texture.as_ref() else {
@@ -143,6 +159,7 @@ impl UiBridge {
         if out.dirty.is_empty() {
             return;
         }
+        let mask = defer_gpu_submit.then_some(pending_submit_mask);
         Self::upload_output(
             scratch_bgra,
             d3d,
@@ -150,6 +167,7 @@ impl UiBridge {
             OverlayId::WristBattery,
             tex,
             out,
+            mask,
         );
     }
 
@@ -169,6 +187,8 @@ impl UiBridge {
             fonts,
             wrist_toast_renderer,
             wrist_toast_texture,
+            defer_gpu_submit,
+            pending_submit_mask,
             ..
         } = self;
         let Some(tex) = wrist_toast_texture.as_ref() else {
@@ -178,6 +198,15 @@ impl UiBridge {
         if out.dirty.is_empty() {
             return;
         }
-        Self::upload_output(scratch_bgra, d3d, overlays, OverlayId::WristToast, tex, out);
+        let mask = defer_gpu_submit.then_some(pending_submit_mask);
+        Self::upload_output(
+            scratch_bgra,
+            d3d,
+            overlays,
+            OverlayId::WristToast,
+            tex,
+            out,
+            mask,
+        );
     }
 }
