@@ -136,6 +136,9 @@ fn bar_snapshot(language: Language) -> DesktopBarRenderSnapshot {
         hovered: None,
         pressed: None,
         language,
+        radial_open: false,
+        radial_selected: None,
+        radial_deadzone_px: domain::RADIAL_DEADZONE_DEFAULT_PX,
     }
 }
 

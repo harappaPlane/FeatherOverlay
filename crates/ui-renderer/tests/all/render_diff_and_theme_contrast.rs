@@ -32,6 +32,9 @@ fn bar_snapshot(opacity_percent: u8) -> DesktopBarRenderSnapshot {
         hovered: None,
         pressed: None,
         language: Language::Ja,
+        radial_open: false,
+        radial_selected: None,
+        radial_deadzone_px: domain::RADIAL_DEADZONE_DEFAULT_PX,
     }
 }
 fn contrast_ratio(fg: Rgba8, panel: Rgba8, bg: [u8; 3]) -> f64 {

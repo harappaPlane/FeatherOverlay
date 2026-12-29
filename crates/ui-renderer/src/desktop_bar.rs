@@ -1,6 +1,6 @@
 use domain::{
-    AppState, BAR_POPOVER_CARD_PX, BAR_UPPER_PLATE_PX, DESKTOP_BAR_TEX_HEIGHT,
-    DESKTOP_BAR_TEX_WIDTH, DesktopBarAction, PANEL_RADIUS_PX, ThemePalette, WindowId,
+    AppState, BAR_POPOVER_CARD_PX, DESKTOP_BAR_TEX_HEIGHT, DESKTOP_BAR_TEX_WIDTH, DesktopBarAction,
+    InteractionMode, PANEL_RADIUS_PX, ThemePalette, WindowId, upper_plate_px_rect,
 };
 
 use crate::{DirtyRect, FontCache, GlassSurface, RectF, RenderOutput};
@@ -8,6 +8,7 @@ use crate::{DirtyRect, FontCache, GlassSurface, RectF, RenderOutput};
 mod diff;
 mod draw;
 mod popover;
+mod radial;
 
 fn rect_from_tuple((x, y, w, h): (u32, u32, u32, u32)) -> RectF {
     RectF::new(x as f32, y as f32, w as f32, h as f32)
@@ -26,6 +27,9 @@ pub struct DesktopBarRenderSnapshot {
     pub hovered: Option<DesktopBarAction>,
     pub pressed: Option<DesktopBarAction>,
     pub language: domain::Language,
+    pub radial_open: bool,
+    pub radial_selected: Option<usize>,
+    pub radial_deadzone_px: u32,
 }
 
 impl DesktopBarRenderSnapshot {
@@ -35,10 +39,19 @@ impl DesktopBarRenderSnapshot {
     #[must_use]
     pub fn from_state(state: &AppState, window_id: WindowId) -> Option<Self> {
         let win = state.window(window_id)?;
+        let (radial_open, radial_selected) = match state.mode {
+            InteractionMode::MonitorRadial {
+                window_id: wid,
+                radial_open: true,
+                selected,
+                ..
+            } if wid == window_id => (true, selected.map(usize::from)),
+            _ => (false, None),
+        };
         Some(Self {
             window_id,
             locked: win.locked,
-            settings_open: !win.locked && state.is_settings_open(window_id),
+            settings_open: !win.locked && !radial_open && state.is_settings_open(window_id),
             current_monitor_idx: win.monitor_idx,
             monitor_count: state.monitor_layout.monitors.len(),
             fps: win.fps,
@@ -46,6 +59,9 @@ impl DesktopBarRenderSnapshot {
             hovered: win.bar.hovered,
             pressed: win.bar.pressed,
             language: state.effective_config().ui.language,
+            radial_open,
+            radial_selected,
+            radial_deadzone_px: state.effective_config().input.radial_deadzone_px,
         })
     }
 }
@@ -116,10 +132,14 @@ impl DesktopBarRenderer {
         let full = self.last_snapshot.is_none()
             || self.last_palette != Some(*palette)
             || self.last_snapshot.is_some_and(|prev| {
-                prev.settings_open != snap.settings_open
+                prev.radial_open != snap.radial_open
+                    || prev.settings_open != snap.settings_open
                     || prev.window_id != snap.window_id
                     || prev.language != snap.language
-                    || (snap.settings_open && prev.monitor_count != snap.monitor_count)
+                    || (prev.monitor_count <= 1) != (snap.monitor_count <= 1)
+                    || (snap.radial_open
+                        && (prev.monitor_count != snap.monitor_count
+                            || prev.radial_deadzone_px != snap.radial_deadzone_px))
             });
 
         if !full && let Some(prev) = self.last_snapshot {
@@ -149,8 +169,14 @@ impl DesktopBarRenderer {
         fonts: &mut FontCache,
     ) {
         self.surface.clear_base();
+        if snap.radial_open {
+            radial::draw_radial_base(&mut self.surface, snap, palette);
+            self.surface.reset_work_from_base();
+            radial::draw_radial_foreground(&mut self.surface, snap, palette, fonts);
+            return;
+        }
         self.surface.draw_base_glass_panel(
-            rect_from_tuple(BAR_UPPER_PLATE_PX),
+            rect_from_tuple(upper_plate_px_rect(snap.monitor_count)),
             PANEL_RADIUS_PX,
             palette,
         );
@@ -162,7 +188,7 @@ impl DesktopBarRenderer {
             );
         }
         self.surface.reset_work_from_base();
-        draw::draw_upper_bar(&mut self.surface, snap, palette);
+        draw::draw_upper_bar(&mut self.surface, snap, palette, fonts);
         if snap.settings_open {
             popover::draw_popover(&mut self.surface, snap, palette, fonts);
         }

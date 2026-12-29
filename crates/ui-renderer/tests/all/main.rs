@@ -1,6 +1,8 @@
 #[path = "../common/mod.rs"]
 mod common;
 
+mod desktop_bar_radial_diff_tests;
+mod desktop_bar_radial_render_tests;
 mod desktop_bar_render_tests;
 mod font_fallback_and_seek_drag_tests;
 mod glass_visual_polish_tests;
