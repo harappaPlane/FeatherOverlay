@@ -84,7 +84,8 @@ fn hover_click_grab_and_release_separate_scroll_and_depth_hands() {
         assert_scopes(&state, Some(Hand::Right), None, None);
     }
 
-    // Releasing the click transitions through Idle for one tick before desktop hover.
+    // Releasing the click transitions through Idle for one tick before desktop hover;
+    // Right stays high-priority while its ray still hits the desktop overlay.
     let mut released = ray;
     released.trigger_value = 0.0;
     state.tick(&frame(300, released), &cfg, &mut cmds);
@@ -93,7 +94,7 @@ fn hover_click_grab_and_release_separate_scroll_and_depth_hands() {
         "release tick must settle to Idle, got {:?}",
         state.mode
     );
-    assert_scopes(&state, None, None, None);
+    assert_scopes(&state, Some(Hand::Right), None, None);
     state.tick(&frame(311, released), &cfg, &mut cmds);
     assert!(matches!(
         state.mode,

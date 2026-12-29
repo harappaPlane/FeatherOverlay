@@ -135,7 +135,7 @@ fn hiding_keyboard_after_shortcut_taps_emits_no_extra_copy_or_paste_key_up() {
     for label in ["Copy", "Paste"] {
         let _ = tap_key(&mut state, &cfg, label, &mut t, &mut cmds);
     }
-    assert!(state.keyboard.pressed_key.is_none());
+    assert!(state.keyboard.pressed_keys[1].is_none());
 
     let toggle = ControllerSample {
         valid: true,

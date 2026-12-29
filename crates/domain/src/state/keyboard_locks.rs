@@ -21,46 +21,11 @@ impl KeyboardState {
         }
     }
 
-    /// Returns the visual state of `key` including OS lock indicators.
-    #[must_use]
-    pub fn key_visual_state_for(&self, key: &KeyDef) -> KeyVisualState {
-        if let Some((idx, _, _, kind)) = self.pressed_key
-            && idx == key.id
-            && !matches!(kind, KeyKind::Modifier(_))
-        {
-            return KeyVisualState::Pressed;
-        }
-        for slot in [self.shift, self.ctrl, self.alt, self.win] {
-            if let Some((idx, _, _)) = slot.active
-                && idx == key.id
-            {
-                return match slot.state {
-                    StickyState::OneShot => KeyVisualState::OneShot,
-                    StickyState::Locked => KeyVisualState::Locked,
-                    StickyState::Off => KeyVisualState::Normal,
-                };
+    fn visual_state_inner(&self, key_idx: u8, lock: Option<LockKey>) -> KeyVisualState {
+        for pk in self.pressed_keys.into_iter().flatten() {
+            if pk.key_idx == key_idx && !matches!(pk.kind, KeyKind::Modifier(_)) {
+                return KeyVisualState::Pressed;
             }
-        }
-        if let KeyKind::Lock(lock) = key.kind
-            && self.is_lock_active(lock)
-        {
-            return KeyVisualState::ToggleActive;
-        }
-        if self.hovered_key == Some(key.id) {
-            KeyVisualState::Hovered
-        } else {
-            KeyVisualState::Normal
-        }
-    }
-
-    /// Returns the visual state of `key_idx` without layout metadata.
-    #[must_use]
-    pub fn key_visual_state(&self, key_idx: u8) -> KeyVisualState {
-        if let Some((idx, _, _, kind)) = self.pressed_key
-            && idx == key_idx
-            && !matches!(kind, KeyKind::Modifier(_))
-        {
-            return KeyVisualState::Pressed;
         }
         for slot in [self.shift, self.ctrl, self.alt, self.win] {
             if let Some((idx, _, _)) = slot.active
@@ -73,11 +38,36 @@ impl KeyboardState {
                 };
             }
         }
-        if self.hovered_key == Some(key_idx) {
+        if let Some(lock_key) = lock
+            && self.is_lock_active(lock_key)
+        {
+            return KeyVisualState::ToggleActive;
+        }
+        if self.hovered_keys[0] == Some(key_idx) || self.hovered_keys[1] == Some(key_idx) {
             KeyVisualState::Hovered
         } else {
             KeyVisualState::Normal
         }
+    }
+
+    /// Returns the visual state of `key` including OS lock indicators.
+    ///
+    /// Priority: `Pressed` > `OneShot` / `Locked` > `ToggleActive` > `Hovered` > `Normal`.
+    #[must_use]
+    pub fn key_visual_state_for(&self, key: &KeyDef) -> KeyVisualState {
+        let lock = match key.kind {
+            KeyKind::Lock(l) => Some(l),
+            _ => None,
+        };
+        self.visual_state_inner(key.id, lock)
+    }
+
+    /// Returns the visual state of `key_idx` without layout metadata.
+    ///
+    /// Priority: `Pressed` > `OneShot` / `Locked` > `Hovered` > `Normal`.
+    #[must_use]
+    pub fn key_visual_state(&self, key_idx: u8) -> KeyVisualState {
+        self.visual_state_inner(key_idx, None)
     }
 
     /// Resolves the visual state of `key_idx` using the layout key metadata.

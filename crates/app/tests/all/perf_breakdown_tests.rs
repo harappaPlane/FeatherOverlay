@@ -113,7 +113,10 @@ fn format_spike_respects_threshold_boundary() {
 #[test]
 fn classify_exec_cmd_maps_all_buckets() {
     assert_eq!(
-        classify_exec_cmd(&AppCommand::UpdateLaser(LaserVisual::default())),
+        classify_exec_cmd(&AppCommand::UpdateLaser {
+            hand: Hand::Right,
+            visual: LaserVisual::default(),
+        }),
         ExecCmdBucket::Laser
     );
 

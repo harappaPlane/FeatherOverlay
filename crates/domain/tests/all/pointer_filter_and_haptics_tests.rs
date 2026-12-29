@@ -6,8 +6,8 @@ use common::pointer_haptics_support::{
 };
 use common::{frame, ray_aimed_at_desktop, single_monitor};
 use domain::{
-    AppCommand, AppState, ConfigError, ControllerSample, HapticKind, InteractionMode, MouseBtn,
-    OverlayId, PointerFilter, new_command_buffer,
+    AppCommand, AppState, ConfigError, ControllerSample, HapticKind, MouseBtn, PointerFilter,
+    new_command_buffer,
 };
 use glam::{Vec2, Vec3};
 
@@ -155,13 +155,7 @@ fn haptics_disabled_or_zero_intensity_suppresses_all_trigger_haptic() {
         open_keyboard(&mut state, &cfg, &mut cmds);
         let mut on_a = aim_key(&state);
         state.tick(&frame(20, on_a), &cfg, &mut cmds);
-        assert!(matches!(
-            state.mode,
-            InteractionMode::Hovering {
-                target: OverlayId::Keyboard,
-                ..
-            }
-        ));
+        assert!(state.keyboard.hovered_keys[1].is_some());
         assert!(!any_haptic(&cmds));
         on_a.trigger_value = 0.9;
         state.tick(&frame(30, on_a), &cfg, &mut cmds);

@@ -70,7 +70,7 @@ fn opposite_hand_press_switches_without_action_and_repull_acts() {
     step(&mut s, &cfg, &mut cmds, 144, left, miss());
     assert!(s.is_window_locked(0));
 
-    // Keyboard: first press switches and hovers only; re-pull presses the key.
+    // Keyboard: non-active hand immediately types on first press WITHOUT switching active_hand.
     let (mut s, mut cmds) = setup(&cfg);
     let mut show = miss();
     show.toggle_keyboard = true;
@@ -79,16 +79,15 @@ fn opposite_hand_press_switches_without_action_and_repull_acts() {
     let mut left = aim_at_keyboard_key(&s, KeyboardLayoutKind::Jis, "a");
     left.trigger_value = 0.9;
     step(&mut s, &cfg, &mut cmds, 111, left, miss());
-    assert_eq!(s.active_hand, Hand::Left);
-    assert!(hovering(&s, Hand::Left, OverlayId::Keyboard));
-    assert!(!keyed(&cmds));
-    step(&mut s, &cfg, &mut cmds, 122, left, miss());
-    assert!(!keyed(&cmds));
+    assert_eq!(s.active_hand, Hand::Right);
+    assert!(keyed(&cmds));
     left.trigger_value = 0.0;
-    step(&mut s, &cfg, &mut cmds, 133, left, miss());
-    left.trigger_value = 0.9;
-    step(&mut s, &cfg, &mut cmds, 144, left, miss());
-    assert!(keyed(&cmds) && clicking(&s, Hand::Left, false));
+    step(&mut s, &cfg, &mut cmds, 122, left, miss());
+    assert!(cmds.contains(&domain::AppCommand::KeyScanCode {
+        scancode: 0x1E,
+        extended: false,
+        pressed: false,
+    }));
 
     // Wrist watch: right is wrist_hand.other(); first press switches without pressing.
     let (wcfg, mut s, mut cmds, holder) = wrist_setup();

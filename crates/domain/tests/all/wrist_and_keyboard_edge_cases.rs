@@ -3,8 +3,8 @@ use crate::common;
 use common::{single_monitor, wrist_cfg_zero_offset, wrist_frame, wrist_left_facing_hmd};
 use domain::state::keyboard::{KeyboardState, StickyState};
 use domain::{
-    AppCommand, AppConfig, AppState, ControllerSample, DeviceRole, KeyDef, KeyKind, KeyVisualState,
-    KeyboardLayout, KeyboardLayoutKind, ModKey, OverlayId, new_command_buffer,
+    AppCommand, AppConfig, AppState, ControllerSample, DeviceRole, Hand, KeyDef, KeyKind,
+    KeyVisualState, KeyboardLayout, KeyboardLayoutKind, ModKey, OverlayId, new_command_buffer,
 };
 use glam::Vec2;
 fn cmd_pos(cmds: &[AppCommand], pred: impl Fn(&AppCommand) -> bool) -> usize {
@@ -125,8 +125,8 @@ fn keyboard_release_all_deduplicates_and_silent_release_has_no_redraw() {
 
     let mut kb = KeyboardState::default();
     let mut out = new_command_buffer();
-    kb.update_hover(layout, Some(key_center(&a)), &mut out);
-    kb.press_key(&a, kind, &mut out);
+    kb.update_hover_for_hand(Hand::Right, layout, Some(key_center(&a)), &mut out);
+    kb.press_key_for_hand(Hand::Right, &a, kind, &mut out);
     out.clear();
     kb.release_all(kind, &mut out);
     assert_eq!(
@@ -138,8 +138,8 @@ fn keyboard_release_all_deduplicates_and_silent_release_has_no_redraw() {
 
     let mut kb = KeyboardState::default();
     let mut out = new_command_buffer();
-    kb.update_hover(layout, Some(key_center(&shift)), &mut out);
-    kb.press_key(&shift, kind, &mut out);
+    kb.update_hover_for_hand(Hand::Right, layout, Some(key_center(&shift)), &mut out);
+    kb.press_key_for_hand(Hand::Right, &shift, kind, &mut out);
     out.clear();
     kb.release_all(kind, &mut out);
     assert_eq!(
@@ -151,11 +151,11 @@ fn keyboard_release_all_deduplicates_and_silent_release_has_no_redraw() {
     assert_eq!(kb.shift.state, StickyState::Off);
     let mut kb = KeyboardState::default();
     let mut out = new_command_buffer();
-    kb.update_hover(layout, Some(key_center(&a)), &mut out);
-    kb.press_key(&shift, kind, &mut out);
-    kb.press_key(&shift, kind, &mut out);
-    kb.press_key(&ctrl, kind, &mut out);
-    kb.press_key(&a, kind, &mut out);
+    kb.update_hover_for_hand(Hand::Right, layout, Some(key_center(&a)), &mut out);
+    kb.press_key_for_hand(Hand::Right, &shift, kind, &mut out);
+    kb.press_key_for_hand(Hand::Right, &shift, kind, &mut out);
+    kb.press_key_for_hand(Hand::Right, &ctrl, kind, &mut out);
+    kb.press_key_for_hand(Hand::Right, &a, kind, &mut out);
     out.clear();
     kb.release_all_silent(kind, &mut out);
     assert!(
@@ -175,8 +175,8 @@ fn keyboard_release_all_deduplicates_and_silent_release_has_no_redraw() {
             "missing key-up for scancode {scancode:#x}"
         );
     }
-    assert_eq!(kb.hovered_key, None);
-    assert_eq!(kb.pressed_key, None);
+    assert_eq!(kb.hovered_keys, [None, None]);
+    assert_eq!(kb.pressed_keys, [None, None]);
     for slot in [kb.shift, kb.ctrl, kb.alt] {
         assert_eq!(slot.state, StickyState::Off);
         assert!(slot.active.is_none());
@@ -190,11 +190,11 @@ fn keyboard_modifier_visual_state_matches_sticky_state_not_pressed() {
     let shift = find_key(layout, |k| k.kind == KeyKind::Modifier(ModKey::Shift));
     let mut kb = KeyboardState::default();
     let mut out = new_command_buffer();
-    kb.press_key(&shift, kind, &mut out);
+    kb.press_key_for_hand(Hand::Right, &shift, kind, &mut out);
     assert_eq!(kb.key_visual_state(shift.id), KeyVisualState::OneShot);
-    kb.press_key(&shift, kind, &mut out);
+    kb.press_key_for_hand(Hand::Right, &shift, kind, &mut out);
     assert_eq!(kb.key_visual_state(shift.id), KeyVisualState::Locked);
-    kb.press_key(&shift, kind, &mut out);
+    kb.press_key_for_hand(Hand::Right, &shift, kind, &mut out);
     assert_eq!(kb.key_visual_state(shift.id), KeyVisualState::Normal);
     assert_ne!(kb.key_visual_state(shift.id), KeyVisualState::Pressed);
 }

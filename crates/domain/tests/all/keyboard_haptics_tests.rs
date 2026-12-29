@@ -2,8 +2,8 @@ use crate::common;
 
 use common::{aim_at_keyboard_key, frame, single_monitor};
 use domain::{
-    AppCommand, AppConfig, AppState, ControllerSample, Hand, HapticKind, InteractionMode,
-    KeyboardLayoutKind, emit_keyboard_haptic, new_command_buffer,
+    AppCommand, AppConfig, AppState, ControllerSample, Hand, HapticKind, KeyboardLayoutKind,
+    emit_keyboard_haptic, new_command_buffer,
 };
 
 fn setup_cfg() -> AppConfig {
@@ -104,7 +104,8 @@ fn keyboard_hover_emits_keyboard_hover_tick_and_press_emits_key_press() {
 
     t += 10;
     state.tick(&frame(t, on_a), &cfg, &mut cmds);
-    assert!(matches!(state.mode, InteractionMode::Hovering { .. }));
+    assert!(state.keyboard.hovered_keys[1].is_some());
+    assert!(state.high_priority_hands()[1]);
     assert!(has_haptic(
         &cmds,
         Hand::Right,
@@ -139,7 +140,8 @@ fn keyboard_haptics_suppressed_when_disabled_or_keyboard_intensity_zero() {
         let mut on_a = aim_at_keyboard_key(&state, cfg.keyboard.layout, "a");
         t += 10;
         state.tick(&frame(t, on_a), &cfg, &mut cmds);
-        assert!(matches!(state.mode, InteractionMode::Hovering { .. }));
+        assert!(state.keyboard.hovered_keys[1].is_some());
+        assert!(state.high_priority_hands()[1]);
         assert!(
             !any_haptic(&cmds),
             "hover haptic must be suppressed for enabled={enabled}, kb={kb_intensity}"

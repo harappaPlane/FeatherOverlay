@@ -198,7 +198,7 @@ fn releasing_active_lock_key_while_hovering_keeps_toggle_active() {
     let mut aim = common::aim_at_keyboard_key(&state, cfg.keyboard.layout, "NUM LK");
     t += 10;
     state.tick(&frame_with_ctrl(t, aim, active_locks), &cfg, &mut cmds);
-    assert_eq!(state.keyboard.hovered_key, Some(num_id));
+    assert_eq!(state.keyboard.hovered_keys[1], Some(num_id));
 
     aim.trigger_value = 0.9;
     t += 10;
@@ -208,7 +208,7 @@ fn releasing_active_lock_key_while_hovering_keeps_toggle_active() {
     aim.trigger_value = 0.0;
     t += 10;
     state.tick(&frame_with_ctrl(t, aim, active_locks), &cfg, &mut cmds);
-    assert_eq!(state.keyboard.hovered_key, Some(num_id));
+    assert_eq!(state.keyboard.hovered_keys[1], Some(num_id));
     assert_eq!(key_redraws(&cmds, num_id), [KeyVisualState::ToggleActive]);
 }
 

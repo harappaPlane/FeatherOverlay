@@ -43,11 +43,10 @@ impl AppState {
             if matches!(target, OverlayId::Desktop(_)) {
                 self.pointer.cancel_click(button, out);
             } else {
-                let kb_layout = self.keyboard_layout();
-                self.keyboard.release_active_key(kb_layout, out);
-                self.keyboard.update_hover(kb_layout, None, out);
+                self.keyboard
+                    .release_key_for_hand(hand, self.config.keyboard.layout, out);
             }
-            self.start_grab(hand, target, &ctrl);
+            self.start_grab(hand, target, &ctrl, out);
             return LaserVisual::default();
         }
         if released {
@@ -61,8 +60,8 @@ impl AppState {
                     out,
                 );
             } else {
-                let kb_layout = self.keyboard_layout();
-                self.keyboard.release_active_key(kb_layout, out);
+                self.keyboard
+                    .release_key_for_hand(hand, self.config.keyboard.layout, out);
             }
             self.mode = if self.is_desktop_visible() {
                 InteractionMode::Idle
@@ -96,21 +95,8 @@ impl AppState {
                 };
             }
         } else {
-            let kb_layout = self.keyboard_layout();
-            let hovered_id = hit.and_then(|h| kb_layout.hit_test(h.uv)).map(|(id, _)| id);
-            if let Some((pressed_id, _, _, _)) = self.keyboard.pressed_key {
-                if hovered_id != Some(pressed_id) {
-                    if self.keyboard.hovered_key == Some(pressed_id) {
-                        self.keyboard.hovered_key = None;
-                    }
-                    self.keyboard.release_active_key(kb_layout, out);
-                    self.keyboard
-                        .update_hover(kb_layout, hit.map(|h| h.uv), out);
-                }
-            } else {
-                self.keyboard
-                    .update_hover(kb_layout, hit.map(|h| h.uv), out);
-            }
+            self.keyboard
+                .release_key_for_hand(hand, self.config.keyboard.layout, out);
         }
         math::compute_laser_visual(origin, dir, hmd_pos, hit)
     }

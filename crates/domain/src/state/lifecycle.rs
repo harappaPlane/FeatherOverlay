@@ -3,9 +3,9 @@ use glam::Affine3A;
 use crate::commands::{AppCommand, CommandBuffer};
 use crate::keyboard_layout::{KeyboardLayout, LayoutSpec};
 use crate::math;
-use crate::types::{ControllerSample, FrameInput, Hand, LaserVisual, OverlayId};
+use crate::types::{ControllerSample, FrameInput, Hand, OverlayId};
 
-use super::{AppState, InteractionMode};
+use super::AppState;
 
 pub(super) const fn edges_of(c: &ControllerSample) -> [bool; 5] {
     if !c.valid {
@@ -36,57 +36,6 @@ pub(super) fn emit_width(target: OverlayId, width_meters: f32, out: &mut Command
 }
 
 impl AppState {
-    /// Returns the hand currently driving a high-priority interaction, if any.
-    #[must_use]
-    pub const fn high_priority_hand(&self) -> Option<Hand> {
-        match self.mode {
-            InteractionMode::Hovering { hand, .. }
-            | InteractionMode::ClickingOrDragging { hand, .. }
-            | InteractionMode::Grabbing { hand, .. }
-            | InteractionMode::WristInteracting { hand, .. }
-            | InteractionMode::BarInteracting { hand, .. }
-            | InteractionMode::MonitorRadial { hand, .. } => Some(hand),
-            InteractionMode::Idle | InteractionMode::Hidden => None,
-        }
-    }
-
-    /// Returns `true` when the high-priority OpenVR action set should be active.
-    #[must_use]
-    pub const fn is_high_priority_active(&self) -> bool {
-        self.high_priority_hand().is_some()
-    }
-
-    /// Returns the hand that should drive the scoped scroll action set while hovering
-    /// a desktop or scrollable wrist satellite (`WristBattery` / `WristToast`).
-    #[must_use]
-    pub const fn scroll_action_hand(&self) -> Option<Hand> {
-        match self.mode {
-            InteractionMode::Hovering {
-                hand,
-                target: OverlayId::Desktop(_),
-                ..
-            } => Some(hand),
-            InteractionMode::WristInteracting { hand, .. }
-                if matches!(
-                    self.wrist.hovered_surface,
-                    Some(OverlayId::WristBattery | OverlayId::WristToast)
-                ) =>
-            {
-                Some(hand)
-            }
-            _ => None,
-        }
-    }
-
-    /// Returns the hand that should drive the grab depth action set while grabbing.
-    #[must_use]
-    pub const fn grab_depth_hand(&self) -> Option<Hand> {
-        match self.mode {
-            InteractionMode::Grabbing { hand, .. } => Some(hand),
-            _ => None,
-        }
-    }
-
     pub(super) fn controller<'a>(&self, input: &'a FrameInput, hand: Hand) -> &'a ControllerSample {
         match hand {
             Hand::Left => &input.left,
@@ -161,22 +110,6 @@ impl AppState {
         }
         if (le[4] && !self.prev_left[4]) || (re[4] && !self.prev_right[4]) {
             self.reset_pose(input.hmd_pose, out);
-        }
-    }
-
-    pub(super) fn sync_high_priority_and_laser(
-        &mut self,
-        laser: LaserVisual,
-        out: &mut CommandBuffer,
-    ) {
-        let hp = self.is_high_priority_active();
-        if hp != self.last_high_priority {
-            self.last_high_priority = hp;
-            out.push(AppCommand::SetHighPriorityActionSet { active: hp });
-        }
-        if laser.visible || self.last_laser_visible {
-            self.last_laser_visible = laser.visible;
-            out.push(AppCommand::UpdateLaser(laser));
         }
     }
 }

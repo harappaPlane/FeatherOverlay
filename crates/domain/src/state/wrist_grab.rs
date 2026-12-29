@@ -66,6 +66,9 @@ pub(super) fn start_wrist_grab(
     state.grab_scale_rearm = opp.trigger_value.is_finite()
         && opp.trigger_value > state.config.input.trigger_release_threshold;
     set_wrist_grabbing(state, opp_hand, &a, None);
+    state
+        .keyboard
+        .release_held_keys_and_hover(state.config.keyboard.layout, out);
     super::wrist_satellite_interact::clear_all_wrist_hover(state);
     state.wrist.dirty = true;
     emit_haptic(state, opp_hand, HapticKind::ButtonConfirm, out);

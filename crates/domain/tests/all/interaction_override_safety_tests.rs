@@ -92,10 +92,21 @@ fn wrist_actions_and_grab_override_safety_regressions() {
     state.tick(&frame(20, ControllerSample::default()), &cfg, &mut cmds);
     let mut key = trig(aim_at_keyboard_key(&state, Jis, "a"), 0.9);
     state.tick(&frame(30, key), &cfg, &mut cmds);
-    assert_eq!(click_state(&state), Some((Keyboard, false)));
+    assert!(cmds.contains(&domain::AppCommand::KeyScanCode {
+        scancode: 0x1E,
+        extended: false,
+        pressed: true,
+    }));
+    assert!(state.keyboard.pressed_keys[1].is_some());
     (key.toggle_keyboard, key.grab_pressed) = (true, true);
     state.tick(&frame(41, key), &cfg, &mut cmds);
-    assert!(!state.keyboard_visible && state.keyboard.hovered_key.is_none());
+    assert!(
+        !state.keyboard_visible
+            && state.keyboard.hovered_keys[0].is_none()
+            && state.keyboard.hovered_keys[1].is_none()
+            && state.keyboard.pressed_keys[0].is_none()
+            && state.keyboard.pressed_keys[1].is_none()
+    );
     if let Grabbing { target, .. } = state.mode {
         assert_ne!(target, Keyboard);
     }

@@ -3,6 +3,7 @@ mod active_sets;
 mod adapter;
 mod haptic;
 pub mod pose;
+mod sample;
 
 use std::cell::Cell;
 use std::ffi::CStr;
@@ -12,7 +13,8 @@ pub use self::active_sets::{
     ScopedActionSetDevices, ScopedActionSetHandles, build_active_action_sets,
     build_active_action_sets_scoped,
 };
-pub use self::adapter::{PollInputScope, sample_hand_from_table};
+pub use self::adapter::PollInputScope;
+pub use self::sample::sample_hand_from_table;
 use crate::error::{VrError, VrResult};
 pub use crate::input::actions::{
     ACT_HAPTIC, ACTION_SET_OVERLAY_GRAB_DEPTH, ACTION_SET_OVERLAY_SCROLL, read_analog,

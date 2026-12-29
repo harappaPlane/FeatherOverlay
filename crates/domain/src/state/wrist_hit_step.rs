@@ -24,8 +24,6 @@ pub(super) fn step_wrist_hit(
         wrist_grab::start_wrist_grab(state, opp_hand, &opp, input, out);
         return LaserVisual::default();
     }
-    let kb_layout = state.keyboard_layout();
-    state.keyboard.update_hover(kb_layout, None, out);
     let mut hand_switched = false;
     match target {
         OverlayId::Wrist => {

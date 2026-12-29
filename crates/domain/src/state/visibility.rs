@@ -75,6 +75,7 @@ impl AppState {
             ) {
                 self.flush_keyboard_scale_save(out);
                 self.mode = InteractionMode::Hidden;
+                self.high_priority_hands = [false; 2];
             }
         } else {
             for slot in &mut self.windows {
@@ -160,11 +161,12 @@ impl AppState {
                 self.mode = fallback;
             }
             InteractionMode::ClickingOrDragging {
+                hand,
                 target: OverlayId::Keyboard,
                 ..
             } => {
-                let kb_layout = self.keyboard_layout();
-                self.keyboard.release_active_key(kb_layout, out);
+                self.keyboard
+                    .release_key_for_hand(hand, self.config.keyboard.layout, out);
                 self.mode = fallback;
             }
             InteractionMode::Grabbing {

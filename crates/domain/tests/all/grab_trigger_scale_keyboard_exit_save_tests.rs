@@ -69,7 +69,7 @@ fn toggle_keyboard_while_scaling_keyboard_saves_once_and_idles() {
     assert!(
         !rig.cmds
             .iter()
-            .any(|c| matches!(c, AppCommand::UpdateLaser(l) if l.visible))
+            .any(|c| matches!(c, AppCommand::UpdateLaser { visual: l, .. } if l.visible))
     );
 
     rig.right.toggle_keyboard = false;

@@ -183,6 +183,7 @@ impl AppState {
             ) {
                 self.flush_keyboard_scale_save(out);
                 self.mode = InteractionMode::Hidden;
+                self.high_priority_hands = [false; 2];
             }
         } else if self.keyboard_visible {
             self.sync_keyboard_pose(out);

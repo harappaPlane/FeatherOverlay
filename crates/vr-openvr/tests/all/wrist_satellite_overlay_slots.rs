@@ -1,17 +1,24 @@
 use domain::OverlayId;
 use vr_openvr::overlay::{
-    CONTENT_OVERLAY_COUNT, LASER_DOT_SLOT_INDEX, LASER_SLOT_INDEX, OVERLAY_SLOT_COUNT,
+    CONTENT_OVERLAY_COUNT, LASER_DOT_SLOT_INDEX, LASER_LEFT_DOT_SLOT_INDEX, LASER_LEFT_SLOT_INDEX,
+    LASER_RIGHT_DOT_SLOT_INDEX, LASER_RIGHT_SLOT_INDEX, LASER_SLOT_INDEX, OVERLAY_SLOT_COUNT,
     content_overlay_ids, is_premultiplied_overlay, overlay_slot_index,
 };
 
 #[test]
-fn overlay_constants_reserve_23_slots_with_satellites_before_lasers() {
-    assert_eq!(OVERLAY_SLOT_COUNT, 23);
+fn overlay_constants_reserve_25_slots_with_satellites_before_dual_lasers() {
+    assert_eq!(OVERLAY_SLOT_COUNT, 25);
     assert_eq!(CONTENT_OVERLAY_COUNT, 21);
-    assert_eq!(LASER_SLOT_INDEX, 21);
-    assert_eq!(LASER_DOT_SLOT_INDEX, 22);
+    assert_eq!(LASER_LEFT_SLOT_INDEX, 21);
+    assert_eq!(LASER_LEFT_DOT_SLOT_INDEX, 22);
+    assert_eq!(LASER_RIGHT_SLOT_INDEX, 23);
+    assert_eq!(LASER_RIGHT_DOT_SLOT_INDEX, 24);
+    assert_eq!(LASER_SLOT_INDEX, LASER_LEFT_SLOT_INDEX);
+    assert_eq!(LASER_DOT_SLOT_INDEX, LASER_LEFT_DOT_SLOT_INDEX);
     assert_eq!(CONTENT_OVERLAY_COUNT, LASER_SLOT_INDEX);
-    const { assert!(LASER_SLOT_INDEX < LASER_DOT_SLOT_INDEX) };
+    const { assert!(LASER_LEFT_SLOT_INDEX < LASER_LEFT_DOT_SLOT_INDEX) };
+    const { assert!(LASER_LEFT_DOT_SLOT_INDEX < LASER_RIGHT_SLOT_INDEX) };
+    const { assert!(LASER_RIGHT_SLOT_INDEX < LASER_RIGHT_DOT_SLOT_INDEX) };
 }
 
 #[test]
@@ -69,6 +76,8 @@ fn content_overlay_ids_cover_all_21_content_slots_uniquely() {
         seen[slot] = true;
     }
     assert_eq!(seen.iter().filter(|&&used| used).count(), 21);
-    assert!(!seen[LASER_SLOT_INDEX]);
-    assert!(!seen[LASER_DOT_SLOT_INDEX]);
+    assert!(!seen[LASER_LEFT_SLOT_INDEX]);
+    assert!(!seen[LASER_LEFT_DOT_SLOT_INDEX]);
+    assert!(!seen[LASER_RIGHT_SLOT_INDEX]);
+    assert!(!seen[LASER_RIGHT_DOT_SLOT_INDEX]);
 }

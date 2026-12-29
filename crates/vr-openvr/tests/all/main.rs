@@ -14,6 +14,7 @@ mod bindings_action_mask_isolation;
 mod bindings_coverage_tests;
 mod bindings_manifest;
 mod context_errors;
+mod dual_hand_action_sets_tests;
 mod dxgi_adapter_selection_tests;
 mod ffi_abi;
 mod ffi_fntables;

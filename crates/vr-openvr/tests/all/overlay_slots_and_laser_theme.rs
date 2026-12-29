@@ -29,8 +29,8 @@ unsafe extern "system" fn mock_set_raw(
 }
 
 #[test]
-fn overlay_slot_mapping_covers_23_slots_and_rejects_out_of_range_window_ids() {
-    assert_eq!((OVERLAY_SLOT_COUNT, MAX_DESKTOP_WINDOWS), (23, 8));
+fn overlay_slot_mapping_covers_25_slots_and_rejects_out_of_range_window_ids() {
+    assert_eq!((OVERLAY_SLOT_COUNT, MAX_DESKTOP_WINDOWS), (25, 8));
     let mut seen = [false; OVERLAY_SLOT_COUNT];
     for wid in 0..MAX_DESKTOP_WINDOWS as u8 {
         let dt_idx = overlay_slot_index(OverlayId::Desktop(wid)).expect("Desktop slot");
