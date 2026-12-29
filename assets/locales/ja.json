@@ -27,5 +27,10 @@
   "weekdays": ["日", "月", "火", "水", "木", "金", "土"],
   "bar_monitor": "モニター",
   "bar_fps": "FPS",
-  "bar_opacity": "透過度"
+  "bar_opacity": "透過度",
+  "low_battery_title": "バッテリー低下",
+  "low_battery_subtitle": "デバイス警告",
+  "time_now": "今",
+  "time_min_suffix": "分前",
+  "time_hour_suffix": "時間前"
 }

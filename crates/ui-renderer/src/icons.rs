@@ -4,9 +4,11 @@ use domain::Rgba8;
 use tiny_skia::{Color, LineCap, LineJoin, Paint, PathBuilder, Pixmap, Stroke, Transform};
 
 mod media_paths;
+mod notif_paths;
 mod paths;
 
 use self::media_paths::{CLOSE, MEDIA_NEXT, MEDIA_PAUSE, MEDIA_PLAY, MEDIA_PREV, MUSIC};
+use self::notif_paths::{BATTERY_LOW, BELL};
 use self::paths::{
     ARROW_LEFT, BOLT, KEYBOARD, LOCK, LOCK_OPEN, MONITOR, PLUS, RECENTER, SETTINGS, SLIDERS, TRASH,
 };
@@ -31,6 +33,8 @@ pub enum IconId {
     MediaPlay,
     MediaPause,
     Close,
+    Bell,
+    BatteryLow,
 }
 
 /// All bundled icons in deterministic order.
@@ -52,6 +56,8 @@ pub const ALL_ICONS: &[IconId] = &[
     IconId::MediaPlay,
     IconId::MediaPause,
     IconId::Close,
+    IconId::Bell,
+    IconId::BatteryLow,
 ];
 
 /// One path command in a 24x24 icon viewBox.
@@ -85,6 +91,8 @@ pub fn icon_commands(icon: IconId) -> &'static [PathCmd] {
         IconId::MediaPlay => MEDIA_PLAY,
         IconId::MediaPause => MEDIA_PAUSE,
         IconId::Close => CLOSE,
+        IconId::Bell => BELL,
+        IconId::BatteryLow => BATTERY_LOW,
     }
 }
 

@@ -27,5 +27,10 @@
   "weekdays": ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"],
   "bar_monitor": "Monitor",
   "bar_fps": "FPS",
-  "bar_opacity": "Opacity"
+  "bar_opacity": "Opacity",
+  "low_battery_title": "Low Battery",
+  "low_battery_subtitle": "Device Alert",
+  "time_now": "now",
+  "time_min_suffix": "m ago",
+  "time_hour_suffix": "h ago"
 }

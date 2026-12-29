@@ -6,7 +6,9 @@ pub mod error;
 pub mod input;
 pub mod media;
 pub mod monitor_enum;
+pub mod notifications;
 pub mod timer;
+pub(crate) mod wic;
 
 pub use capture::frame_handler::{
     is_frame_throttled, is_surface_compatible, needs_subresource_copy, should_skip_frame,
@@ -35,5 +37,9 @@ pub use input::{
 pub use media::{MEDIA_ARTWORK_SIZE, MediaDisplaySnapshot, MediaService};
 pub use monitor_enum::{
     MonitorInfo, MonitorSnapshot, build_monitor_snapshot, compute_layout_hash, enumerate_monitors,
+};
+pub use notifications::{
+    NOTIFICATION_ICON_SIZE, NotificationEvent, NotificationPayload, NotificationPayloadMap,
+    NotificationService, is_app_blocked, split_toast_texts,
 };
 pub use timer::{HighResTimer, duration_to_due_time_100ns};

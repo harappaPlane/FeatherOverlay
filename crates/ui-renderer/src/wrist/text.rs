@@ -149,6 +149,7 @@ pub(crate) fn format_toast(toast: WristToast, lang: Language, buf: &mut StackStr
             }
         },
         ToastKind::Notice(msg) => buf.push_str(msg.as_str()),
+        ToastKind::Windows { .. } => {}
     }
     buf.as_str()
 }
