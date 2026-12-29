@@ -1,4 +1,5 @@
 mod bar_drag;
+mod bar_radial;
 pub mod bar_step;
 mod click;
 mod gather;
@@ -14,6 +15,9 @@ mod lifecycle;
 mod mode;
 pub mod pointer;
 mod pointer_scroll;
+mod radial_closed;
+mod radial_geom;
+mod radial_open;
 mod raycast;
 mod sync;
 mod tick;

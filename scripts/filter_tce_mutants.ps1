@@ -8,35 +8,7 @@ param(
 
 $ErrorActionPreference = "Stop"
 
-function Ensure-MsvcLinkerEnv {
-    $currentLink = Get-Command "link.exe" -ErrorAction SilentlyContinue
-    if ($currentLink -and $currentLink.Source -notmatch '(?i)(\\Git\\usr\\bin\\link\.exe$|\\msys.*\\usr\\bin\\link\.exe$)') {
-        return
-    }
-    $candidates = @(
-        "C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Auxiliary\Build\vcvars64.bat",
-        "C:\Program Files\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvars64.bat",
-        "C:\Program Files\Microsoft Visual Studio\2022\Professional\VC\Auxiliary\Build\vcvars64.bat",
-        "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat"
-    )
-    $vcvars = $candidates | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
-    if (-not $vcvars) {
-        Write-Warning "MSVC vcvars64.bat was not found; proceeding with current PATH."
-        return
-    }
-    Write-Host "==> Loading MSVC x64 environment from $vcvars" -ForegroundColor Cyan
-    $envLines = & cmd.exe /c "`"$vcvars`" >nul && set"
-    foreach ($line in $envLines) {
-        $idx = $line.IndexOf('=')
-        if ($idx -gt 0) {
-            $k = $line.Substring(0, $idx)
-            $v = $line.Substring($idx + 1)
-            if ($k -in @("PATH", "Path", "LIB", "INCLUDE", "LIBPATH", "WindowsSdkDir", "WindowsSDKVersion")) {
-                [System.Environment]::SetEnvironmentVariable($k, $v, "Process")
-            }
-        }
-    }
-}
+. (Join-Path $PSScriptRoot "msvc_env.ps1")
 
 function Write-Utf8NoBomLines {
     param(
@@ -158,7 +130,7 @@ function Invoke-EmitLlvmIr {
     $prevEap = $ErrorActionPreference
     $ErrorActionPreference = "Continue"
     try {
-        & cargo rustc -p $Package --lib --target-dir $BuildTargetDir -- -C opt-level=2 -C debuginfo=0 -C lto=off "--emit=llvm-ir=$OutputLlPath" 2>&1 | Out-Null
+        & cargo rustc -p $Package --lib --target-dir $BuildTargetDir -- -C opt-level=2 -C debug-assertions=on -C debuginfo=0 -C lto=off "--emit=llvm-ir=$OutputLlPath" 2>&1 | Out-Null
         $rc = $LASTEXITCODE
     }
     finally {
@@ -350,6 +322,20 @@ try {
                 }
 
                 try {
+                    $fn = ([string]$mutant.function.function_name -split '::')[-1]
+                    $inIr = $fn -and (Select-String -LiteralPath $baselineLl -CaseSensitive -Quiet `
+                        -Pattern "^define .*[^0-9]$($fn.Length)$fn")
+                    if (-not $inIr) {
+                        Write-Host "  [SURVIVED]       $label (not in IR)" -ForegroundColor Yellow
+                        $remainingMissed.Add($label)
+                        $items.Add([ordered]@{
+                            label  = $label
+                            status = "SURVIVED"
+                            reason = "not_in_ir"
+                        })
+                        continue
+                    }
+
                     $mutatedBytes = Apply-MutantSpan -OriginalBytes $origBytes -Mutant $mutant
                     if ($null -eq $mutatedBytes) {
                         Write-Warning "Span replacement failed for '$label'; keeping as SURVIVED."
@@ -452,7 +438,7 @@ if ($adjDenom -gt 0) {
 
 Write-Host "`n==> TCE Post-Filter Summary ($([Math]::Round($sw.Elapsed.TotalSeconds, 1))s)" -ForegroundColor Cyan
 Write-Host "  Original Missed:         $($missedEntries.Count)"
-Write-Host "  TCE Equivalent (proven): $($tceArr.Count)"
+Write-Host "  TCE Equivalent:          $($tceArr.Count)"
 Write-Host "  Remaining Missed:        $($remArr.Count)"
 Write-Host "  Adjusted Mutation Score: $adjScore (caught / (caught + remaining_missed + timeout))"
 

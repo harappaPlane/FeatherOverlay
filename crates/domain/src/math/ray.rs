@@ -80,6 +80,43 @@ pub fn ray_intersect_overlay(
     })
 }
 
+/// Intersects a world-space ray with an overlay's local XY plane (`z = 0`) without
+/// clamping the hit to the overlay bounds.
+#[must_use]
+pub fn ray_intersect_plane(
+    ray_origin: Vec3,
+    ray_dir: Vec3,
+    plane_transform: Affine3A,
+) -> Option<(f32, Vec2, Vec3, Vec3)> {
+    if !ray_origin.is_finite() || !ray_dir.is_finite() || !plane_transform.is_finite() {
+        return None;
+    }
+    let dir_len = ray_dir.length();
+    if !dir_len.is_finite() || dir_len < 1e-6 {
+        return None;
+    }
+    let dir = ray_dir / dir_len;
+    if plane_transform.matrix3.determinant().abs() < 1e-6 {
+        return None;
+    }
+    let inv = plane_transform.inverse();
+    let local_origin = inv.transform_point3(ray_origin);
+    let local_dir = inv.transform_vector3(dir);
+    if !local_dir.z.is_finite() || local_dir.z >= -1e-6 {
+        return None;
+    }
+    let t = -local_origin.z / local_dir.z;
+    if !t.is_finite() || t <= 0.0 || t > MAX_RAY_LENGTH {
+        return None;
+    }
+    let local_hit = local_origin + local_dir * t;
+    let local_xy_m = Vec2::new(local_hit.x, local_hit.y);
+    let world_normal = plane_transform
+        .transform_vector3(Vec3::Z)
+        .normalize_or(Vec3::Z);
+    Some((t, local_xy_m, ray_origin + dir * t, world_normal))
+}
+
 /// Computes the laser quad's `v_max` UV crop (`L / MAX_RAY_LENGTH`), clamped to `[0.0, 1.0]`.
 #[must_use]
 pub fn laser_uv_v_max(hit_distance: f32) -> f32 {

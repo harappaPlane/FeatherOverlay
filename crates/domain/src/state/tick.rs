@@ -6,7 +6,8 @@ use crate::types::{FrameInput, Hand, LaserVisual, WallClockKey};
 use super::helpers::hand_idx;
 use super::lifecycle::edges_of;
 use super::{
-    AppState, InteractionMode, bar_drag, bar_step, wrist_grab, wrist_hit_step, wrist_step,
+    AppState, InteractionMode, bar_drag, bar_radial, bar_step, wrist_grab, wrist_hit_step,
+    wrist_step,
 };
 
 impl AppState {
@@ -59,6 +60,8 @@ impl AppState {
             }
         ) {
             laser = bar_drag::step_active_opacity_drag(self, input, out);
+        } else if matches!(self.mode, InteractionMode::MonitorRadial { .. }) {
+            laser = bar_radial::step_monitor_radial(self, input, out);
         } else {
             if let Some((opp_hand, target, hit)) = wrist_hit {
                 let opp = *self.controller(input, opp_hand);

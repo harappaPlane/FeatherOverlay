@@ -1,7 +1,6 @@
 use domain::{
-    BAR_DELETE_BUTTON_PX, BAR_LOCK_BUTTON_PX, BAR_SETTINGS_BUTTON_PX, DESKTOP_BAR_TEX_HEIGHT,
-    DESKTOP_BAR_TEX_WIDTH, DESKTOP_FPS_PRESETS, DIRTY_RECT_MARGIN_PX, DesktopBarAction,
-    MAX_MONITORS, ThemePalette, fps_chip_px_rect, monitor_chip_px_rect,
+    DESKTOP_BAR_TEX_HEIGHT, DESKTOP_BAR_TEX_WIDTH, DESKTOP_FPS_PRESETS, DIRTY_RECT_MARGIN_PX,
+    DesktopBarAction, RADIAL_DIRTY_RECT_PX, ThemePalette, bar_button_px_rect_for, fps_chip_px_rect,
 };
 
 use crate::{DirtyRect, FontCache, GlassSurface};
@@ -9,6 +8,7 @@ use crate::{DirtyRect, FontCache, GlassSurface};
 use super::DesktopBarRenderSnapshot;
 use super::draw;
 use super::popover::{self, OPACITY_SECTION_PX};
+use super::radial;
 
 fn hover_press_changed(
     prev: &DesktopBarRenderSnapshot,
@@ -44,38 +44,48 @@ pub(super) fn apply_partial(
     palette: &ThemePalette,
     fonts: &mut FontCache,
 ) -> DirtyRect {
-    let mut dirty = DirtyRect::default();
+    if cur.radial_open {
+        return apply_radial_partial(surface, prev, cur, palette, fonts);
+    }
 
-    if prev.locked != cur.locked || hover_press_changed(prev, cur, DesktopBarAction::ToggleLock) {
-        dirty = restore_region(surface, BAR_LOCK_BUTTON_PX, dirty);
+    let mut dirty = DirtyRect::default();
+    let count = cur.monitor_count;
+
+    if let Some(rect) = bar_button_px_rect_for(DesktopBarAction::ToggleLock, count)
+        && (prev.locked != cur.locked
+            || hover_press_changed(prev, cur, DesktopBarAction::ToggleLock))
+    {
+        dirty = restore_region(surface, rect, dirty);
         draw::draw_lock_button(surface, cur, palette);
     }
 
-    if prev.locked != cur.locked
-        || (!cur.locked && hover_press_changed(prev, cur, DesktopBarAction::ToggleSettings))
+    if count >= 2
+        && let Some(rect) = bar_button_px_rect_for(DesktopBarAction::MonitorSwitch, count)
+        && (prev.locked != cur.locked
+            || prev.current_monitor_idx != cur.current_monitor_idx
+            || hover_press_changed(prev, cur, DesktopBarAction::MonitorSwitch))
     {
-        dirty = restore_region(surface, BAR_SETTINGS_BUTTON_PX, dirty);
+        dirty = restore_region(surface, rect, dirty);
+        draw::draw_monitor_button(surface, cur, palette, fonts);
+    }
+
+    if let Some(rect) = bar_button_px_rect_for(DesktopBarAction::ToggleSettings, count)
+        && (prev.locked != cur.locked
+            || (!cur.locked && hover_press_changed(prev, cur, DesktopBarAction::ToggleSettings)))
+    {
+        dirty = restore_region(surface, rect, dirty);
         draw::draw_settings_button(surface, cur, palette);
     }
 
-    if hover_press_changed(prev, cur, DesktopBarAction::DeleteWindow) {
-        dirty = restore_region(surface, BAR_DELETE_BUTTON_PX, dirty);
+    if let Some(rect) = bar_button_px_rect_for(DesktopBarAction::DeleteWindow, count)
+        && hover_press_changed(prev, cur, DesktopBarAction::DeleteWindow)
+    {
+        dirty = restore_region(surface, rect, dirty);
         draw::draw_delete_button(surface, cur, palette);
     }
 
     if !cur.settings_open {
         return dirty;
-    }
-
-    let count = cur.monitor_count.min(MAX_MONITORS);
-    for idx in 0..count {
-        let sel_changed = (prev.current_monitor_idx == idx) != (cur.current_monitor_idx == idx);
-        if (sel_changed || hover_press_changed(prev, cur, DesktopBarAction::SelectMonitor(idx)))
-            && let Some(rect) = monitor_chip_px_rect(idx)
-        {
-            dirty = restore_region(surface, rect, dirty);
-            popover::draw_monitor_chip(surface, cur, palette, fonts, idx);
-        }
     }
 
     for (idx, &fps) in DESKTOP_FPS_PRESETS.iter().enumerate() {
@@ -98,4 +108,26 @@ pub(super) fn apply_partial(
     }
 
     dirty
+}
+
+fn apply_radial_partial(
+    surface: &mut GlassSurface,
+    prev: &DesktopBarRenderSnapshot,
+    cur: &DesktopBarRenderSnapshot,
+    palette: &ThemePalette,
+    fonts: &mut FontCache,
+) -> DirtyRect {
+    if prev.radial_selected != cur.radial_selected
+        || prev.current_monitor_idx != cur.current_monitor_idx
+    {
+        let expanded = DirtyRect::from_tuple(RADIAL_DIRTY_RECT_PX).with_margin(
+            DIRTY_RECT_MARGIN_PX,
+            DESKTOP_BAR_TEX_WIDTH,
+            DESKTOP_BAR_TEX_HEIGHT,
+        );
+        surface.restore_rect_from_base(expanded);
+        radial::draw_radial_foreground(surface, cur, palette, fonts);
+        return expanded;
+    }
+    DirtyRect::default()
 }

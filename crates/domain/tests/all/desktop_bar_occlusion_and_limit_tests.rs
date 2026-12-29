@@ -1,6 +1,6 @@
 use crate::common;
 
-use common::bar_sim::{click_bar, settings_button_uv};
+use common::bar_sim::{bar_button_uv_for, click_bar};
 use common::{
     aim_at_wrist_button, dual_monitors, frame, ray_missing_all, tap_wrist_button,
     wrist_cfg_zero_offset, wrist_frame, wrist_left_facing_hmd,
@@ -8,9 +8,9 @@ use common::{
 use domain::wrist::wrist_world_transform;
 use domain::{
     AppCommand, AppState, BAR_POPOVER_CARD_PX, ControllerSample, DESKTOP_BAR_ASPECT_RATIO,
-    DESKTOP_BAR_TEX_HEIGHT, DESKTOP_BAR_TEX_WIDTH, DESKTOP_BAR_WIDTH_METERS, DesktopBarPopover,
-    HapticKind, InteractionMode, MAX_DESKTOP_WINDOWS, OverlayId, WindowId, WristButtonAction,
-    WristView, desktop_bar_relative_pose, new_command_buffer,
+    DESKTOP_BAR_TEX_HEIGHT, DESKTOP_BAR_TEX_WIDTH, DESKTOP_BAR_WIDTH_METERS, DesktopBarAction,
+    DesktopBarPopover, HapticKind, InteractionMode, MAX_DESKTOP_WINDOWS, OverlayId, WindowId,
+    WristButtonAction, WristView, desktop_bar_relative_pose, new_command_buffer,
 };
 use glam::{Affine3A, Vec2, Vec3};
 
@@ -69,7 +69,7 @@ fn opaque_bar_and_popover_margins_block_behind_window_while_collapsed_lower_pass
     );
     assert!(hit_back);
 
-    let mut upper_gap = aim_bar_px(&state, 0, (274.0, 40.0));
+    let mut upper_gap = aim_bar_px(&state, 0, (228.0, 40.0));
     (upper_gap.trigger_value, upper_gap.grab_pressed) = (0.9, true);
     t += 11;
     state.tick(&frame(t, upper_gap), &cfg, &mut cmds);
@@ -102,9 +102,10 @@ fn opaque_bar_and_popover_margins_block_behind_window_while_collapsed_lower_pass
 
     t += 11;
     state.tick(&frame(t, ray_missing_all()), &cfg, &mut cmds);
-    click_bar(&mut state, &cfg, 0, settings_button_uv(), &mut t, &mut cmds);
+    let settings_uv = bar_button_uv_for(DesktopBarAction::ToggleSettings, 2);
+    click_bar(&mut state, &cfg, 0, settings_uv, &mut t, &mut cmds);
     assert_eq!(state.popover, DesktopBarPopover::WindowSettings(0));
-    for bad_px in [pop_margin, (300.0, 290.0), (24.0, 468.0)] {
+    for bad_px in [pop_margin, (320.0, 220.0), (24.0, 296.0)] {
         let mut r = aim_bar_px(&state, 0, bad_px);
         (r.trigger_value, r.grab_pressed) = (0.9, true);
         t += 11;

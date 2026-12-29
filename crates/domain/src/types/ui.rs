@@ -30,7 +30,7 @@ pub enum DesktopBarAction {
     ToggleLock,
     ToggleSettings,
     DeleteWindow,
-    SelectMonitor(usize),
+    MonitorSwitch,
     SetFps(u32),
     SetOpacityPercent(u8),
 }

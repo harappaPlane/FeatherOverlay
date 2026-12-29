@@ -1,9 +1,9 @@
 use domain::{
-    BAR_DELETE_BUTTON_PX, BAR_LOCK_BUTTON_PX, BAR_SETTINGS_BUTTON_PX, BORDER_WIDTH_PX,
-    BUTTON_RADIUS_PX, DesktopBarAction, Rgba8, ThemePalette,
+    BORDER_WIDTH_PX, BUTTON_RADIUS_PX, DesktopBarAction, MAX_MONITORS, Rgba8, ThemePalette,
+    bar_button_px_rect_for,
 };
 
-use crate::{GlassSurface, IconId, RectF};
+use crate::{FontCache, FontRole, GlassSurface, IconId, RectF};
 
 use super::{DesktopBarRenderSnapshot, rect_from_tuple};
 
@@ -44,6 +44,18 @@ pub(super) fn border_stroke(
     (color.a() > 0).then_some((color, BORDER_WIDTH_PX))
 }
 
+fn action_rect(snap: &DesktopBarRenderSnapshot, action: DesktopBarAction) -> Option<RectF> {
+    bar_button_px_rect_for(action, snap.monitor_count).map(inset_rect)
+}
+
+fn disabled_style(palette: &ThemePalette) -> (Rgba8, Option<(Rgba8, f32)>, Rgba8) {
+    (
+        palette.surface_muted,
+        None,
+        with_alpha(palette.text_secondary, 0.45),
+    )
+}
+
 fn draw_centered_icon(surface: &mut GlassSurface, rf: RectF, icon: IconId, color: Rgba8) {
     let size = 32.0;
     let x = rf.x + (rf.width - size) * 0.5;
@@ -55,8 +67,10 @@ pub(super) fn draw_upper_bar(
     surface: &mut GlassSurface,
     snap: &DesktopBarRenderSnapshot,
     palette: &ThemePalette,
+    fonts: &mut FontCache,
 ) {
     draw_lock_button(surface, snap, palette);
+    draw_monitor_button(surface, snap, palette, fonts);
     draw_settings_button(surface, snap, palette);
     draw_delete_button(surface, snap, palette);
 }
@@ -66,7 +80,9 @@ pub(super) fn draw_lock_button(
     snap: &DesktopBarRenderSnapshot,
     palette: &ThemePalette,
 ) {
-    let rf = inset_rect(BAR_LOCK_BUTTON_PX);
+    let Some(rf) = action_rect(snap, DesktopBarAction::ToggleLock) else {
+        return;
+    };
     let hovered = snap.hovered == Some(DesktopBarAction::ToggleLock);
     let pressed = snap.pressed == Some(DesktopBarAction::ToggleLock);
     let (fill, stroke, icon, icon_color) = if snap.locked {
@@ -95,21 +111,61 @@ pub(super) fn draw_lock_button(
     draw_centered_icon(surface, rf, icon, icon_color);
 }
 
+pub(super) fn draw_monitor_button(
+    surface: &mut GlassSurface,
+    snap: &DesktopBarRenderSnapshot,
+    palette: &ThemePalette,
+    fonts: &mut FontCache,
+) {
+    let Some(rf) = action_rect(snap, DesktopBarAction::MonitorSwitch) else {
+        return;
+    };
+    let disabled = snap.locked;
+    let hovered = !disabled && snap.hovered == Some(DesktopBarAction::MonitorSwitch);
+    let pressed = !disabled && snap.pressed == Some(DesktopBarAction::MonitorSwitch);
+    let (fill, stroke, color) = if disabled {
+        disabled_style(palette)
+    } else {
+        (
+            control_fill(pressed, hovered, palette),
+            border_stroke(hovered || pressed, palette),
+            palette.text_primary,
+        )
+    };
+    surface.draw_rounded_rect(rf, BUTTON_RADIUS_PX, fill, stroke);
+    let size = 34.0;
+    let x = rf.x + (rf.width - size) * 0.5;
+    let y = rf.y + (rf.height - size) * 0.5;
+    surface.draw_icon(IconId::Monitor, x, y, size, 2.0, color);
+    let digit = b'1' + snap.current_monitor_idx.min(MAX_MONITORS - 1) as u8;
+    let buf = [digit];
+    let label = core::str::from_utf8(&buf).unwrap_or("1");
+    let w = fonts.measure_text(FontRole::UiMedium, 14.0, label);
+    surface.draw_text(
+        fonts,
+        FontRole::UiMedium,
+        14.0,
+        label,
+        x + (size - w) * 0.5,
+        y + size * (10.0 / 24.0) + 14.0 * 0.34,
+        color,
+        None,
+    );
+}
+
 pub(super) fn draw_settings_button(
     surface: &mut GlassSurface,
     snap: &DesktopBarRenderSnapshot,
     palette: &ThemePalette,
 ) {
-    let rf = inset_rect(BAR_SETTINGS_BUTTON_PX);
+    let Some(rf) = action_rect(snap, DesktopBarAction::ToggleSettings) else {
+        return;
+    };
     let disabled = snap.locked;
     let hovered = !disabled && snap.hovered == Some(DesktopBarAction::ToggleSettings);
     let pressed = !disabled && snap.pressed == Some(DesktopBarAction::ToggleSettings);
     let (fill, stroke, icon_color) = if disabled {
-        (
-            palette.surface_muted,
-            None,
-            with_alpha(palette.text_secondary, 0.45),
-        )
+        disabled_style(palette)
     } else if snap.settings_open {
         let stroke_color = if hovered || pressed {
             palette.border_hover
@@ -137,7 +193,9 @@ pub(super) fn draw_delete_button(
     snap: &DesktopBarRenderSnapshot,
     palette: &ThemePalette,
 ) {
-    let rf = inset_rect(BAR_DELETE_BUTTON_PX);
+    let Some(rf) = action_rect(snap, DesktopBarAction::DeleteWindow) else {
+        return;
+    };
     let hovered = snap.hovered == Some(DesktopBarAction::DeleteWindow);
     let pressed = snap.pressed == Some(DesktopBarAction::DeleteWindow);
     let fill = control_fill(pressed, hovered, palette);

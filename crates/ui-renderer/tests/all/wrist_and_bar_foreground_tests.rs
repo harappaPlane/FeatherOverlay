@@ -84,6 +84,9 @@ fn desktop_bar_snapshot_from_state_matches_window_and_rejects_missing_id() {
     assert!(!snap.settings_open);
     assert!(snap.hovered.is_none());
     assert!(snap.pressed.is_none());
+    assert!(!snap.radial_open);
+    assert!(snap.radial_selected.is_none());
+    assert_eq!(snap.radial_deadzone_px, cfg.input.radial_deadzone_px);
     assert!(DesktopBarRenderSnapshot::from_state(&state, 99).is_none());
 }
 #[test]
@@ -162,16 +165,16 @@ fn desktop_bar_opacity_foreground_localizes_title_and_reflects_percent() {
     let ja = render_bar(&bar_snapshot(Language::Ja, 100), &palette, &mut fonts);
     let en = render_bar(&bar_snapshot(Language::En, 100), &palette, &mut fonts);
     assert!(
-        bar_changed_in(&ja, &en, (32, 380, 200, 32)) > 0,
+        bar_changed_in(&ja, &en, (32, 204, 200, 52)) > 0,
         "opacity header title must differ between Ja and En"
     );
     let p55 = render_bar(&bar_snapshot(Language::Ja, 55), &palette, &mut fonts);
     assert!(
-        bar_changed_in(&p55, &ja, (500, 380, 112, 32)) > 0,
+        bar_changed_in(&p55, &ja, (500, 204, 112, 52)) > 0,
         "opacity percent text must differ between 55 and 100"
     );
     assert!(
-        bar_changed_in(&p55, &ja, (32, 412, 576, 52)) > 0,
+        bar_changed_in(&p55, &ja, domain::OPACITY_SLIDER_HIT_PX) > 0,
         "opacity slider must differ between 55 and 100"
     );
 }

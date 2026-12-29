@@ -71,16 +71,7 @@ impl AppState {
             HitChoice::Bar(window_id, hit) => {
                 self.pointer.scroll_accum = 0.0;
                 self.keyboard.update_hover(kb_layout, None, out);
-                bar_step::step_bar_hit(
-                    self,
-                    window_id,
-                    hand,
-                    &ctrl,
-                    hit,
-                    rising,
-                    input.hmd_pose,
-                    out,
-                )
+                bar_step::step_bar_hit(self, window_id, hand, &ctrl, hit, rising, input, out)
             }
             HitChoice::Overlay(OverlayId::Desktop(window_id), hit) => {
                 if rising {

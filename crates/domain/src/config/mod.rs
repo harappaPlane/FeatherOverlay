@@ -85,6 +85,8 @@ pub struct InputConfig {
     pub haptics_enabled: bool,
     pub haptics_intensity: f32,
     pub block_vr_input: bool,
+    pub radial_hold_ms: u64,
+    pub radial_deadzone_px: u32,
 }
 
 impl Default for InputConfig {
@@ -104,6 +106,8 @@ impl Default for InputConfig {
             haptics_enabled: true,
             haptics_intensity: 0.60,
             block_vr_input: false,
+            radial_hold_ms: 280,
+            radial_deadzone_px: 56,
         }
     }
 }

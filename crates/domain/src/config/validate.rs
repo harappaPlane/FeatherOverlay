@@ -68,6 +68,13 @@ pub(super) fn validate_config(cfg: &AppConfig) -> Result<(), ConfigError> {
             0,
             50,
         ),
+        ("input.radial_hold_ms", i.radial_hold_ms, 100, 1000),
+        (
+            "input.radial_deadzone_px",
+            i.radial_deadzone_px as u64,
+            20,
+            120,
+        ),
         ("wrist.battery_poll_sec", w.battery_poll_sec, 5, 60),
     ])?;
     if i.trigger_release_threshold > i.trigger_press_threshold - 0.05 + 1e-5 {
