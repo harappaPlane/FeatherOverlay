@@ -2,6 +2,7 @@ pub mod args;
 pub mod backoff;
 pub mod ctrl_c;
 mod device_recovery;
+mod frame_poll_input;
 mod loop_helpers;
 mod notif_sync;
 pub mod paths;

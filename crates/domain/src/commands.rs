@@ -69,6 +69,8 @@ pub enum AppCommand {
     SetWindowFps { window_id: WindowId, fps: u32 },
     /// Requests differential redraw of a single key on the VR keyboard texture.
     RedrawKeyboardKey { key_idx: u8, state: KeyVisualState },
+    /// Requests a full redraw of the VR keyboard texture (shift/lock state refresh).
+    RedrawKeyboardFull,
     /// Requests rebuilding the keyboard base texture for a new layout and size preset.
     SetKeyboardLayout {
         kind: KeyboardLayoutKind,
@@ -101,6 +103,20 @@ pub fn emit_haptic(state: &AppState, hand: Hand, kind: HapticKind, out: &mut Com
     let input = &state.config.input;
     if input.haptics_enabled && input.haptics_intensity.is_finite() && input.haptics_intensity > 0.0
     {
+        out.push(AppCommand::TriggerHaptic { hand, kind });
+    }
+}
+
+/// Pushes a keyboard haptic command when global haptics and keyboard intensity are enabled.
+pub fn emit_keyboard_haptic(
+    state: &AppState,
+    hand: Hand,
+    kind: HapticKind,
+    out: &mut CommandBuffer,
+) {
+    let input = &state.config.input;
+    let intensity = state.config.keyboard.haptics_intensity;
+    if input.haptics_enabled && intensity.is_finite() && intensity > 0.0 {
         out.push(AppCommand::TriggerHaptic { hand, kind });
     }
 }

@@ -38,6 +38,10 @@ impl AppState {
     ) {
         out.clear();
         self.sync_external_config(cfg, out);
+        let kb_layout = self.keyboard_layout();
+        let kb_visible = self.keyboard_visible;
+        self.keyboard
+            .sync_os_locks(kb_layout, input.keyboard_locks, kb_visible, out);
         self.update_pointer_filters(input);
         self.flush_dirty_window_layouts(out);
 

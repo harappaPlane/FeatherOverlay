@@ -17,8 +17,8 @@ pub use battery_alert::{
     device_role_for_slot,
 };
 pub use commands::{
-    AppCommand, CommandBuffer, INITIAL_COMMAND_CAPACITY, emit_haptic, emit_notification_haptic,
-    new_command_buffer,
+    AppCommand, CommandBuffer, INITIAL_COMMAND_CAPACITY, emit_haptic, emit_keyboard_haptic,
+    emit_notification_haptic, new_command_buffer,
 };
 pub use config::{
     AppConfig, ConfigError, DisplayConfig, InputConfig, KeyboardConfig, Language,
@@ -38,7 +38,8 @@ pub use desktop_bar::{
     radial_overlay_pose, radial_sector_angles, radial_select_sector, upper_plate_px_rect,
 };
 pub use keyboard_layout::{
-    KEYBOARD_ASPECT_RATIO, KeyDef, KeyKind, KeyboardLayout, LayoutSpec, ModKey,
+    KEYBOARD_ASPECT_RATIO, KEYBOARD_HEADER_HEIGHT_PX, KeyDef, KeyKind, KeyboardLayout, LayoutSpec,
+    LockKey, ModKey,
 };
 pub use math::RayHit;
 pub use monitor::{MonitorLayout, MonitorRect};
@@ -51,12 +52,12 @@ pub use theme::{
 pub use types::{
     ControllerSample, DEFAULT_OVERLAY_DISTANCE, DESKTOP_FPS_PRESETS, DesktopBarAction,
     DesktopBarPopover, DeviceBattery, DeviceRole, FrameInput, Hand, HapticKind, KeyVisualState,
-    KeyboardLayoutKind, KeyboardSize, LASER_WIDTH_METERS, LaserVisual, MAX_DESKTOP_WINDOWS,
-    MAX_MONITORS, MAX_OPACITY_PERCENT, MAX_RAY_LENGTH, MAX_TRACKED_DEVICES, MAX_WRIST_TOASTS,
-    MIN_OPACITY_PERCENT, MediaControlCmd, MediaTickState, MouseBtn, OPACITY_STEP_PERCENT,
-    OverlayId, ToastKind, ToastMessage, WRIST_BATTERY_VISIBLE_ROWS, WRIST_TOAST_VISIBLE_SLOTS,
-    WallClockKey, WindowId, WristButtonAction, WristHitTarget, WristMediaHit, WristToast,
-    WristToastHit, WristView,
+    KeyboardLayoutKind, KeyboardLockStates, KeyboardSize, LASER_WIDTH_METERS, LaserVisual,
+    MAX_DESKTOP_WINDOWS, MAX_MONITORS, MAX_OPACITY_PERCENT, MAX_RAY_LENGTH, MAX_TRACKED_DEVICES,
+    MAX_WRIST_TOASTS, MIN_OPACITY_PERCENT, MediaControlCmd, MediaTickState, MouseBtn,
+    OPACITY_STEP_PERCENT, OverlayId, ToastKind, ToastMessage, WRIST_BATTERY_VISIBLE_ROWS,
+    WRIST_TOAST_VISIBLE_SLOTS, WallClockKey, WindowId, WristButtonAction, WristHitTarget,
+    WristMediaHit, WristToast, WristToastHit, WristView,
 };
 pub use ui_tokens::{
     BORDER_WIDTH_PX, BUTTON_RADIUS_PX, DIRTY_RECT_MARGIN_PX, GLASS_EDGE_BOTTOM_PX,

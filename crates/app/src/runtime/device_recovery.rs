@@ -88,6 +88,7 @@ pub(super) fn recover_device(
             log::error!("[d3d] attach_window({id}) after recovery failed: {err}");
         }
     }
+    res.executor.sync_keyboard_modifiers_for_state(state);
     if let Err(err) = res
         .executor
         .rebuild_ui_textures(res.capture_hub.d3d(), &res.overlays)

@@ -1,5 +1,6 @@
 use domain::{
-    KeyDef, KeyKind, KeyboardLayout, KeyboardLayoutKind, KeyboardSize, LayoutSpec, ModKey,
+    KEYBOARD_ASPECT_RATIO, KeyDef, KeyKind, KeyboardLayout, KeyboardLayoutKind, KeyboardSize,
+    LayoutSpec, ModKey,
 };
 use glam::Vec2;
 
@@ -10,20 +11,18 @@ const SIZES: [KeyboardSize; 3] = [
     KeyboardSize::FullSize,
 ];
 
-fn find_key<'a>(layout: &'a KeyboardLayout, label: &str) -> &'a KeyDef {
-    layout
-        .keys()
-        .iter()
-        .find(|k| k.label == label)
-        .unwrap_or_else(|| panic!("missing key {label:?}"))
+fn key_copy(layout: &KeyboardLayout, label: &str) -> KeyDef {
+    let key = layout.keys().iter().find(|k| k.label == label);
+    *key.unwrap_or_else(|| panic!("missing key {label:?}"))
 }
 
 #[test]
 fn all_six_presets_match_dimensions_width_scale_and_aspect_ratio() {
+    assert!((KEYBOARD_ASPECT_RATIO - 1184.0 / 424.0).abs() < 1e-6);
     let expected = [
-        (KeyboardSize::Minimum, (960_u32, 320_u32), 0.85_f32),
-        (KeyboardSize::Compact, (1152_u32, 360_u32), 1.0_f32),
-        (KeyboardSize::FullSize, (1280_u32, 432_u32), 1.12_f32),
+        (KeyboardSize::Minimum, (1120_u32, 424_u32), 0.95_f32),
+        (KeyboardSize::Compact, (1184_u32, 424_u32), 1.00_f32),
+        (KeyboardSize::FullSize, (1464_u32, 424_u32), 1.24_f32),
     ];
 
     for kind in KINDS {
@@ -57,7 +56,7 @@ fn all_six_presets_have_valid_non_overlapping_uvs_and_sequential_ids() {
             let layout = KeyboardLayout::for_preset(kind, size);
             let keys = layout.keys();
             assert!(!keys.is_empty(), "{kind:?}/{size:?} must have keys");
-            assert!(keys.len() < 128, "{kind:?}/{size:?} must fit < 128 keys");
+            assert!(keys.len() <= 128, "{kind:?}/{size:?} must fit <= 128 keys");
 
             for (idx, a) in keys.iter().enumerate() {
                 assert_eq!(a.id as usize, idx, "{kind:?}/{size:?} non-sequential id");
@@ -108,18 +107,24 @@ fn all_six_presets_have_valid_non_overlapping_uvs_and_sequential_ids() {
 #[test]
 fn win_key_label_and_extended_scancode_flags_hold_across_all_presets() {
     let extended_labels = [
-        "↑", "↓", "←", "→", "Home", "End", "PgUp", "PgDn", "Ins", "Del", "Win", "RCtrl", "RAlt",
-        "R-Ctrl", "R-Alt",
+        "↑", "↓", "←", "→", "HOME", "END", "PGUP", "PGDN", "INS", "DEL", "Win", "R-Ctrl", "R-Alt",
+        "Menu",
     ];
 
     for kind in KINDS {
         for size in SIZES {
             let layout = KeyboardLayout::for_preset(kind, size);
-            let win = find_key(&layout, "Win");
+            let win = key_copy(&layout, "Win");
             assert_eq!(win.scancode, 0x5B, "{kind:?}/{size:?} Win scancode");
             assert!(win.extended, "{kind:?}/{size:?} Win must be extended");
             assert_eq!(win.kind, KeyKind::Modifier(ModKey::Win));
 
+            for label in ["↑", "↓", "←", "→"] {
+                assert!(
+                    key_copy(&layout, label).extended,
+                    "{kind:?}/{size:?} arrow {label:?} must be extended"
+                );
+            }
             for key in layout.keys() {
                 if extended_labels.contains(&key.label) {
                     assert!(
@@ -134,7 +139,7 @@ fn win_key_label_and_extended_scancode_flags_hold_across_all_presets() {
 }
 
 #[test]
-fn size_presets_include_expected_navigation_function_and_arrow_blocks() {
+fn size_presets_share_function_row_and_scale_navigation_blocks() {
     for kind in KINDS {
         let min = KeyboardLayout::for_preset(kind, KeyboardSize::Minimum);
         let cmp = KeyboardLayout::for_preset(kind, KeyboardSize::Compact);
@@ -142,23 +147,35 @@ fn size_presets_include_expected_navigation_function_and_arrow_blocks() {
 
         assert!(min.keys().len() < cmp.keys().len());
         assert!(cmp.keys().len() < full.keys().len());
-        assert!(!min.keys().iter().any(|k| k.label == "F1"));
-        assert!(!cmp.keys().iter().any(|k| k.label == "F1"));
 
-        for lbl in ["Del", "Home", "End", "↑", "↓", "←", "→"] {
-            let _ = find_key(&cmp, lbl);
+        for layout in [&min, &cmp, &full] {
+            let esc = key_copy(layout, "Esc");
+            for n in 1..=12 {
+                let label = format!("F{n}");
+                let fkey = key_copy(layout, &label);
+                assert!(
+                    (fkey.v_min - esc.v_min).abs() < 1e-4,
+                    "{kind:?} {label} must share Row 0 with Esc"
+                );
+            }
         }
-        for lbl in [
-            "Esc", "F1", "F12", "Ins", "Home", "PgUp", "Del", "End", "PgDn", "↑", "↓", "←", "→",
+        for label in [
+            "PRNT", "INS", "DEL", "HOME", "PGUP", "PGDN", "Copy", "Paste",
         ] {
-            let _ = find_key(&full, lbl);
+            let _ = key_copy(&min, label);
+        }
+        for label in [
+            "PRNT", "SCRLK", "PAUSE", "INS", "HOME", "PGUP", "DEL", "END", "PGDN", "Copy", "Paste",
+            "↑", "↓", "←", "→",
+        ] {
+            let _ = key_copy(&cmp, label);
         }
 
         for layout in [&cmp, &full] {
-            let up = find_key(layout, "↑");
-            let down = find_key(layout, "↓");
-            let left = find_key(layout, "←");
-            let right = find_key(layout, "→");
+            let up = key_copy(layout, "↑");
+            let down = key_copy(layout, "↓");
+            let left = key_copy(layout, "←");
+            let right = key_copy(layout, "→");
             let up_cx = (up.u_min + up.u_max) * 0.5;
             let down_cx = (down.u_min + down.u_max) * 0.5;
             assert!((up_cx - down_cx).abs() < 1e-3);
@@ -170,8 +187,13 @@ fn size_presets_include_expected_navigation_function_and_arrow_blocks() {
     for size in SIZES {
         let jis = KeyboardLayout::for_preset(KeyboardLayoutKind::Jis, size);
         let enters: Vec<_> = jis.keys().iter().filter(|k| k.label == "Enter").collect();
-        assert_eq!(enters.len(), 1, "JIS {size:?} must have single Enter");
-        assert_eq!(enters[0].scancode, 0x1C);
-        assert!(!enters[0].extended);
+        assert!(!enters.is_empty(), "JIS {size:?} must have Enter");
+        assert!(
+            enters.iter().any(|k| k.scancode == 0x1C && !k.extended),
+            "JIS {size:?} must have main non-extended Enter"
+        );
+        if size != KeyboardSize::FullSize {
+            assert_eq!(enters.len(), 1, "JIS {size:?} must have single Enter");
+        }
     }
 }

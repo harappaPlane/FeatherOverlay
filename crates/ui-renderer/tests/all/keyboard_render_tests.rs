@@ -6,9 +6,9 @@ use ui_renderer::{DirtyRect, FontCache, KeyboardRenderer};
 
 const THEMES: [&str; 4] = ["charcoal", "paper", "stone", "midnight"];
 const SIZES: [(KeyboardSize, (u32, u32)); 3] = [
-    (KeyboardSize::Minimum, (960, 320)),
-    (KeyboardSize::Compact, (1152, 360)),
-    (KeyboardSize::FullSize, (1280, 432)),
+    (KeyboardSize::Minimum, (1120, 424)),
+    (KeyboardSize::Compact, (1184, 424)),
+    (KeyboardSize::FullSize, (1464, 424)),
 ];
 
 fn find_key<'a>(layout: &'a KeyboardLayout, label: &str) -> &'a KeyDef {
@@ -84,8 +84,8 @@ fn set_layout_switches_dimensions_buffer_len_and_resets_key_states() {
     let palette = charcoal();
     let mut renderer = KeyboardRenderer::new(KeyboardLayoutKind::Jis, KeyboardSize::Compact);
     let _ = renderer.render_full(&palette, &mut fonts);
-    assert_eq!(renderer.dimensions(), (1152, 360));
-    assert_eq!(renderer.pixels_rgba_pm().len(), 1152 * 360 * 4);
+    assert_eq!(renderer.dimensions(), (1184, 424));
+    assert_eq!(renderer.pixels_rgba_pm().len(), 1184 * 424 * 4);
 
     let first_id =
         KeyboardLayout::for_preset(KeyboardLayoutKind::Jis, KeyboardSize::Compact).keys()[0].id;
@@ -97,9 +97,9 @@ fn set_layout_switches_dimensions_buffer_len_and_resets_key_states() {
     assert_eq!(renderer.key_state(first_id), KeyVisualState::Locked);
 
     let transitions = [
-        (KeyboardLayoutKind::Us, KeyboardSize::FullSize, (1280, 432)),
-        (KeyboardLayoutKind::Jis, KeyboardSize::Minimum, (960, 320)),
-        (KeyboardLayoutKind::Us, KeyboardSize::Compact, (1152, 360)),
+        (KeyboardLayoutKind::Us, KeyboardSize::FullSize, (1464, 424)),
+        (KeyboardLayoutKind::Jis, KeyboardSize::Minimum, (1120, 424)),
+        (KeyboardLayoutKind::Us, KeyboardSize::Compact, (1184, 424)),
     ];
     for (kind, size, (w, h)) in transitions {
         let out = renderer.set_layout(kind, size, &palette, &mut fonts);

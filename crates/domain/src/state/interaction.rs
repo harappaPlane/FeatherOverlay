@@ -1,6 +1,7 @@
 use glam::Vec3;
 
-use crate::commands::{CommandBuffer, emit_haptic};
+use crate::commands::{CommandBuffer, emit_haptic, emit_keyboard_haptic};
+use crate::keyboard_layout::KeyKind;
 use crate::math;
 use crate::types::{FrameInput, HapticKind, LaserVisual, MouseBtn, OverlayId};
 
@@ -128,13 +129,24 @@ impl AppState {
                 self.keyboard.update_hover(kb_layout, Some(hit.uv), out);
                 if prev_hovered != self.keyboard.hovered_key && self.keyboard.hovered_key.is_some()
                 {
-                    emit_haptic(self, hand, HapticKind::HoverTick, out);
+                    emit_keyboard_haptic(self, hand, HapticKind::KeyboardHoverTick, out);
                 }
                 if rising {
                     if let Some((_, key_def)) = kb_layout.hit_test(hit.uv) {
+                        if key_def.kind == KeyKind::CloseKeyboard {
+                            emit_keyboard_haptic(self, hand, HapticKind::KeyPress, out);
+                            self.set_keyboard_visible(false, out);
+                            let (origin, dir) = self.controller_ray_for(hand, &ctrl);
+                            return math::compute_laser_visual(
+                                origin,
+                                dir,
+                                Vec3::from(input.hmd_pose.translation),
+                                Some(hit),
+                            );
+                        }
                         self.keyboard
                             .press_key(key_def, self.config.keyboard.layout, out);
-                        emit_haptic(self, hand, HapticKind::KeyPress, out);
+                        emit_keyboard_haptic(self, hand, HapticKind::KeyPress, out);
                     }
                     self.mode = InteractionMode::ClickingOrDragging {
                         hand,

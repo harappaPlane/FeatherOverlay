@@ -10,6 +10,7 @@ mod helpers;
 mod interaction;
 mod interaction_choice;
 pub mod keyboard;
+mod keyboard_locks;
 mod keyboard_mods;
 mod lifecycle;
 mod mode;

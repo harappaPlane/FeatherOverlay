@@ -1,4 +1,4 @@
-use crate::commands::CommandBuffer;
+use crate::commands::{AppCommand, CommandBuffer};
 use crate::keyboard_layout::{KeyDef, KeyKind, ModKey};
 use crate::types::{KeyVisualState, KeyboardLayoutKind};
 
@@ -21,6 +21,7 @@ impl KeyboardState {
         redraw: bool,
         out: &mut CommandBuffer,
     ) {
+        let was_shift = self.is_shift_active();
         let prev_hovered = self.hovered_key.take();
         let mut redrawn = [None::<u8>; 5];
         let mut count = 0usize;
@@ -44,7 +45,7 @@ impl KeyboardState {
             slot.active = None;
         }
         if let Some((idx, sc, ext, kind)) = self.pressed_key.take() {
-            if matches!(kind, KeyKind::Normal)
+            if matches!(kind, KeyKind::Normal | KeyKind::Lock(_))
                 || (matches!(kind, KeyKind::ImeToggle) && layout_kind == KeyboardLayoutKind::Jis)
             {
                 emit_key(sc, ext, false, out);
@@ -61,6 +62,9 @@ impl KeyboardState {
         {
             emit_redraw(prev, KeyVisualState::Normal, out);
         }
+        if redraw && was_shift {
+            out.push(AppCommand::RedrawKeyboardFull);
+        }
     }
 
     pub(super) fn toggle_modifier(
@@ -69,6 +73,7 @@ impl KeyboardState {
         key: &KeyDef,
         out: &mut CommandBuffer,
     ) {
+        let was_shift = self.is_shift_active();
         let slot = match mod_key {
             ModKey::Shift => &mut self.shift,
             ModKey::Ctrl => &mut self.ctrl,
@@ -107,9 +112,13 @@ impl KeyboardState {
                 emit_redraw(rel_idx, KeyVisualState::Normal, out);
             }
         }
+        if was_shift != self.is_shift_active() {
+            out.push(AppCommand::RedrawKeyboardFull);
+        }
     }
 
     pub(super) fn release_oneshot_modifiers(&mut self, out: &mut CommandBuffer) {
+        let was_shift = self.is_shift_active();
         for slot in [
             &mut self.shift,
             &mut self.ctrl,
@@ -123,6 +132,9 @@ impl KeyboardState {
                     emit_redraw(idx, KeyVisualState::Normal, out);
                 }
             }
+        }
+        if was_shift != self.is_shift_active() {
+            out.push(AppCommand::RedrawKeyboardFull);
         }
     }
 }

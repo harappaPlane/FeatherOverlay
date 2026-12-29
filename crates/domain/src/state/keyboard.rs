@@ -2,10 +2,13 @@ use glam::Vec2;
 
 use crate::commands::{AppCommand, CommandBuffer};
 use crate::keyboard_layout::{KeyDef, KeyKind, KeyboardLayout};
-use crate::types::{KeyVisualState, KeyboardLayoutKind};
+use crate::types::{KeyVisualState, KeyboardLayoutKind, KeyboardLockStates};
 
 const ALT_SCANCODE: u16 = 0x38;
 const HANKAKU_SCANCODE: u16 = 0x29;
+const L_CTRL_SCANCODE: u16 = 0x1D;
+const C_SCANCODE: u16 = 0x2E;
+const V_SCANCODE: u16 = 0x2F;
 
 /// Sticky state of a keyboard modifier key.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -31,6 +34,7 @@ pub struct KeyboardState {
     pub ctrl: ModifierSlot,
     pub alt: ModifierSlot,
     pub win: ModifierSlot,
+    pub os_locks: KeyboardLockStates,
 }
 
 pub(super) fn emit_key(scancode: u16, extended: bool, pressed: bool, out: &mut CommandBuffer) {
@@ -46,33 +50,6 @@ pub(super) fn emit_redraw(key_idx: u8, state: KeyVisualState, out: &mut CommandB
 }
 
 impl KeyboardState {
-    /// Returns the visual state of `key_idx` for differential keycap rendering.
-    #[must_use]
-    pub fn key_visual_state(&self, key_idx: u8) -> KeyVisualState {
-        if let Some((idx, _, _, kind)) = self.pressed_key
-            && idx == key_idx
-            && !matches!(kind, KeyKind::Modifier(_))
-        {
-            return KeyVisualState::Pressed;
-        }
-        for slot in [self.shift, self.ctrl, self.alt, self.win] {
-            if let Some((idx, _, _)) = slot.active
-                && idx == key_idx
-            {
-                return match slot.state {
-                    StickyState::OneShot => KeyVisualState::OneShot,
-                    StickyState::Locked => KeyVisualState::Locked,
-                    StickyState::Off => KeyVisualState::Normal,
-                };
-            }
-        }
-        if self.hovered_key == Some(key_idx) {
-            KeyVisualState::Hovered
-        } else {
-            KeyVisualState::Normal
-        }
-    }
-
     /// Updates hovered keycap highlight when pointing at the keyboard overlay.
     pub fn update_hover(
         &mut self,
@@ -87,14 +64,16 @@ impl KeyboardState {
         let prev = self.hovered_key;
         self.hovered_key = next;
         if let Some(idx) = prev {
-            emit_redraw(idx, self.key_visual_state(idx), out);
+            let state = self.key_visual_state_in_layout(layout, idx);
+            emit_redraw(idx, state, out);
         }
         if let Some(idx) = next {
-            emit_redraw(idx, self.key_visual_state(idx), out);
+            let state = self.key_visual_state_in_layout(layout, idx);
+            emit_redraw(idx, state, out);
         }
     }
 
-    /// Handles trigger press on a keycap (`Normal`, `Modifier`, or `ImeToggle`).
+    /// Handles trigger press on a keycap.
     pub fn press_key(
         &mut self,
         key: &KeyDef,
@@ -119,7 +98,26 @@ impl KeyboardState {
                 self.pressed_key = Some((key.id, key.scancode, key.extended, key.kind));
                 emit_redraw(key.id, KeyVisualState::Pressed, out);
             }
-            KeyKind::Normal | KeyKind::ImeToggle => {
+            KeyKind::ShortcutCopy | KeyKind::ShortcutPaste => {
+                let target_sc = if matches!(key.kind, KeyKind::ShortcutCopy) {
+                    C_SCANCODE
+                } else {
+                    V_SCANCODE
+                };
+                let wrap_ctrl = self.ctrl.state == StickyState::Off;
+                if wrap_ctrl {
+                    emit_key(L_CTRL_SCANCODE, false, true, out);
+                }
+                emit_key(target_sc, false, true, out);
+                emit_key(target_sc, false, false, out);
+                if wrap_ctrl {
+                    emit_key(L_CTRL_SCANCODE, false, false, out);
+                }
+                self.pressed_key = Some((key.id, key.scancode, key.extended, key.kind));
+                emit_redraw(key.id, KeyVisualState::Pressed, out);
+            }
+            KeyKind::CloseKeyboard => {}
+            KeyKind::Normal | KeyKind::Lock(_) | KeyKind::ImeToggle => {
                 emit_key(key.scancode, key.extended, true, out);
                 self.pressed_key = Some((key.id, key.scancode, key.extended, key.kind));
                 emit_redraw(key.id, KeyVisualState::Pressed, out);
@@ -128,19 +126,30 @@ impl KeyboardState {
     }
 
     /// Releases an active pressed key (if any) and auto-releases `OneShot` modifiers.
-    pub fn release_active_key(&mut self, layout_kind: KeyboardLayoutKind, out: &mut CommandBuffer) {
+    pub fn release_active_key(&mut self, layout: KeyboardLayout, out: &mut CommandBuffer) {
         let Some((idx, scancode, extended, kind)) = self.pressed_key.take() else {
             return;
         };
         match kind {
-            KeyKind::Modifier(_) => emit_redraw(idx, self.key_visual_state(idx), out),
-            KeyKind::ImeToggle if layout_kind == KeyboardLayoutKind::Us => {
-                emit_redraw(idx, self.key_visual_state(idx), out);
+            KeyKind::Modifier(_) => {
+                let state = self.key_visual_state_in_layout(layout, idx);
+                emit_redraw(idx, state, out);
+            }
+            KeyKind::ImeToggle if layout.kind == KeyboardLayoutKind::Us => {
+                let state = self.key_visual_state_in_layout(layout, idx);
+                emit_redraw(idx, state, out);
                 self.release_oneshot_modifiers(out);
             }
-            KeyKind::Normal | KeyKind::ImeToggle => {
+            KeyKind::ShortcutCopy | KeyKind::ShortcutPaste => {
+                let state = self.key_visual_state_in_layout(layout, idx);
+                emit_redraw(idx, state, out);
+                self.release_oneshot_modifiers(out);
+            }
+            KeyKind::CloseKeyboard => {}
+            KeyKind::Normal | KeyKind::Lock(_) | KeyKind::ImeToggle => {
                 emit_key(scancode, extended, false, out);
-                emit_redraw(idx, self.key_visual_state(idx), out);
+                let state = self.key_visual_state_in_layout(layout, idx);
+                emit_redraw(idx, state, out);
                 self.release_oneshot_modifiers(out);
             }
         }

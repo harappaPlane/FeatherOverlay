@@ -32,7 +32,7 @@ pub use input::{
     MAX_INPUT_BATCH, MAX_TRACKED_KEYS, WinInputSender, build_key_scancode_input,
     build_mouse_button_input, build_mouse_move_input, build_mouse_wheel_input,
     emergency_release_all_inputs, emergency_release_all_inputs_checked,
-    emergency_release_all_inputs_with,
+    emergency_release_all_inputs_with, poll_keyboard_lock_states,
 };
 pub use media::{MEDIA_ARTWORK_SIZE, MediaDisplaySnapshot, MediaService};
 pub use monitor_enum::{

@@ -12,6 +12,7 @@ use windows::Win32::Graphics::Direct3D11::ID3D11Texture2D;
 mod convert;
 mod desktop_bar;
 mod keyboard;
+mod keyboard_sync;
 mod satellite_cpu;
 mod satellite_textures;
 mod satellites;
@@ -72,7 +73,7 @@ impl UiBridge {
         Self {
             active_palette: initial_palette,
             last_theme_generation: initial_generation,
-            scratch_bgra: vec![0u8; 1280 * 620 * 4],
+            scratch_bgra: vec![0u8; 1536 * 620 * 4],
             fonts: FontCache::new(),
             wrist_renderer: WristRenderer::new(),
             wrist_media_renderer: WristMediaRenderer::new(),

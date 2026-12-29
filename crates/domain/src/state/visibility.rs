@@ -105,6 +105,7 @@ impl AppState {
             emit_pose(OverlayId::Keyboard, self.keyboard_pose, out);
             emit_width(OverlayId::Keyboard, self.effective_keyboard_width(), out);
             emit_vis(OverlayId::Keyboard, true, out);
+            out.push(AppCommand::RedrawKeyboardFull);
         } else {
             if matches!(
                 self.mode,
@@ -144,8 +145,8 @@ impl AppState {
                 target: OverlayId::Keyboard,
                 ..
             } => {
-                self.keyboard
-                    .release_active_key(self.config.keyboard.layout, out);
+                let kb_layout = self.keyboard_layout();
+                self.keyboard.release_active_key(kb_layout, out);
                 self.mode = fallback;
             }
             InteractionMode::Grabbing {

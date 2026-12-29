@@ -58,6 +58,14 @@ impl ControllerSample {
     }
 }
 
+/// OS keyboard lock indicator states polled at low cost (0-alloc).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+pub struct KeyboardLockStates {
+    pub caps_lock: bool,
+    pub num_lock: bool,
+    pub scroll_lock: bool,
+}
+
 /// Immutable per-tick input snapshot passed from the shell to `AppState::tick`.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct FrameInput {
@@ -70,12 +78,14 @@ pub struct FrameInput {
     pub incoming_toast: Option<WristToast>,
     pub removed_os_toast_id: Option<u32>,
     pub media: MediaTickState,
+    pub keyboard_locks: KeyboardLockStates,
 }
 
 /// Semantic haptic pulse category emitted on overlay interactions.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HapticKind {
     HoverTick,
+    KeyboardHoverTick,
     KeyPress,
     ButtonConfirm,
     Notification,
@@ -90,6 +100,7 @@ pub enum KeyVisualState {
     Pressed,
     OneShot,
     Locked,
+    ToggleActive,
 }
 
 /// Render state for the fixed-size rigid 2D laser billboard quad and hit dot.
