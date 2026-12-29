@@ -52,14 +52,16 @@ fn three_windows_with_one_locked_gather_grid_autoclose_and_grip_restore() {
     for (i, p) in orig.into_iter().enumerate() {
         place(&mut state, i as WindowId, p);
     }
-    click_bar(&mut state, &cfg, 1, lock_button_uv(), &mut t, &mut cmds);
+    let lock_uv = bar_button_uv_for(ToggleLock, 2);
+    let settings_uv = bar_button_uv_for(ToggleSettings, 2);
+    click_bar(&mut state, &cfg, 1, lock_uv, &mut t, &mut cmds);
     assert!(state.is_window_locked(1) && !state.is_window_locked(0) && !state.is_window_locked(2));
     tap_wrist_button(&mut state, &cfg, left, ToggleKeyboard, &mut t, &mut cmds);
     assert!(state.keyboard_visible);
     tap_wrist_button(&mut state, &cfg, left, ResetPose, &mut t, &mut cmds);
     assert_gather(&state, orig);
     tap_wrist_button(&mut state, &cfg, left, ResetPose, &mut t, &mut cmds);
-    click_bar(&mut state, &cfg, 0, settings_button_uv(), &mut t, &mut cmds);
+    click_bar(&mut state, &cfg, 0, settings_uv, &mut t, &mut cmds);
     assert_eq!(state.popover, DesktopBarPopover::WindowSettings(0));
     tap_wrist_button(&mut state, &cfg, left, ResetPose, &mut t, &mut cmds);
     assert_gather(&state, orig);
@@ -84,20 +86,23 @@ fn locked_window_blocks_desktop_ray_but_allows_bar_unlock_and_delete() {
     let (cfg, mut state, mut cmds, _, mut t) = setup(2);
     place(&mut state, 0, tr(-1.2, 0.0, -1.5));
     place(&mut state, 1, tr(1.2, 0.0, -1.5));
-    click_bar(&mut state, &cfg, 1, lock_button_uv(), &mut t, &mut cmds);
+    let lock_uv = bar_button_uv_for(ToggleLock, 2);
+    let settings_uv = bar_button_uv_for(ToggleSettings, 2);
+    let del_uv = bar_button_uv_for(DeleteWindow, 2);
+    click_bar(&mut state, &cfg, 1, lock_uv, &mut t, &mut cmds);
     let on_locked = aim_center(&state, 1, 0.9, true);
     t += 11;
     state.tick(&frame(t, on_locked), &cfg, &mut cmds);
     assert_locked_passthrough(&cmds);
     let hit = |uv| hit_test_desktop_bar(uv, true, false, 2);
-    assert_eq!(hit(settings_button_uv()), None);
-    assert_eq!(hit(lock_button_uv()), Some(ToggleLock));
-    assert_eq!(hit(delete_button_uv()), Some(DeleteWindow));
-    click_bar(&mut state, &cfg, 1, lock_button_uv(), &mut t, &mut cmds);
+    assert_eq!(hit(settings_uv), None);
+    assert_eq!(hit(lock_uv), Some(ToggleLock));
+    assert_eq!(hit(del_uv), Some(DeleteWindow));
+    click_bar(&mut state, &cfg, 1, lock_uv, &mut t, &mut cmds);
     assert!(!state.is_window_locked(1));
-    click_bar(&mut state, &cfg, 1, lock_button_uv(), &mut t, &mut cmds);
+    click_bar(&mut state, &cfg, 1, lock_uv, &mut t, &mut cmds);
     assert!(state.is_window_locked(1));
-    let del = click_bar(&mut state, &cfg, 1, delete_button_uv(), &mut t, &mut cmds);
+    let del = click_bar(&mut state, &cfg, 1, del_uv, &mut t, &mut cmds);
     assert!(del.contains(&AppCommand::DetachWindow { window_id: 1 }));
     assert!(state.window(1).is_none() && state.window_count() == 1);
 }
@@ -126,7 +131,8 @@ fn opacity_step_constant_and_quantization_and_slider_drop_save() {
     assert_eq!(track(f32::NAN), 100);
     let (cfg, mut state, mut cmds) = setup_no_wrist(dual_monitors());
     let mut t = 100_u64;
-    click_bar(&mut state, &cfg, 0, settings_button_uv(), &mut t, &mut cmds);
+    let settings_uv = bar_button_uv_for(ToggleSettings, 2);
+    click_bar(&mut state, &cfg, 0, settings_uv, &mut t, &mut cmds);
     let uv = px_rect_center_uv(OPACITY_SLIDER_HIT_PX);
     t += 11;
     let drag = frame(t, bar_sample(&state, 0, uv, 0.9));

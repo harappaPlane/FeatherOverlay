@@ -8,7 +8,7 @@ pub use pose::{
 };
 pub use ray::{
     RayHit, compute_laser_visual, controller_ray, laser_billboard_pose, laser_uv_v_max,
-    ray_intersect_overlay,
+    ray_intersect_overlay, ray_intersect_plane,
 };
 
 /// Converts a constant diagonal size in meters and pixel resolution into `(width_m, height_m)`.

@@ -4,9 +4,9 @@ use crate::desktop_bar::desktop_bar_relative_pose;
 use crate::monitor::MonitorLayout;
 use crate::types::{MAX_DESKTOP_WINDOWS, OverlayId};
 
-use super::AppState;
 use super::lifecycle::{emit_pose, emit_width};
 use super::windows::size_for_monitor;
+use super::{AppState, InteractionMode};
 
 impl AppState {
     /// Updates the OS monitor layout and remaps each window's monitor index via `remapped`,
@@ -39,6 +39,37 @@ impl AppState {
         self.windows_layout_dirty = true;
         self.pointer.reset_hover();
         self.wrist.dirty = true;
+
+        let mode = self.mode;
+        if count < 2 {
+            if let InteractionMode::MonitorRadial { window_id, .. } = mode {
+                if let Some(win) = self.window_mut(window_id) {
+                    win.bar.hovered = None;
+                    win.bar.pressed = None;
+                    win.bar.dirty = true;
+                }
+                self.mode = if self.is_desktop_visible() {
+                    InteractionMode::Idle
+                } else {
+                    InteractionMode::Hidden
+                };
+            }
+        } else if let InteractionMode::MonitorRadial {
+            window_id,
+            radial_open: true,
+            selected: Some(sel),
+            ..
+        } = mode
+            && sel as usize >= count
+        {
+            let clamped = (count - 1).min(u8::MAX as usize) as u8;
+            if let Some(win) = self.window_mut(window_id) {
+                win.bar.dirty = true;
+            }
+            if let InteractionMode::MonitorRadial { selected, .. } = &mut self.mode {
+                *selected = Some(clamped);
+            }
+        }
     }
 
     /// Updates the OS monitor layout while keeping each window's current index (clamped).

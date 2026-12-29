@@ -25,12 +25,16 @@ pub use config::{
 };
 pub use desktop_bar::{
     BAR_DELETE_BUTTON_PX, BAR_LOCK_BUTTON_PX, BAR_POPOVER_CARD_PX, BAR_SETTINGS_BUTTON_PX,
-    BAR_UPPER_HEIGHT_PX, BAR_UPPER_PLATE_PX, DESKTOP_BAR_ASPECT_RATIO, DESKTOP_BAR_TEX_HEIGHT,
-    DESKTOP_BAR_TEX_WIDTH, DESKTOP_BAR_WIDTH_METERS, DesktopBarState, OPACITY_SLIDER_HIT_PX,
-    OPACITY_SLIDER_TRACK_PX, alpha_to_opacity_percent, bar_button_px_rect,
+    BAR_UPPER_HEIGHT_PX, BAR_UPPER_PLATE_PX, BAR4_DELETE_BUTTON_PX, BAR4_LOCK_BUTTON_PX,
+    BAR4_MONITOR_BUTTON_PX, BAR4_SETTINGS_BUTTON_PX, BAR4_UPPER_PLATE_PX, DESKTOP_BAR_ASPECT_RATIO,
+    DESKTOP_BAR_TEX_HEIGHT, DESKTOP_BAR_TEX_WIDTH, DESKTOP_BAR_WIDTH_METERS, DesktopBarState,
+    OPACITY_SLIDER_HIT_PX, OPACITY_SLIDER_TRACK_PX, RADIAL_ANGLE_HYSTERESIS_RAD, RADIAL_CENTER_PX,
+    RADIAL_DEADZONE_DEFAULT_PX, RADIAL_DEADZONE_HYSTERESIS_PX, RADIAL_DIRTY_RECT_PX,
+    RADIAL_OUTER_RADIUS_PX, RADIAL_SHORT_PRESS_MARGIN_PX, RADIAL_Z_OFFSET_M,
+    alpha_to_opacity_percent, bar_button_px_rect, bar_button_px_rect_for,
     desktop_bar_relative_pose, fps_chip_px_rect, hit_test_desktop_bar, is_desktop_bar_opaque_uv,
-    monitor_chip_px_rect, opacity_percent_from_uv, opacity_percent_to_alpha, px_rect_to_uv,
-    quantize_opacity_percent,
+    opacity_percent_from_uv, opacity_percent_to_alpha, px_rect_to_uv, quantize_opacity_percent,
+    radial_overlay_pose, radial_sector_angles, radial_select_sector, upper_plate_px_rect,
 };
 pub use keyboard_layout::{
     KEYBOARD_ASPECT_RATIO, KeyDef, KeyKind, KeyboardLayout, LayoutSpec, ModKey,

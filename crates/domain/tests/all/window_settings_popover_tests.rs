@@ -1,14 +1,16 @@
 use crate::common;
 
-use common::bar_sim::{bar_sample, click_bar, fps_chip_uv, monitor_chip_uv, settings_button_uv};
+use common::bar_sim::{
+    bar_button_uv_for, bar_sample, click_bar, fps_chip_uv, monitor_switch_button_uv,
+};
 use common::{
     dual_monitors, frame, ray_missing_all, tap_wrist_button, wrist_cfg_zero_offset, wrist_frame,
     wrist_left_facing_hmd,
 };
 use domain::{
-    AppCommand, AppState, DESKTOP_BAR_TEX_HEIGHT, DESKTOP_BAR_TEX_WIDTH, DesktopBarPopover,
-    OPACITY_SLIDER_HIT_PX, OverlayId, WristButtonAction, desktop_bar_relative_pose,
-    new_command_buffer,
+    AppCommand, AppState, DESKTOP_BAR_TEX_HEIGHT, DESKTOP_BAR_TEX_WIDTH, DesktopBarAction,
+    DesktopBarPopover, OPACITY_SLIDER_HIT_PX, OverlayId, WristButtonAction,
+    desktop_bar_relative_pose, new_command_buffer,
 };
 use glam::{Affine3A, Vec2, Vec3};
 
@@ -45,22 +47,27 @@ fn settings_popover_exclusivity_monitor_fps_and_opacity_slider_drag_save() {
         &mut cmds,
     );
     assert!(state.keyboard_visible);
-    click_bar(&mut state, &cfg, 0, settings_button_uv(), &mut t, &mut cmds);
+    let settings_uv = bar_button_uv_for(DesktopBarAction::ToggleSettings, 2);
+    click_bar(&mut state, &cfg, 0, settings_uv, &mut t, &mut cmds);
     assert_eq!(state.popover, DesktopBarPopover::WindowSettings(0));
     assert!(!state.keyboard_visible);
 
-    click_bar(&mut state, &cfg, 1, settings_button_uv(), &mut t, &mut cmds);
+    click_bar(&mut state, &cfg, 1, settings_uv, &mut t, &mut cmds);
     assert_eq!(state.popover, DesktopBarPopover::WindowSettings(1));
 
-    let mon_cmds = click_bar(&mut state, &cfg, 1, monitor_chip_uv(0), &mut t, &mut cmds);
-    assert!(mon_cmds.iter().any(|c| matches!(
-        c,
-        AppCommand::AttachWindowMonitor {
-            window_id: 1,
-            monitor_idx: 0,
-            ..
-        }
-    )));
+    let mon_cmds = click_bar(
+        &mut state,
+        &cfg,
+        1,
+        monitor_switch_button_uv(),
+        &mut t,
+        &mut cmds,
+    );
+    assert!(
+        mon_cmds
+            .iter()
+            .any(|c| matches!(c, AppCommand::AttachWindowMonitor { window_id: 1, .. }))
+    );
     let fps_cmds = click_bar(&mut state, &cfg, 1, fps_chip_uv(2), &mut t, &mut cmds);
     assert!(fps_cmds.contains(&AppCommand::SetWindowFps {
         window_id: 1,

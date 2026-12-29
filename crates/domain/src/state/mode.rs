@@ -65,4 +65,12 @@ pub enum InteractionMode {
         pressed: Option<DesktopBarAction>,
         dragging_opacity: bool,
     },
+    MonitorRadial {
+        hand: Hand,
+        window_id: WindowId,
+        press_start_ms: u64,
+        radial_open: bool,
+        selected: Option<u8>,
+        radial_pose: Affine3A,
+    },
 }

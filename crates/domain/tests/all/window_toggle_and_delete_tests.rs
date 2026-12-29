@@ -1,11 +1,13 @@
 use crate::common;
 
-use common::bar_sim::{click_bar, delete_button_uv};
+use common::bar_sim::{bar_button_uv_for, click_bar};
 use common::{
     dual_monitors, ray_missing_all, tap_wrist_button, wrist_cfg_zero_offset, wrist_frame,
     wrist_left_facing_hmd,
 };
-use domain::{AppCommand, AppState, OverlayId, WristButtonAction, new_command_buffer};
+use domain::{
+    AppCommand, AppState, DesktopBarAction, OverlayId, WristButtonAction, new_command_buffer,
+};
 
 #[test]
 fn toggle_desktop_auto_adds_when_empty_batch_toggles_multiple_and_delete_cleans_up() {
@@ -95,7 +97,7 @@ fn toggle_desktop_auto_adds_when_empty_batch_toggles_multiple_and_delete_cleans_
         &mut cmds,
     );
     assert!(state.keyboard_visible);
-    let del_uv = delete_button_uv();
+    let del_uv = bar_button_uv_for(DesktopBarAction::DeleteWindow, 2);
     let d1 = click_bar(&mut state, &cfg, 1, del_uv, &mut t, &mut cmds);
     assert!(d1.contains(&AppCommand::DetachWindow { window_id: 1 }));
     assert_eq!(state.window_count(), 1);

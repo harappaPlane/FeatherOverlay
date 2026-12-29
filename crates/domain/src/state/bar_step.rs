@@ -1,11 +1,13 @@
-use glam::{Affine3A, Vec3};
+use glam::Vec3;
 
 use crate::commands::{AppCommand, CommandBuffer, emit_haptic};
 use crate::desktop_bar::hit_test_desktop_bar;
 use crate::math::{self, RayHit};
-use crate::types::{ControllerSample, DesktopBarAction, Hand, HapticKind, LaserVisual, WindowId};
+use crate::types::{
+    ControllerSample, DesktopBarAction, FrameInput, Hand, HapticKind, LaserVisual, WindowId,
+};
 
-use super::{AppState, InteractionMode};
+use super::{AppState, InteractionMode, bar_radial};
 
 fn infer_hand(state: &AppState, ctrl: &ControllerSample) -> Hand {
     let raw_origin = Vec3::from(ctrl.pose.translation);
@@ -42,7 +44,7 @@ fn execute_bar_action(
         DesktopBarAction::ToggleLock => state.toggle_window_lock(window_id, out),
         DesktopBarAction::ToggleSettings => state.toggle_window_settings(window_id, out),
         DesktopBarAction::DeleteWindow => state.delete_window(window_id, out),
-        DesktopBarAction::SelectMonitor(idx) => state.set_window_monitor(window_id, idx, out),
+        DesktopBarAction::MonitorSwitch => {}
         DesktopBarAction::SetFps(fps) => state.set_window_fps(window_id, fps, out),
         DesktopBarAction::SetOpacityPercent(pct) => {
             state.set_window_opacity(window_id, pct, out);
@@ -59,7 +61,7 @@ pub(super) fn step_bar_hit(
     ctrl: &ControllerSample,
     hit: RayHit,
     trigger_rising: bool,
-    hmd_pose: Affine3A,
+    input: &FrameInput,
     out: &mut CommandBuffer,
 ) -> LaserVisual {
     let Some(win) = state.window(window_id).copied() else {
@@ -84,6 +86,10 @@ pub(super) fn step_bar_hit(
     };
     let mut dragging_opacity = false;
     let mut confirmed = false;
+
+    if pressed.is_none() && trigger_rising && hovered == Some(DesktopBarAction::MonitorSwitch) {
+        return bar_radial::start_monitor_press(state, window_id, hand, ctrl, hit, input, out);
+    }
 
     if pressed.is_none() && trigger_rising {
         if let Some(action) = hovered {
@@ -136,13 +142,19 @@ pub(super) fn step_bar_hit(
         dragging_opacity,
     };
     let (origin, dir) = state.controller_ray_for(hand, ctrl);
-    math::compute_laser_visual(origin, dir, Vec3::from(hmd_pose.translation), Some(hit))
+    math::compute_laser_visual(
+        origin,
+        dir,
+        Vec3::from(input.hmd_pose.translation),
+        Some(hit),
+    )
 }
 
 /// Clears residual hover/press state on every bar that is not the active interaction target.
 pub fn clear_bar_interaction(state: &mut AppState) {
     let active_wid = match state.mode {
-        InteractionMode::BarInteracting { window_id, .. } => Some(window_id),
+        InteractionMode::BarInteracting { window_id, .. }
+        | InteractionMode::MonitorRadial { window_id, .. } => Some(window_id),
         _ => None,
     };
     for slot in &mut state.windows {

@@ -1,12 +1,13 @@
 use crate::common;
 
 use common::bar_sim::{
-    assert_affine_close, click_bar, desktop_sample, is_bar_interacting, is_grabbing_desktop,
-    is_hovering_desktop, lock_button_uv, monitor_chip_uv, settings_button_uv, setup_no_wrist,
-    step_locked_idle, target_transform, toggle_keyboard_missing, track_laser, two_monitor_layout,
+    assert_affine_close, bar_button_uv_for, click_bar, desktop_sample, is_bar_interacting,
+    is_grabbing_desktop, is_hovering_desktop, lock_button_uv, monitor_switch_button_uv,
+    settings_button_uv, setup_no_wrist, step_locked_idle, target_transform,
+    toggle_keyboard_missing, track_laser, two_monitor_layout,
 };
 use common::{aim_at_keyboard_key, frame, ray_missing_all, single_monitor};
-use domain::DesktopBarAction::{DeleteWindow, SelectMonitor, ToggleLock, ToggleSettings};
+use domain::DesktopBarAction::{DeleteWindow, MonitorSwitch, ToggleLock, ToggleSettings};
 use domain::{
     AppCommand, DESKTOP_BAR_ASPECT_RATIO, DESKTOP_BAR_WIDTH_METERS, KeyboardLayoutKind, OverlayId,
     bar_button_px_rect, desktop_bar_relative_pose, hit_test_desktop_bar as hit,
@@ -67,23 +68,25 @@ fn hit_test_desktop_bar_lock_and_passthrough() {
     let settings = settings_button_uv();
     let del = common::bar_sim::delete_button_uv();
     assert!(bar_button_px_rect(DeleteWindow).is_some());
-    assert_eq!(hit(lock, false, false, 3), Some(ToggleLock));
-    assert_eq!(hit(settings, false, false, 3), Some(ToggleSettings));
-    assert_eq!(hit(del, false, false, 3), Some(DeleteWindow));
-    assert_eq!(hit(Vec2::new(0.05, 0.10), false, false, 3), None);
-    assert_eq!(hit(Vec2::new(0.10, 0.80), false, false, 3), None);
-    for i in 0..3 {
-        assert_eq!(
-            hit(monitor_chip_uv(i), false, true, 3),
-            Some(SelectMonitor(i))
-        );
-    }
-    assert_eq!(hit(monitor_chip_uv(3), false, true, 3), None);
-    assert_eq!(hit(monitor_chip_uv(0), false, true, 0), None);
-    assert_eq!(hit(lock, true, true, 3), Some(ToggleLock));
-    assert_eq!(hit(del, true, true, 3), Some(DeleteWindow));
-    assert_eq!(hit(settings, true, true, 3), None);
-    assert_eq!(hit(monitor_chip_uv(0), true, true, 3), None);
+    assert_eq!(hit(lock, false, false, 1), Some(ToggleLock));
+    assert_eq!(hit(settings, false, false, 1), Some(ToggleSettings));
+    assert_eq!(hit(del, false, false, 1), Some(DeleteWindow));
+    assert_eq!(hit(Vec2::new(0.05, 0.10), false, false, 1), None);
+    assert_eq!(hit(Vec2::new(0.10, 0.80), false, false, 1), None);
+    let lock4 = bar_button_uv_for(ToggleLock, 2);
+    let mon4 = monitor_switch_button_uv();
+    let settings4 = bar_button_uv_for(ToggleSettings, 2);
+    let del4 = bar_button_uv_for(DeleteWindow, 2);
+    assert_eq!(hit(lock4, false, false, 3), Some(ToggleLock));
+    assert_eq!(hit(mon4, false, false, 3), Some(MonitorSwitch));
+    assert_eq!(hit(settings4, false, false, 3), Some(ToggleSettings));
+    assert_eq!(hit(del4, false, false, 3), Some(DeleteWindow));
+    assert_eq!(hit(mon4, false, false, 0), None);
+    assert_eq!(hit(mon4, false, false, 1), None);
+    assert_eq!(hit(lock4, true, true, 3), Some(ToggleLock));
+    assert_eq!(hit(del4, true, true, 3), Some(DeleteWindow));
+    assert_eq!(hit(settings4, true, true, 3), None);
+    assert_eq!(hit(mon4, true, true, 3), None);
     for bad in [
         Vec2::new(f32::NAN, 0.1),
         Vec2::new(0.1, f32::INFINITY),
@@ -143,13 +146,17 @@ fn interaction_lock_blocks_desktop_and_keeps_hp_false_p1_16() {
 }
 
 #[test]
-fn settings_popover_selects_monitor_and_syncs_bar_pose() {
+fn monitor_switch_short_press_cycles_monitor_and_syncs_bar_pose() {
     let (cfg, mut state, mut cmds) = setup_no_wrist(two_monitor_layout());
     let mut t = 0_u64;
-    let open_cmds = click_bar(&mut state, &cfg, 0, settings_button_uv(), &mut t, &mut cmds);
-    assert!(state.is_settings_open(0));
-    assert!(open_cmds.contains(&AppCommand::RedrawDesktopBar(0)));
-    let mut all_cmds = click_bar(&mut state, &cfg, 0, monitor_chip_uv(1), &mut t, &mut cmds);
+    let mut all_cmds = click_bar(
+        &mut state,
+        &cfg,
+        0,
+        monitor_switch_button_uv(),
+        &mut t,
+        &mut cmds,
+    );
     t += 11;
     state.tick(&frame(t, ray_missing_all()), &cfg, &mut cmds);
     all_cmds.extend_from_slice(&cmds);

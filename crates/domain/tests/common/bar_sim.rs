@@ -4,7 +4,7 @@ use domain::{
     AppCommand, AppConfig, AppState, CommandBuffer, ControllerSample, DESKTOP_BAR_ASPECT_RATIO,
     DESKTOP_BAR_TEX_HEIGHT, DESKTOP_BAR_TEX_WIDTH, DESKTOP_BAR_WIDTH_METERS, DesktopBarAction,
     InteractionMode, MonitorLayout, MonitorRect, OverlayId, WindowId, bar_button_px_rect,
-    fps_chip_px_rect, monitor_chip_px_rect, new_command_buffer,
+    bar_button_px_rect_for, fps_chip_px_rect, new_command_buffer,
 };
 use glam::{Affine3A, Vec2, Vec3};
 
@@ -29,8 +29,12 @@ pub fn delete_button_uv() -> Vec2 {
     px_rect_center_uv(bar_button_px_rect(DesktopBarAction::DeleteWindow).expect("delete rect"))
 }
 
-pub fn monitor_chip_uv(idx: usize) -> Vec2 {
-    px_rect_center_uv(monitor_chip_px_rect(idx).expect("monitor chip rect"))
+pub fn bar_button_uv_for(action: DesktopBarAction, monitor_count: usize) -> Vec2 {
+    px_rect_center_uv(bar_button_px_rect_for(action, monitor_count).expect("button rect"))
+}
+
+pub fn monitor_switch_button_uv() -> Vec2 {
+    bar_button_uv_for(DesktopBarAction::MonitorSwitch, 2)
 }
 
 pub fn fps_chip_uv(idx: usize) -> Vec2 {

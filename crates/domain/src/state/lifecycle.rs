@@ -44,7 +44,8 @@ impl AppState {
             | InteractionMode::ClickingOrDragging { hand, .. }
             | InteractionMode::Grabbing { hand, .. }
             | InteractionMode::WristInteracting { hand, .. }
-            | InteractionMode::BarInteracting { hand, .. } => Some(hand),
+            | InteractionMode::BarInteracting { hand, .. }
+            | InteractionMode::MonitorRadial { hand, .. } => Some(hand),
             InteractionMode::Idle | InteractionMode::Hidden => None,
         }
     }

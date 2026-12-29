@@ -12,9 +12,7 @@ use domain::{
     WristView,
 };
 
-use super::bar_sim::{
-    bar_sample, desktop_sample, lock_button_uv, monitor_chip_uv, settings_button_uv,
-};
+use super::bar_sim::{bar_button_uv_for, bar_sample, desktop_sample, monitor_switch_button_uv};
 use super::sim::{btn, clicking, d, flag, grab_sample, has_move, key, key_aim};
 use super::zero_alloc_sim::Fired;
 use super::{aim_at_wrist_button, ray_missing_all};
@@ -37,8 +35,11 @@ pub(super) fn run_base(
         c.trigger_value = v;
         c
     };
-    let (lock_uv, settings_uv, mon0_uv) =
-        (lock_button_uv(), settings_button_uv(), monitor_chip_uv(0));
+    let (lock_uv, settings_uv, mon_uv) = (
+        bar_button_uv_for(domain::DesktopBarAction::ToggleLock, 2),
+        bar_button_uv_for(domain::DesktopBarAction::ToggleSettings, 2),
+        monitor_switch_button_uv(),
+    );
     let (mut last_reduce, mut last_size) = (cfg.ui.reduce_transparency, cfg.keyboard.size);
 
     for iter in 0..3_000_u64 {
@@ -88,9 +89,9 @@ pub(super) fn run_base(
             55 => bar_sample(state, 0, settings_uv, 0.0),
             56 => bar_sample(state, 0, settings_uv, 0.9),
             57 => bar_sample(state, 0, settings_uv, 0.0),
-            58 => bar_sample(state, 0, mon0_uv, 0.0),
-            59 => bar_sample(state, 0, mon0_uv, 0.9),
-            60 => bar_sample(state, 0, mon0_uv, 0.0),
+            58 => bar_sample(state, 0, mon_uv, 0.0),
+            59 => bar_sample(state, 0, mon_uv, 0.9),
+            60 => bar_sample(state, 0, mon_uv, 0.0),
             _ => ray_missing_all(),
         };
         *now_ms += 11;
@@ -181,14 +182,10 @@ pub(super) fn run_base(
                 fired.base[14] += 1;
             }
             60 => {
-                assert!(cmds.iter().any(|c| matches!(
-                    c,
-                    AttachWindowMonitor {
-                        window_id: 0,
-                        monitor_idx: 0,
-                        ..
-                    }
-                )));
+                assert!(
+                    cmds.iter()
+                        .any(|c| matches!(c, AttachWindowMonitor { window_id: 0, .. }))
+                );
                 assert!(state.is_settings_open(0) && cmds.contains(&RedrawDesktopBar(0)));
                 fired.base[15] += 1;
             }

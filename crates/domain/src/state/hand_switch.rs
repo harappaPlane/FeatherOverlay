@@ -23,6 +23,7 @@ impl AppState {
                     pressed_btn: Some(_),
                     ..
                 }
+                | InteractionMode::MonitorRadial { .. }
         )
     }
 
