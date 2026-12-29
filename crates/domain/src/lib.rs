@@ -44,7 +44,7 @@ pub use keyboard_layout::{
 pub use math::RayHit;
 pub use monitor::{MonitorLayout, MonitorRect};
 pub use pointer_filter::PointerFilter;
-pub use state::{AppState, DesktopWindowState, InteractionMode};
+pub use state::{AppState, DesktopWindowState, GrabScaleState, InteractionMode};
 pub use theme::{
     BUILTIN_CHARCOAL, BUILTIN_MIDNIGHT, BUILTIN_PAPER, BUILTIN_STONE, DEFAULT_THEME_NAME, Rgba8,
     ThemePalette, ThemeSpec, builtin_theme_spec, resolve_palette,

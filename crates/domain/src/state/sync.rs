@@ -19,7 +19,6 @@ impl AppState {
         self.monitor_layout = layout;
         let count = self.monitor_layout.monitors.len();
         let primary = self.monitor_layout.primary_index();
-        let diag = self.config.display.diagonal_meters;
         for (slot_idx, slot) in self.windows.iter_mut().enumerate() {
             let Some(win) = slot else { continue };
             let next_idx = if count == 0 {
@@ -31,6 +30,9 @@ impl AppState {
             } else {
                 primary.min(count - 1)
             };
+            let diag = win
+                .custom_diagonal_meters
+                .unwrap_or(self.config.display.diagonal_meters);
             win.monitor_idx = next_idx;
             win.size = size_for_monitor(&self.monitor_layout, next_idx, diag);
             win.bar_pose = desktop_bar_relative_pose(win.pose, win.size.1);
@@ -66,6 +68,9 @@ impl AppState {
         let visible = self.desktop_visible;
         for slot in &mut self.windows {
             let Some(win) = slot else { continue };
+            if win.custom_diagonal_meters.is_some() {
+                continue;
+            }
             win.size = size_for_monitor(&self.monitor_layout, win.monitor_idx, diag);
             win.bar_pose = desktop_bar_relative_pose(win.pose, win.size.1);
             if visible {

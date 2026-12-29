@@ -60,6 +60,16 @@ impl AppState {
                     ..
                 }
             ) {
+                if matches!(
+                    self.mode,
+                    InteractionMode::Grabbing {
+                        target: OverlayId::Keyboard,
+                        scale: Some(s),
+                        ..
+                    } if s.dirty
+                ) {
+                    out.push(AppCommand::SaveConfigAsync);
+                }
                 self.mode = InteractionMode::Hidden;
             }
         } else {
@@ -153,6 +163,14 @@ impl AppState {
                 target: OverlayId::Wrist,
                 ..
             } => {
+                out.push(AppCommand::SaveConfigAsync);
+                self.mode = fallback;
+            }
+            InteractionMode::Grabbing {
+                target: OverlayId::Keyboard,
+                scale,
+                ..
+            } if scale.is_some_and(|s| s.dirty) => {
                 out.push(AppCommand::SaveConfigAsync);
                 self.mode = fallback;
             }

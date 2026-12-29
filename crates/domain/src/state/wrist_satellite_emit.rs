@@ -2,7 +2,9 @@ use glam::Affine3A;
 
 use crate::commands::{AppCommand, CommandBuffer};
 use crate::types::Hand;
-use crate::wrist::satellite_relative_transform;
+use crate::wrist::{
+    satellite_relative_transform, satellite_width_meters, wrist_relative_transform,
+};
 
 use super::AppState;
 use super::wrist_satellites::{anim_ref, satellite_target};
@@ -31,6 +33,42 @@ pub(super) fn flush_satellite_redraws(state: &mut AppState, out: &mut CommandBuf
             out.push(AppCommand::SetOverlayVisible {
                 target: satellite_target(idx),
                 visible: true,
+            });
+        }
+    }
+}
+
+/// Re-emits widths and transforms for currently visible satellites after a wrist width change.
+pub(super) fn refresh_visible_satellite_geometry(state: &mut AppState, out: &mut CommandBuffer) {
+    let wrist_hand = state.config.wrist.hand;
+    let wrist_width = state.config.wrist.width_meters;
+    let wrist_rel = wrist_relative_transform(&state.config.wrist);
+    for idx in 0..3 {
+        let (visible, eased) = {
+            let anim = anim_ref(state, idx);
+            (anim.overlay_visible, anim.eased())
+        };
+        if !visible {
+            continue;
+        }
+        let target = satellite_target(idx);
+        let width = satellite_width_meters(target, wrist_width);
+        if state.wrist.last_satellite_width[idx]
+            .is_none_or(|prev| !prev.is_finite() || (prev - width).abs() > 1e-5)
+        {
+            state.wrist.last_satellite_width[idx] = Some(width);
+            out.push(AppCommand::SetOverlayWidth {
+                target,
+                width_meters: width,
+            });
+        }
+        let rel = satellite_relative_transform(wrist_rel, target, wrist_width, eased);
+        if rel.is_finite() && state.wrist.last_satellite_rel[idx] != Some(rel) {
+            state.wrist.last_satellite_rel[idx] = Some(rel);
+            out.push(AppCommand::SetOverlayTransformTrackedDevice {
+                target,
+                role: hand_role(wrist_hand),
+                transform: rel,
             });
         }
     }

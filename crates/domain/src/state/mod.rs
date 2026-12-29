@@ -4,6 +4,8 @@ pub mod bar_step;
 mod click;
 mod gather;
 pub mod grab;
+mod grab_scale;
+mod grab_scale_apply;
 mod grab_step;
 mod hand_switch;
 mod helpers;
@@ -48,6 +50,7 @@ use crate::types::{
 };
 use crate::wrist::WristState;
 
+pub use self::grab_scale::GrabScaleState;
 pub use self::keyboard::KeyboardState;
 pub use self::mode::{DesktopWindowState, InteractionMode};
 pub use self::pointer::PointerState;
