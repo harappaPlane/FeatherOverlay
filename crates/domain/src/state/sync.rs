@@ -19,7 +19,6 @@ impl AppState {
         self.monitor_layout = layout;
         let count = self.monitor_layout.monitors.len();
         let primary = self.monitor_layout.primary_index();
-        let diag = self.config.display.diagonal_meters;
         for (slot_idx, slot) in self.windows.iter_mut().enumerate() {
             let Some(win) = slot else { continue };
             let next_idx = if count == 0 {
@@ -31,6 +30,9 @@ impl AppState {
             } else {
                 primary.min(count - 1)
             };
+            let diag = win
+                .custom_diagonal_meters
+                .unwrap_or(self.config.display.diagonal_meters);
             win.monitor_idx = next_idx;
             win.size = size_for_monitor(&self.monitor_layout, next_idx, diag);
             win.bar_pose = desktop_bar_relative_pose(win.pose, win.size.1);
@@ -66,6 +68,9 @@ impl AppState {
         let visible = self.desktop_visible;
         for slot in &mut self.windows {
             let Some(win) = slot else { continue };
+            if win.custom_diagonal_meters.is_some() {
+                continue;
+            }
             win.size = size_for_monitor(&self.monitor_layout, win.monitor_idx, diag);
             win.bar_pose = desktop_bar_relative_pose(win.pose, win.size.1);
             if visible {
@@ -94,12 +99,30 @@ impl AppState {
         if *cfg == self.last_external_config {
             return;
         }
+        let prev_ext = self.last_external_config;
         self.last_external_config = *cfg;
         if *cfg == self.config {
             return;
         }
         let prev = self.config;
         self.config = *cfg;
+        if let InteractionMode::Grabbing {
+            target,
+            scale: Some(_),
+            ..
+        } = self.mode
+        {
+            if target == OverlayId::Keyboard
+                && (prev_ext.keyboard.width_meters - cfg.keyboard.width_meters).abs() <= 1e-5
+            {
+                self.config.keyboard.width_meters = prev.keyboard.width_meters;
+            }
+            if target == OverlayId::Wrist
+                && (prev_ext.wrist.width_meters - cfg.wrist.width_meters).abs() <= 1e-5
+            {
+                self.config.wrist.width_meters = prev.wrist.width_meters;
+            }
+        }
 
         if prev.wrist.media_player_visible != cfg.wrist.media_player_visible {
             self.wrist.media_open = cfg.wrist.media_player_visible;
@@ -117,12 +140,20 @@ impl AppState {
         }
         let mut keyboard_pose_dirty = kb_preset_changed;
         if (prev.display.diagonal_meters - cfg.display.diagonal_meters).abs() > 1e-5 {
-            self.windows_layout_dirty = false;
+            let had_dirty_layout = std::mem::take(&mut self.windows_layout_dirty);
             self.recompute_all_window_sizes(out);
+            if had_dirty_layout && self.desktop_visible {
+                for win in self.windows.iter().flatten() {
+                    if win.custom_diagonal_meters.is_some() {
+                        emit_width(OverlayId::Desktop(win.id), win.size.0, out);
+                        emit_pose(OverlayId::DesktopBar(win.id), win.bar_pose, out);
+                    }
+                }
+            }
             keyboard_pose_dirty = true;
         }
         if prev.keyboard.size != cfg.keyboard.size
-            || (prev.keyboard.width_meters - cfg.keyboard.width_meters).abs() > 1e-5
+            || (prev.keyboard.width_meters - self.config.keyboard.width_meters).abs() > 1e-5
         {
             keyboard_pose_dirty = true;
             if self.keyboard_visible {

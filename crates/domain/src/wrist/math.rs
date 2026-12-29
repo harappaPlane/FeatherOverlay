@@ -67,7 +67,7 @@ pub fn apply_quick_setting(action: WristButtonAction, cfg: &mut AppConfig) -> bo
             if !raw.is_finite() {
                 return false;
             }
-            let clamped = raw.clamp(0.3, 5.0);
+            let clamped = raw.clamp(0.2, 10.0);
             let changed = (clamped - cfg.display.diagonal_meters).abs() > 1e-5;
             cfg.display.diagonal_meters = clamped;
             changed

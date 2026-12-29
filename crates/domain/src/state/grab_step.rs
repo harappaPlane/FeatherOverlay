@@ -1,10 +1,10 @@
-use glam::Affine3A;
-
 use crate::commands::{AppCommand, CommandBuffer};
 use crate::desktop_bar::desktop_bar_relative_pose;
 use crate::types::{ControllerSample, FrameInput, Hand, OverlayId};
 
 use super::grab::{GrabAnchor, begin_grab, step_grab_facing_hmd};
+use super::grab_scale::pose_usable;
+use super::helpers::hand_idx;
 use super::{AppState, InteractionMode};
 
 impl AppState {
@@ -14,11 +14,13 @@ impl AppState {
             OverlayId::Keyboard => self.keyboard_pose,
             OverlayId::Desktop(id) => {
                 self.focused_window = Some(id);
-                self.window(id).map_or(Affine3A::IDENTITY, |w| w.pose)
+                self.window(id).map_or(glam::Affine3A::IDENTITY, |w| w.pose)
             }
-            _ => Affine3A::IDENTITY,
+            _ => glam::Affine3A::IDENTITY,
         };
         let a = begin_grab(ctrl.pose, pose, target, &self.config.input);
+        self.grab_scale_rearm = ctrl.trigger_value.is_finite()
+            && ctrl.trigger_value > self.config.input.trigger_release_threshold;
         self.mode = InteractionMode::Grabbing {
             hand,
             target: a.target,
@@ -26,10 +28,16 @@ impl AppState {
             local_rot: a.local_rot,
             current_dist: a.current_dist,
             smoothed_pose: a.smoothed_pose,
+            scale: None,
         };
     }
 
-    pub(super) fn step_active_grab(&mut self, input: &FrameInput, out: &mut CommandBuffer) {
+    pub(super) fn step_active_grab(
+        &mut self,
+        input: &FrameInput,
+        cur_trigger_down: [bool; 2],
+        out: &mut CommandBuffer,
+    ) {
         let InteractionMode::Grabbing {
             hand,
             target,
@@ -37,6 +45,7 @@ impl AppState {
             local_rot,
             current_dist,
             smoothed_pose,
+            scale,
         } = self.mode
         else {
             return;
@@ -50,7 +59,15 @@ impl AppState {
             smoothed_pose,
         };
         if target == OverlayId::Wrist {
-            super::wrist_grab::step_active_wrist_grab(self, input, hand, anchor, out);
+            super::wrist_grab::step_active_wrist_grab(
+                self,
+                input,
+                hand,
+                anchor,
+                scale,
+                cur_trigger_down,
+                out,
+            );
             return;
         }
         let target_valid = match target {
@@ -61,6 +78,10 @@ impl AppState {
             _ => false,
         };
         if !ctrl.valid || !ctrl.actions_sampled || !ctrl.grab_pressed || !target_valid {
+            self.grab_scale_rearm = false;
+            if target == OverlayId::Keyboard && scale.is_some_and(|s| s.dirty) {
+                out.push(AppCommand::SaveConfigAsync);
+            }
             self.mode = if self.is_desktop_visible() {
                 InteractionMode::Idle
             } else {
@@ -68,7 +89,64 @@ impl AppState {
             };
             return;
         }
-        if !ctrl.pose.is_finite() || ctrl.pose.matrix3.determinant().abs() < 1e-6 {
+        let trigger_down = cur_trigger_down[hand_idx(hand)];
+        if self.grab_scale_rearm && !trigger_down {
+            self.grab_scale_rearm = false;
+        }
+        let effective_trigger = trigger_down && !self.grab_scale_rearm;
+        if let Some(s) = scale {
+            if effective_trigger {
+                let updated = self.step_grab_scale_active(hand, target, &ctrl, None, s, out);
+                self.mode = InteractionMode::Grabbing {
+                    hand,
+                    target,
+                    local_dir: anchor.local_dir,
+                    local_rot: anchor.local_rot,
+                    current_dist: anchor.current_dist,
+                    smoothed_pose: anchor.smoothed_pose,
+                    scale: Some(updated),
+                };
+                return;
+            }
+            if target == OverlayId::Keyboard && s.dirty {
+                out.push(AppCommand::SaveConfigAsync);
+            }
+            let overlay_pose = match target {
+                OverlayId::Keyboard => Some(self.keyboard_pose),
+                OverlayId::Desktop(id) => self.window(id).map(|w| w.pose),
+                _ => None,
+            };
+            if pose_usable(ctrl.pose)
+                && let Some(op) = overlay_pose
+            {
+                anchor = begin_grab(ctrl.pose, op, target, &self.config.input);
+            }
+            self.mode = InteractionMode::Grabbing {
+                hand,
+                target,
+                local_dir: anchor.local_dir,
+                local_rot: anchor.local_rot,
+                current_dist: anchor.current_dist,
+                smoothed_pose: anchor.smoothed_pose,
+                scale: None,
+            };
+            return;
+        }
+        if effective_trigger {
+            if let Some(new_scale) = self.begin_grab_scale(hand, target, &ctrl, None, out) {
+                self.mode = InteractionMode::Grabbing {
+                    hand,
+                    target,
+                    local_dir: anchor.local_dir,
+                    local_rot: anchor.local_rot,
+                    current_dist: anchor.current_dist,
+                    smoothed_pose: anchor.smoothed_pose,
+                    scale: Some(new_scale),
+                };
+            }
+            return;
+        }
+        if !pose_usable(ctrl.pose) {
             return;
         }
         let new_pose = step_grab_facing_hmd(
@@ -85,6 +163,7 @@ impl AppState {
             local_rot: anchor.local_rot,
             current_dist: anchor.current_dist,
             smoothed_pose: anchor.smoothed_pose,
+            scale: None,
         };
         match target {
             OverlayId::Keyboard => self.keyboard_pose = new_pose,

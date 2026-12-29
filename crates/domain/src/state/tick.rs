@@ -53,7 +53,7 @@ impl AppState {
         let mut wrist_active = false;
 
         if matches!(self.mode, InteractionMode::Grabbing { .. }) {
-            self.step_active_grab(input, out);
+            self.step_active_grab(input, cur_trigger_down, out);
         } else if matches!(self.mode, InteractionMode::ClickingOrDragging { .. }) {
             laser = self.step_active_click(input, out);
         } else if matches!(

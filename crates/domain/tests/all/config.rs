@@ -5,7 +5,7 @@ fn config_defaults_and_inclusive_boundaries_pass() {
     assert_eq!(AppConfig::default().validate(), Ok(()));
 
     let mut min_cfg = AppConfig::default();
-    min_cfg.display.diagonal_meters = 0.3;
+    min_cfg.display.diagonal_meters = 0.2;
     min_cfg.display.opacity = 0.1;
     min_cfg.performance.input_fps = 30;
     min_cfg.performance.capture_fps = 5;
@@ -19,16 +19,16 @@ fn config_defaults_and_inclusive_boundaries_pass() {
     min_cfg.input.grab_depth_speed = 0.2;
     min_cfg.input.grab_min_distance = 0.2;
     min_cfg.input.grab_max_distance = 1.0;
-    min_cfg.keyboard.width_meters = 0.3;
+    min_cfg.keyboard.width_meters = 0.2;
     min_cfg.keyboard.tilt_degrees = 0.0;
-    min_cfg.wrist.width_meters = 0.06;
+    min_cfg.wrist.width_meters = 0.05;
     min_cfg.wrist.show_angle_deg = 20.0;
     min_cfg.wrist.hide_angle_deg = 25.0;
     min_cfg.wrist.battery_poll_sec = 5;
     assert_eq!(min_cfg.validate(), Ok(()));
 
     let mut max_cfg = AppConfig::default();
-    max_cfg.display.diagonal_meters = 5.0;
+    max_cfg.display.diagonal_meters = 10.0;
     max_cfg.display.opacity = 1.0;
     max_cfg.performance.input_fps = 240;
     max_cfg.performance.capture_fps = 144;
@@ -42,9 +42,9 @@ fn config_defaults_and_inclusive_boundaries_pass() {
     max_cfg.input.grab_depth_speed = 5.0;
     max_cfg.input.grab_min_distance = 1.0;
     max_cfg.input.grab_max_distance = 10.0;
-    max_cfg.keyboard.width_meters = 2.0;
+    max_cfg.keyboard.width_meters = 3.0;
     max_cfg.keyboard.tilt_degrees = 60.0;
-    max_cfg.wrist.width_meters = 0.25;
+    max_cfg.wrist.width_meters = 0.40;
     max_cfg.wrist.show_angle_deg = 80.0;
     max_cfg.wrist.hide_angle_deg = 90.0;
     max_cfg.wrist.battery_poll_sec = 60;
@@ -62,7 +62,6 @@ fn config_defaults_and_inclusive_boundaries_pass() {
         );
     }
 }
-
 #[test]
 fn config_rejects_invalid_invariants_and_out_of_range() {
     for (press, release) in [(0.85_f32, 0.81_f32), (0.80, 0.76)] {
@@ -91,17 +90,19 @@ fn config_rejects_invalid_invariants_and_out_of_range() {
         Err(ConfigError::InvalidInvariant { .. })
     ));
 
-    let invalid_mutators: [fn(&mut AppConfig); 12] = [
-        |c| c.display.diagonal_meters = 0.29,
+    let invalid_mutators: [fn(&mut AppConfig); 14] = [
+        |c| c.display.diagonal_meters = 0.19,
         |c| c.display.opacity = 1.01,
         |c| c.display.opacity = f32::NAN,
         |c| c.input.grab_depth_speed = f32::INFINITY,
+        |c| c.input.grab_scale_speed = 0.49,
         |c| c.input.stick_deadzone = f32::NEG_INFINITY,
         |c| c.performance.input_fps = 29,
         |c| c.performance.capture_fps = 145,
         |c| c.performance.idle_fps = 31,
-        |c| c.keyboard.width_meters = 2.01,
+        |c| c.keyboard.width_meters = 3.01,
         |c| c.keyboard.tilt_degrees = -0.1,
+        |c| c.wrist.width_meters = 0.41,
         |c| c.wrist.battery_poll_sec = 61,
         |c| c.input.double_click_snap_radius_px = 51,
     ];

@@ -103,7 +103,7 @@ impl AppState {
         self.clear_mode_for_window(window_id, out);
         let count = self.monitor_layout.monitors.len();
         let next_idx = if count == 0 { 0 } else { index.min(count - 1) };
-        let diag = self.config.display.diagonal_meters;
+        let diag = self.effective_window_diagonal(window_id);
         let new_size = size_for_monitor(&self.monitor_layout, next_idx, diag);
         let Some(win) = self.window_mut(window_id) else {
             return;
