@@ -92,47 +92,63 @@ pub fn facing_hmd_rotation(overlay_pos: Vec3, hmd_pos: Vec3, fallback_rot: Quat)
     facing_hmd_rotation_with_up(overlay_pos, hmd_pos, Vec3::Y, fallback_rot)
 }
 
-/// Places an upright overlay `distance_meters` directly in front of the HMD's horizontal gaze.
+/// Extracts a right-handed orthonormal `(fwd, up, right)` basis from the HMD pose.
+///
+/// Returns `None` when the matrix is non-finite, singular, mirrored, or the
+/// extracted axes are degenerate.
+fn hmd_basis(hmd_pose: Affine3A) -> Option<(Vec3, Vec3, Vec3)> {
+    let det = hmd_pose.matrix3.determinant();
+    if !hmd_pose.matrix3.is_finite() || !det.is_finite() || det <= 1e-6 {
+        return None;
+    }
+    let fwd = try_normalize_gt(hmd_pose.transform_vector3(Vec3::NEG_Z), 1e-6)?;
+    let raw_up = try_normalize_gt(Vec3::from(hmd_pose.matrix3.y_axis), 1e-6)?;
+    let right = try_normalize_gt(fwd.cross(raw_up), 1e-6)?;
+    let up = try_normalize_gt(right.cross(fwd), 1e-6)?;
+    Some((fwd, up, right))
+}
+
+/// Places an overlay `distance_meters` in front of the HMD's gaze.
+///
+/// For level or upward gaze (`fwd.y >= 0`), the overlay faces the HMD with the
+/// HMD's pitch and roll fully preserved. For downward gaze (`fwd.y < 0`), the
+/// forward direction is clamped to horizontal (`0°` pitch) while HMD roll is
+/// preserved continuously across the `pitch = 0°` boundary.
 #[must_use]
 pub fn hmd_front_pose(hmd_pose: Affine3A, distance_meters: f32) -> Affine3A {
+    let dist = if distance_meters.is_finite() {
+        distance_meters.max(0.2)
+    } else {
+        1.5
+    };
     let raw_pos = Vec3::from(hmd_pose.translation);
     let hmd_pos = if raw_pos.is_finite() {
         raw_pos
     } else {
         Vec3::ZERO
     };
-    let raw_fwd = if hmd_pose.matrix3.is_finite() {
-        hmd_pose.transform_vector3(Vec3::NEG_Z)
+    let (fwd, up, right) = hmd_basis(hmd_pose).unwrap_or((Vec3::NEG_Z, Vec3::Y, Vec3::X));
+    let (target_fwd, x_axis, y_axis) = if fwd.y >= 0.0 {
+        (fwd, right, up)
     } else {
-        Vec3::NEG_Z
-    };
-    let horiz = Vec3::new(raw_fwd.x, 0.0, raw_fwd.z);
-    let fwd = if let Some(f) = try_normalize_gt(horiz, 1e-6) {
-        f
-    } else {
-        let axis = if raw_fwd.y < 0.0 {
-            Vec3::Y
+        let horiz = Vec3::new(fwd.x, 0.0, fwd.z);
+        let target_fwd = if let Some(f) = try_normalize_gt(horiz, 1e-6) {
+            f
         } else {
-            Vec3::NEG_Y
+            let projected = Vec3::new(up.x, 0.0, up.z);
+            try_normalize_gt(projected, 1e-6).unwrap_or(Vec3::NEG_Z)
         };
-        let projected = if hmd_pose.matrix3.is_finite() {
-            let v = hmd_pose.transform_vector3(axis);
-            Vec3::new(v.x, 0.0, v.z)
-        } else {
-            Vec3::ZERO
-        };
-        try_normalize_gt(projected, 1e-6).unwrap_or(Vec3::NEG_Z)
-    };
-    let z_axis = -fwd;
-    let x_axis = Vec3::Y.cross(z_axis).normalize();
-    let dist = if distance_meters.is_finite() {
-        distance_meters.max(0.2)
-    } else {
-        1.5
+        let lift = Quat::from_rotation_arc(fwd, target_fwd);
+        let lifted_up = lift * up;
+        let z_axis = -target_fwd;
+        let x_axis = try_normalize_gt(lifted_up.cross(z_axis), 1e-6)
+            .unwrap_or_else(|| Vec3::Y.cross(z_axis).normalize());
+        let y_axis = z_axis.cross(x_axis).normalize();
+        (target_fwd, x_axis, y_axis)
     };
     Affine3A::from_mat3_translation(
-        Mat3::from_cols(x_axis, Vec3::Y, z_axis),
-        hmd_pos + fwd * dist,
+        Mat3::from_cols(x_axis, y_axis, -target_fwd),
+        hmd_pos + target_fwd * dist,
     )
 }
 

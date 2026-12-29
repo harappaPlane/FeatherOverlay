@@ -97,12 +97,31 @@ fn diagonal_size_billboard_rigidity_and_poses() {
     }
     assert!(!math::compute_laser_visual(Vec3::ZERO, Vec3::NEG_Z, Vec3::Y, None).visible);
 
-    let pitched =
-        Affine3A::from_rotation_translation(Quat::from_rotation_x(0.7), Vec3::new(1.0, 1.7, 2.0));
+    let hmd_pos = Vec3::new(1.0, 1.7, 2.0);
+    let pitched = Affine3A::from_rotation_translation(Quat::from_rotation_x(0.7), hmd_pos);
     let front = math::hmd_front_pose(pitched, DEFAULT_OVERLAY_DISTANCE);
-    assert!(approx_eq(front.translation.y, 1.7, 1e-5));
     assert!(approx_eq(
-        (Vec3::from(front.translation) - Vec3::from(pitched.translation)).length(),
+        front.translation.y,
+        1.7 + DEFAULT_OVERLAY_DISTANCE * 0.7_f32.sin(),
+        1e-4
+    ));
+    let front_pos = Vec3::from(front.translation);
+    assert!(approx_eq(
+        (front_pos - hmd_pos).length(),
+        DEFAULT_OVERLAY_DISTANCE,
+        1e-4
+    ));
+    assert!(approx_eq(
+        Vec3::from(front.matrix3.z_axis).dot((hmd_pos - front_pos).normalize()),
+        1.0,
+        1e-4
+    ));
+
+    let down = Affine3A::from_rotation_translation(Quat::from_rotation_x(-0.7), hmd_pos);
+    let clamped = math::hmd_front_pose(down, DEFAULT_OVERLAY_DISTANCE);
+    assert!(approx_eq(clamped.translation.y, 1.7, 1e-5));
+    assert!(approx_eq(
+        (Vec3::from(clamped.translation) - hmd_pos).length(),
         DEFAULT_OVERLAY_DISTANCE,
         1e-4
     ));

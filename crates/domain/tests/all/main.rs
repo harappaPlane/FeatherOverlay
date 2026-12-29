@@ -13,6 +13,8 @@ mod desktop_bar_interaction_tests;
 mod desktop_bar_layout_tests;
 mod desktop_bar_occlusion_and_limit_tests;
 mod gather_picker_tests;
+mod gaze_center_spawn_tests;
+mod gaze_spawn_state_tests;
 mod geometry_and_scroll_edge_cases;
 mod grab_facing_hmd_tests;
 mod grab_hmd_roll_edge_tests;
