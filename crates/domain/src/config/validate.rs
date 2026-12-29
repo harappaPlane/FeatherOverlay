@@ -34,6 +34,7 @@ pub(super) fn validate_config(cfg: &AppConfig) -> Result<(), ConfigError> {
         ("input.haptics_intensity", i.haptics_intensity, 0.0, 1.0),
         ("keyboard.width_meters", k.width_meters, 0.3, 2.0),
         ("keyboard.tilt_degrees", k.tilt_degrees, 0.0, 60.0),
+        ("keyboard.haptics_intensity", k.haptics_intensity, 0.0, 1.0),
         ("ui.panel_opacity", u.panel_opacity, 0.3, 1.0),
         ("ui.border_strength", u.border_strength, 0.0, 2.0),
         ("wrist.width_meters", w.width_meters, 0.06, 0.25),

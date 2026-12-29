@@ -105,6 +105,7 @@ impl AppState {
             emit_pose(OverlayId::Keyboard, self.keyboard_pose, out);
             emit_width(OverlayId::Keyboard, self.effective_keyboard_width(), out);
             emit_vis(OverlayId::Keyboard, true, out);
+            out.push(AppCommand::RedrawKeyboardFull);
         } else {
             if matches!(
                 self.mode,

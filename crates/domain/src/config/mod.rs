@@ -120,6 +120,7 @@ pub struct KeyboardConfig {
     pub size: KeyboardSize,
     pub width_meters: f32,
     pub tilt_degrees: f32,
+    pub haptics_intensity: f32,
 }
 
 impl Default for KeyboardConfig {
@@ -129,6 +130,7 @@ impl Default for KeyboardConfig {
             size: KeyboardSize::Compact,
             width_meters: 0.8,
             tilt_degrees: 25.0,
+            haptics_intensity: 0.60,
         }
     }
 }
