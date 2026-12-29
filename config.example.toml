@@ -56,6 +56,6 @@ battery_poll_sec = 15            # Device battery poll interval (sec) [5 ..= 60]
 media_player_visible = false     # Show wrist media player capsule above clock
 
 [notifications]
-enabled = true                   # Receive Windows toast notifications (requires setup.bat registration)
+enabled = true                   # Receive Windows toast notifications (uses UserNotificationListener; allow in Windows Privacy > Notifications)
 haptics_intensity = 0.40         # Wrist controller haptic pulse on new Windows notification [0.0 ..= 1.0] (0.0 = off)
 blocked_apps = []                # Case-insensitive substring filter for app names or AUMIDs to ignore

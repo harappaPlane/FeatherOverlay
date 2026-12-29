@@ -9,9 +9,6 @@ use windows::UI::Notifications::Management::{
     UserNotificationListener, UserNotificationListenerAccessStatus,
 };
 use windows::UI::Notifications::UserNotificationChangedEventArgs;
-use windows::Win32::Foundation::{APPMODEL_ERROR_NO_PACKAGE, ERROR_INSUFFICIENT_BUFFER};
-use windows::Win32::Storage::Packaging::Appx::GetCurrentPackageFullName;
-use windows::core::PWSTR;
 
 use super::reconcile;
 use super::{FilterState, NotificationEvent, NotificationPayloadMap, WorkerCommand};
@@ -34,9 +31,6 @@ pub(crate) fn run_worker(
             return;
         }
     };
-    if !check_package_identity() {
-        return;
-    }
     let listener = match UserNotificationListener::Current() {
         Ok(listener) => listener,
         Err(err) => {
@@ -65,8 +59,8 @@ pub(crate) fn run_worker(
     let token = match listener.NotificationChanged(&handler) {
         Ok(token) => Some(token),
         Err(err) => {
-            log::warn!(
-                "[notify] NotificationChanged subscription failed ({err}); continuing with polling fallback"
+            log::info!(
+                "[notify] NotificationChanged subscription unavailable ({err}); using 2s polling"
             );
             None
         }
@@ -102,27 +96,6 @@ pub(crate) fn run_worker(
     {
         log::debug!("[notify] RemoveNotificationChanged failed during teardown: {err}");
     }
-}
-
-fn check_package_identity() -> bool {
-    let mut length = 0u32;
-    // SAFETY: `length` is a valid out-pointer and a null buffer is the documented
-    // way to query the required package full name length.
-    let result = unsafe { GetCurrentPackageFullName(&mut length, PWSTR::null()) };
-    if result == ERROR_INSUFFICIENT_BUFFER {
-        return true;
-    }
-    if result == APPMODEL_ERROR_NO_PACKAGE {
-        log::warn!(
-            "[notify] no package identity found; run setup.bat to register the sparse package"
-        );
-    } else {
-        log::warn!(
-            "[notify] GetCurrentPackageFullName failed (code {}); run setup.bat to register the sparse package",
-            result.0
-        );
-    }
-    false
 }
 
 fn request_access(

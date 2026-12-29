@@ -78,7 +78,7 @@ fn split_toast_texts_handles_zero_one_two_and_many_elements() {
 }
 
 #[test]
-fn notification_service_safe_fallback_without_package_identity() {
+fn notification_service_lifecycle_handles_filter_drain_dismiss_and_drop() {
     let service = NotificationService::new();
     let blocked: Arc<[String]> = Arc::from(vec!["discord".to_owned()]);
     service.set_filter(true, Arc::clone(&blocked));
@@ -91,8 +91,8 @@ fn notification_service_safe_fallback_without_package_identity() {
     assert_eq!(service.drain_events(&mut buf), 0);
     assert!(service.payload_snapshot().is_empty());
 
-    // Dismissing an unknown ID must not panic or hang.
-    service.dismiss(999_999);
+    // Dismissing a non-existent sentinel ID must not panic, hang, or touch real toasts.
+    service.dismiss(u32::MAX);
     assert_eq!(service.drain_events(&mut buf), 0);
 }
 
