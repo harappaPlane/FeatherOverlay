@@ -199,6 +199,15 @@ fn toast_drag_clamp_leaves_no_overscroll_debt() {
     rig.tick(rig.aim_px(180.0, 540.0, 1.0));
     assert_eq!(rig.state.wrist.toast_list.scroll_row(), 1);
     assert!(rig.has_hover_tick());
+    rig.tick(rig.aim_px(180.0, 540.0, 0.0));
+
+    // Single-tick jump > 16 steps (> 1280px) to bottom must also leave no debt.
+    rig.tick(rig.aim_px(180.0, 260.0, 1.0));
+    rig.tick(rig.aim_px(180.0, -1400.0, 1.0));
+    assert_eq!(rig.state.wrist.toast_list.scroll_row(), max_row);
+    rig.tick(rig.aim_px(180.0, -1320.0, 1.0));
+    assert_eq!(rig.state.wrist.toast_list.scroll_row(), max_row - 1);
+    assert!(rig.has_hover_tick());
 }
 
 #[test]
@@ -224,9 +233,9 @@ fn toast_buttons_keep_click_and_stick_scroll_coexists() {
     assert_eq!(rig.state.wrist.toast_list.scroll_row(), 2);
 
     rig.tick(rig.aim_px(180.0, 120.0, 1.0));
-    rig.tick(rig.aim_px(180.0, 202.0, 1.0));
+    rig.tick(rig.aim_px(180.0, 200.0, 1.0));
     assert_eq!(rig.state.wrist.toast_list.scroll_row(), 1);
-    rig.tick(rig.aim_px(180.0, 202.0, 0.0));
+    rig.tick(rig.aim_px(180.0, 200.0, 0.0));
 
     // Clear all button must still clear all without starting drag.
     rig.tick(rig.aim_px(346.0, 22.0, 1.0));
