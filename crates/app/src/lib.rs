@@ -7,7 +7,7 @@ pub mod runtime;
 pub mod theme_loader;
 pub mod ui_bridge;
 
-pub use command_executor::CommandExecutor;
+pub use command_executor::{CommandExecutor, haptic_pulse};
 pub use config_watcher::{
     ConfigLoadError, ConfigWatcher, DEFAULT_POLL_INTERVAL, RuntimeBundle, atomic_write_config,
     atomic_write_config_with_blocked, file_mtime, load_config_file, load_config_with_blocked,

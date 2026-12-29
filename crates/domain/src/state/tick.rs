@@ -36,6 +36,10 @@ impl AppState {
     ) {
         out.clear();
         self.sync_external_config(cfg, out);
+        let kb_layout = self.keyboard_layout();
+        let kb_visible = self.keyboard_visible;
+        self.keyboard
+            .sync_os_locks(kb_layout, input.keyboard_locks, kb_visible, out);
         self.update_pointer_filters(input);
         self.flush_dirty_window_layouts(out);
 
@@ -52,7 +56,7 @@ impl AppState {
         if matches!(self.mode, InteractionMode::Grabbing { .. }) {
             self.keyboard
                 .release_held_keys_and_hover(self.config.keyboard.layout, out);
-            self.step_active_grab(input, out);
+            self.step_active_grab(input, cur_trigger_down, out);
         } else if let Some(mode_hand) = self.active_modal_hand() {
             let non_kb_busy = hit_classify::non_keyboard_busy_hands(self);
             let (modal_laser, w_act) = self.step_active_modal(input, out);

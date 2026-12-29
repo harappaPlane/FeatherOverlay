@@ -3,6 +3,7 @@ use domain::{
 };
 
 use super::zero_alloc_base::run_base;
+use super::zero_alloc_grab_scale::run_grab_scale_scenarios;
 use super::zero_alloc_multi_window::run_multi_window_scenarios;
 use super::zero_alloc_wrist::run_wrist_scenarios;
 
@@ -32,6 +33,9 @@ pub struct Fired {
     pub radial_opened: usize,
     pub radial_sector_changed: usize,
     pub radial_confirmed: usize,
+    pub grab_scale_desktop: usize,
+    pub grab_scale_keyboard: usize,
+    pub grab_scale_wrist: usize,
 }
 
 impl Fired {
@@ -61,6 +65,9 @@ impl Fired {
             && self.radial_opened > 0
             && self.radial_sector_changed > 0
             && self.radial_confirmed > 0
+            && self.grab_scale_desktop > 0
+            && self.grab_scale_keyboard > 0
+            && self.grab_scale_wrist > 0
     }
 }
 
@@ -114,6 +121,7 @@ pub fn run_simulation(
         &mut now_ms,
         &mut fired,
     );
+    run_grab_scale_scenarios(cfg, state, cmds, wrist_left, &mut now_ms, &mut fired);
     run_wrist_scenarios(
         cfg,
         state,

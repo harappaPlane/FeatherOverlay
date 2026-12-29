@@ -10,11 +10,13 @@ fn clamp_intensity(value: f32) -> f32 {
 }
 
 /// Computes `(duration_secs, frequency_hz, amplitude)` for a haptic pulse.
-pub(super) fn haptic_pulse(kind: HapticKind, state: &AppState) -> (f32, f32, f32) {
+#[must_use]
+pub fn haptic_pulse(kind: HapticKind, state: &AppState) -> (f32, f32, f32) {
     let cfg = &state.config;
     let (duration, frequency, base_amp, intensity) = match kind {
         HapticKind::HoverTick => (0.004, 200.0, 0.10, cfg.input.haptics_intensity),
-        HapticKind::KeyPress => (0.040, 160.0, 0.95, cfg.input.haptics_intensity),
+        HapticKind::KeyboardHoverTick => (0.004, 200.0, 0.10, cfg.keyboard.haptics_intensity),
+        HapticKind::KeyPress => (0.040, 160.0, 0.95, cfg.keyboard.haptics_intensity),
         HapticKind::ButtonConfirm => (0.035, 140.0, 0.85, cfg.input.haptics_intensity),
         HapticKind::Notification => (0.060, 150.0, 1.0, cfg.notifications.haptics_intensity),
     };

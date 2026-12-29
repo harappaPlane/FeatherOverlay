@@ -42,12 +42,12 @@ fn keyboard_layouts_bounds_non_overlap_and_extended_scancodes() {
         assert!(layout.hit_test(Vec2::new(0.5, f32::NAN)).is_none());
 
         let expected = [
-            ("Ins", 0x52_u16, true),
-            ("Del", 0x53, true),
-            ("Home", 0x47, true),
-            ("End", 0x4F, true),
-            ("PgUp", 0x49, true),
-            ("PgDn", 0x51, true),
+            ("INS", 0x52_u16, true),
+            ("DEL", 0x53, true),
+            ("HOME", 0x47, true),
+            ("END", 0x4F, true),
+            ("PGUP", 0x49, true),
+            ("PGDN", 0x51, true),
             ("↑", 0x48, true),
             ("↓", 0x50, true),
             ("←", 0x4B, true),
@@ -57,17 +57,21 @@ fn keyboard_layouts_bounds_non_overlap_and_extended_scancodes() {
             ("Ctrl", 0x1D, false),
             ("Alt", 0x38, false),
             ("Shift", 0x2A, false),
-            ("Enter", 0x1C, false),
             ("Esc", 0x01, false),
         ];
         for (label, scancode, ext) in expected {
             let found = keys
                 .iter()
                 .find(|k| k.label == label)
-                .expect("expected key");
+                .unwrap_or_else(|| panic!("expected key {label}"));
             assert_eq!(found.scancode, scancode);
             assert_eq!(found.extended, ext);
         }
+        let enter = keys
+            .iter()
+            .find(|k| k.label == "Enter" && !k.extended)
+            .expect("expected main Enter key");
+        assert_eq!(enter.scancode, 0x1C);
         assert!(
             keys.iter()
                 .any(|k| k.kind == KeyKind::ImeToggle && k.scancode == 0x29 && !k.extended)
@@ -149,13 +153,14 @@ fn wrist_gaze_hysteresis_hit_tests_and_quick_settings() {
     assert!((cfg.display.diagonal_meters - 1.48).abs() < 1e-5);
     assert!(apply_qs(WristButtonAction::AdjustDiagonal(-1), &mut cfg));
     assert!((cfg.display.diagonal_meters - 1.38).abs() < 1e-5);
-    cfg.display.diagonal_meters = 0.35;
+    cfg.display.diagonal_meters = 0.25;
     assert!(apply_qs(WristButtonAction::AdjustDiagonal(-1), &mut cfg));
-    assert_eq!(cfg.display.diagonal_meters, 0.3);
+    assert_eq!(cfg.display.diagonal_meters, 0.2);
     assert!(!apply_qs(WristButtonAction::AdjustDiagonal(-1), &mut cfg));
-    cfg.display.diagonal_meters = 5.0;
+    cfg.display.diagonal_meters = 9.95;
+    assert!(apply_qs(WristButtonAction::AdjustDiagonal(1), &mut cfg));
+    assert_eq!(cfg.display.diagonal_meters, 10.0);
     assert!(!apply_qs(WristButtonAction::AdjustDiagonal(1), &mut cfg));
-    assert_eq!(cfg.display.diagonal_meters, 5.0);
     cfg.display.diagonal_meters = f32::NAN;
     assert!(!apply_qs(WristButtonAction::AdjustDiagonal(1), &mut cfg));
 

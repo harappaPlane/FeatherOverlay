@@ -119,11 +119,11 @@ fn two_hand_rollover_supports_lifo_fifo_and_per_hand_hover_haptics() {
     state.tick(&wrist_frame(t, left_a, right_s), &cfg, &mut cmds);
     assert!(cmds.contains(&AppCommand::TriggerHaptic {
         hand: Hand::Left,
-        kind: HapticKind::HoverTick,
+        kind: HapticKind::KeyboardHoverTick,
     }));
     assert!(cmds.contains(&AppCommand::TriggerHaptic {
         hand: Hand::Right,
-        kind: HapticKind::HoverTick,
+        kind: HapticKind::KeyboardHoverTick,
     }));
     assert_eq!(
         state.keyboard.key_visual_state(a_id),

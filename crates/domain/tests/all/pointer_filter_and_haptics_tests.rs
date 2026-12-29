@@ -123,8 +123,8 @@ fn keyboard_hover_press_and_desktop_click_emit_haptics() {
     let mut on_a = aim_key(&state);
     state.tick(&frame(20, on_a), &cfg, &mut cmds);
     assert!(
-        has_haptic(&cmds, HapticKind::HoverTick),
-        "hover tick missing"
+        has_haptic(&cmds, HapticKind::KeyboardHoverTick),
+        "keyboard hover tick missing"
     );
     on_a.trigger_value = 0.9;
     state.tick(&frame(30, on_a), &cfg, &mut cmds);
@@ -149,6 +149,7 @@ fn haptics_disabled_or_zero_intensity_suppresses_all_trigger_haptic() {
         let mut cfg = base_cfg();
         cfg.input.haptics_enabled = enabled;
         cfg.input.haptics_intensity = intensity;
+        cfg.keyboard.haptics_intensity = intensity;
         let (mut state, mut cmds) = (AppState::new(cfg, single_monitor()), new_command_buffer());
         common::ensure_window_zero(&mut state, &mut cmds);
         open_keyboard(&mut state, &cfg, &mut cmds);

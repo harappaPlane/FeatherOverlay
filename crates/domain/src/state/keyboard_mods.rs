@@ -1,4 +1,4 @@
-use crate::commands::CommandBuffer;
+use crate::commands::{AppCommand, CommandBuffer};
 use crate::keyboard_layout::{KeyDef, ModKey};
 use crate::types::{Hand, KeyVisualState};
 
@@ -41,6 +41,7 @@ impl KeyboardState {
         key: &KeyDef,
         out: &mut CommandBuffer,
     ) {
+        let was_shift = self.is_shift_active();
         let slot = self.mod_slot_mut(mod_key);
         if slot.held_by.is_some_and(|h| h != hand) {
             // Do not advance the Sticky cycle or emit duplicate KEYDOWN while the other hand holds it.
@@ -75,6 +76,9 @@ impl KeyboardState {
                 emit_redraw(rel_idx, KeyVisualState::Normal, out);
             }
         }
+        if was_shift != self.is_shift_active() {
+            out.push(AppCommand::RedrawKeyboardFull);
+        }
     }
 
     pub(super) fn finish_modifier_hold(
@@ -84,6 +88,7 @@ impl KeyboardState {
         other_holds: bool,
         out: &mut CommandBuffer,
     ) -> Option<u8> {
+        let was_shift = self.is_shift_active();
         let slot = self.mod_slot_mut(mod_key);
         if slot.held_by != Some(hand) {
             return None;
@@ -94,17 +99,22 @@ impl KeyboardState {
         }
         let was_chord_used = slot.chord_used;
         Self::reset_slot_hold(slot);
+        let mut released_idx = None;
         if was_chord_used && slot.state == StickyState::OneShot {
             slot.state = StickyState::Off;
             if let Some((idx, sc, ext)) = slot.active.take() {
                 emit_key(sc, ext, false, out);
-                return Some(idx);
+                released_idx = Some(idx);
             }
         }
-        None
+        if was_shift != self.is_shift_active() {
+            out.push(AppCommand::RedrawKeyboardFull);
+        }
+        released_idx
     }
 
     pub(super) fn release_oneshot_modifiers(&mut self, out: &mut CommandBuffer) {
+        let was_shift = self.is_shift_active();
         let mut released = [None::<u8>; 4];
         let mut count = 0usize;
         for slot in [
@@ -125,6 +135,9 @@ impl KeyboardState {
         }
         for idx in released[..count].iter().flatten().copied() {
             emit_redraw(idx, self.key_visual_state(idx), out);
+        }
+        if was_shift != self.is_shift_active() {
+            out.push(AppCommand::RedrawKeyboardFull);
         }
     }
 }

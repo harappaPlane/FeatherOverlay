@@ -4,6 +4,8 @@ mod haptics;
 mod log_helpers;
 mod satellites;
 
+pub use haptics::haptic_pulse;
+
 use domain::{
     AppState, KeyboardLayoutKind, KeyboardSize, MAX_DESKTOP_WINDOWS, Rgba8, ThemePalette, WindowId,
 };
@@ -61,6 +63,15 @@ impl CommandExecutor {
         if let Err(err) = overlays.set_laser_color(color) {
             log::warn!("[overlay] set_laser_color failed: {err}");
         }
+    }
+
+    /// Syncs cached visual modifier and OS lock state for the keyboard renderer.
+    pub fn sync_keyboard_modifiers_for_state(&mut self, state: &AppState) {
+        self.ui_bridge.sync_keyboard_modifiers(
+            state.keyboard.is_shift_active(),
+            state.keyboard.os_locks.caps_lock,
+            state.keyboard.os_locks,
+        );
     }
 
     /// Re-renders and uploads the virtual keyboard for the active theme palette.

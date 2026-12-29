@@ -4,6 +4,8 @@ pub mod bar_step;
 mod click;
 mod gather;
 pub mod grab;
+mod grab_scale;
+mod grab_scale_apply;
 mod grab_step;
 mod hand_switch;
 mod helpers;
@@ -11,6 +13,7 @@ mod hit_classify;
 mod interaction;
 mod interaction_choice;
 pub mod keyboard;
+mod keyboard_locks;
 mod keyboard_mods;
 mod keyboard_release;
 mod keyboard_step;
@@ -42,7 +45,6 @@ mod wrist_satellites;
 mod wrist_scroll;
 mod wrist_step;
 mod wrist_toast_interact;
-
 use glam::{Affine3A, Vec3};
 
 use crate::config::AppConfig;
@@ -53,10 +55,10 @@ use crate::types::{
 };
 use crate::wrist::WristState;
 
+pub use self::grab_scale::GrabScaleState;
 pub use self::keyboard::KeyboardState;
 pub use self::mode::{DesktopWindowState, InteractionMode};
 pub use self::pointer::PointerState;
-
 /// Pure deterministic core state updated once per frame via [`AppState::tick`].
 #[derive(Debug, Clone, PartialEq)]
 pub struct AppState {
@@ -79,6 +81,7 @@ pub struct AppState {
     prev_actions_sampled: [bool; 2],
     trigger_rearm: [bool; 2],
     grab_rearm: [bool; 2],
+    pub(super) grab_scale_rearm: bool,
     pub pointer: PointerState,
     pub keyboard: KeyboardState,
     pub wrist: WristState,
@@ -116,6 +119,7 @@ impl AppState {
             prev_actions_sampled: [true, true],
             trigger_rearm: [false; 2],
             grab_rearm: [false; 2],
+            grab_scale_rearm: false,
             pointer: PointerState::default(),
             keyboard: KeyboardState::default(),
             wrist,

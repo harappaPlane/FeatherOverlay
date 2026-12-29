@@ -1,6 +1,7 @@
 use glam::Vec3;
 
-use crate::commands::{CommandBuffer, emit_haptic};
+use crate::commands::{CommandBuffer, emit_keyboard_haptic};
+use crate::keyboard_layout::KeyKind;
 use crate::math;
 use crate::types::{FrameInput, Hand, HapticKind, LaserVisual};
 
@@ -37,7 +38,9 @@ pub(super) fn step_keyboard_hands(
         };
         let Some(hit) = kb_hit else {
             if state.keyboard.pressed_keys[hi].is_some() {
-                state.keyboard.release_key_for_hand(hand, layout_kind, out);
+                state
+                    .keyboard
+                    .release_key_for_hand_in_layout(hand, kb_layout, out);
             }
             state
                 .keyboard
@@ -48,7 +51,9 @@ pub(super) fn step_keyboard_hands(
         kb_active[hi] = true;
         if let Some(pk) = state.keyboard.pressed_keys[hi] {
             if !trigger_down[hi] {
-                state.keyboard.release_key_for_hand(hand, layout_kind, out);
+                state
+                    .keyboard
+                    .release_key_for_hand_in_layout(hand, kb_layout, out);
                 state
                     .keyboard
                     .update_hover_for_hand(hand, kb_layout, Some(hit.uv), out);
@@ -58,7 +63,9 @@ pub(super) fn step_keyboard_hands(
                     if state.keyboard.hovered_keys[hi] == Some(pk.key_idx) {
                         state.keyboard.hovered_keys[hi] = None;
                     }
-                    state.keyboard.release_key_for_hand(hand, layout_kind, out);
+                    state
+                        .keyboard
+                        .release_key_for_hand_in_layout(hand, kb_layout, out);
                     state
                         .keyboard
                         .update_hover_for_hand(hand, kb_layout, Some(hit.uv), out);
@@ -72,15 +79,23 @@ pub(super) fn step_keyboard_hands(
             if prev_hovered != state.keyboard.hovered_keys[hi]
                 && state.keyboard.hovered_keys[hi].is_some()
             {
-                emit_haptic(state, hand, HapticKind::HoverTick, out);
+                emit_keyboard_haptic(state, hand, HapticKind::KeyboardHoverTick, out);
             }
             if trigger_rising[hi] {
                 state.close_popover();
                 if let Some((_, key_def)) = kb_layout.hit_test(hit.uv) {
+                    if key_def.kind == KeyKind::CloseKeyboard {
+                        emit_keyboard_haptic(state, hand, HapticKind::KeyPress, out);
+                        state.set_keyboard_visible(false, out);
+                        let ctrl = state.controller(input, hand);
+                        let (origin, dir) = state.controller_ray_for(hand, ctrl);
+                        lasers[hi] = math::compute_laser_visual(origin, dir, hmd_pos, Some(hit));
+                        break;
+                    }
                     state
                         .keyboard
                         .press_key_for_hand(hand, key_def, layout_kind, out);
-                    emit_haptic(state, hand, HapticKind::KeyPress, out);
+                    emit_keyboard_haptic(state, hand, HapticKind::KeyPress, out);
                 }
             }
         }

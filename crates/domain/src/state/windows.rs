@@ -36,6 +36,12 @@ pub(super) fn size_for_monitor(
 }
 
 impl AppState {
+    pub(super) fn effective_window_diagonal(&self, id: WindowId) -> f32 {
+        self.window(id)
+            .and_then(|w| w.custom_diagonal_meters)
+            .unwrap_or(self.config.display.diagonal_meters)
+    }
+
     pub(super) fn first_window_id(&self) -> Option<WindowId> {
         self.windows.iter().flatten().next().map(|w| w.id)
     }
@@ -108,6 +114,7 @@ impl AppState {
             pose,
             bar_pose,
             size,
+            custom_diagonal_meters: None,
             pre_gather_pose: None,
             bar: DesktopBarState::default(),
         });
@@ -174,6 +181,7 @@ impl AppState {
                     ..
                 }
             ) {
+                self.flush_keyboard_scale_save(out);
                 self.mode = InteractionMode::Hidden;
                 self.high_priority_hands = [false; 2];
             }

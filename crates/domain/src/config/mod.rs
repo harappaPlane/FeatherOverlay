@@ -78,6 +78,7 @@ pub struct InputConfig {
     pub scroll_sensitivity: f32,
     pub stick_deadzone: f32,
     pub grab_depth_speed: f32,
+    pub grab_scale_speed: f32,
     pub grab_min_distance: f32,
     pub grab_max_distance: f32,
     pub grab_smoothing: f32,
@@ -99,6 +100,7 @@ impl Default for InputConfig {
             scroll_sensitivity: 1.0,
             stick_deadzone: 0.15,
             grab_depth_speed: 1.2,
+            grab_scale_speed: 2.0,
             grab_min_distance: 0.3,
             grab_max_distance: 4.0,
             grab_smoothing: 0.65,
@@ -120,6 +122,7 @@ pub struct KeyboardConfig {
     pub size: KeyboardSize,
     pub width_meters: f32,
     pub tilt_degrees: f32,
+    pub haptics_intensity: f32,
 }
 
 impl Default for KeyboardConfig {
@@ -129,6 +132,7 @@ impl Default for KeyboardConfig {
             size: KeyboardSize::Compact,
             width_meters: 0.8,
             tilt_degrees: 25.0,
+            haptics_intensity: 0.60,
         }
     }
 }

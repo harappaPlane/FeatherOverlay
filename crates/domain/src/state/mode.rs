@@ -3,6 +3,8 @@ use glam::{Affine3A, Quat, Vec2, Vec3};
 use crate::desktop_bar::{DesktopBarState, alpha_to_opacity_percent};
 use crate::types::{DesktopBarAction, Hand, MouseBtn, OverlayId, WindowId, WristButtonAction};
 
+use super::grab_scale::GrabScaleState;
+
 /// Per-window state for a single desktop overlay and its attached control bar.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct DesktopWindowState {
@@ -14,6 +16,7 @@ pub struct DesktopWindowState {
     pub pose: Affine3A,
     pub bar_pose: Affine3A,
     pub size: (f32, f32),
+    pub custom_diagonal_meters: Option<f32>,
     pub pre_gather_pose: Option<Affine3A>,
     pub bar: DesktopBarState,
 }
@@ -52,6 +55,7 @@ pub enum InteractionMode {
         local_rot: Quat,
         current_dist: f32,
         smoothed_pose: Affine3A,
+        scale: Option<GrabScaleState>,
     },
     WristInteracting {
         hand: Hand,

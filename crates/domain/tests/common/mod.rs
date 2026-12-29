@@ -1,6 +1,7 @@
 #![allow(dead_code)]
 
 pub mod bar_sim;
+pub mod gaze_spawn_support;
 pub mod hand_switch_support;
 pub mod language_wire;
 pub mod pointer_haptics_support;
@@ -8,6 +9,8 @@ pub mod radial_sim;
 pub mod satellite_support;
 pub mod sim;
 pub mod zero_alloc_base;
+pub mod zero_alloc_grab_scale;
+pub mod zero_alloc_grab_scale_kb_wrist;
 pub mod zero_alloc_multi_window;
 pub mod zero_alloc_radial;
 pub mod zero_alloc_satellites;
@@ -31,15 +34,12 @@ fn rect(left: i32, width: i32, height: i32, is_primary: bool) -> MonitorRect {
         is_primary,
     }
 }
-
 pub fn single_monitor() -> MonitorLayout {
     MonitorLayout::from_monitors(&[rect(0, 1920, 1080, true)])
 }
-
 pub fn dual_monitors() -> MonitorLayout {
     MonitorLayout::from_monitors(&[rect(0, 1920, 1080, true), rect(1920, 1080, 1920, false)])
 }
-
 pub fn frame(now_ms: u64, right: ControllerSample) -> FrameInput {
     FrameInput {
         now_ms,
@@ -50,7 +50,6 @@ pub fn frame(now_ms: u64, right: ControllerSample) -> FrameInput {
         ..Default::default()
     }
 }
-
 pub fn wrist_frame(now_ms: u64, left: ControllerSample, right: ControllerSample) -> FrameInput {
     FrameInput {
         now_ms,
@@ -60,7 +59,6 @@ pub fn wrist_frame(now_ms: u64, left: ControllerSample, right: ControllerSample)
         ..Default::default()
     }
 }
-
 pub fn ensure_window_zero(state: &mut AppState, cmds: &mut domain::CommandBuffer) -> u8 {
     if let Some(w) = state.window(0) {
         return w.id;
@@ -69,7 +67,6 @@ pub fn ensure_window_zero(state: &mut AppState, cmds: &mut domain::CommandBuffer
         .add_window(Affine3A::IDENTITY, cmds)
         .expect("spawn window 0")
 }
-
 pub fn ray_aimed_at_desktop(state: &AppState, uv: Vec2) -> ControllerSample {
     let win = state.window(0).expect("window 0 must exist");
     let (w, h) = win.size;
@@ -83,7 +80,6 @@ pub fn ray_aimed_at_desktop(state: &AppState, uv: Vec2) -> ControllerSample {
         ..Default::default()
     }
 }
-
 pub fn aim_at_keyboard_key(
     state: &AppState,
     kind: KeyboardLayoutKind,
@@ -110,7 +106,6 @@ pub fn aim_at_keyboard_key(
         ..Default::default()
     }
 }
-
 pub fn wrist_cfg_zero_offset() -> AppConfig {
     let mut cfg = AppConfig::default();
     cfg.input.pointer_smoothing = 0.0;
@@ -118,7 +113,6 @@ pub fn wrist_cfg_zero_offset() -> AppConfig {
     cfg.wrist.rotation_x_deg = 0.0;
     cfg
 }
-
 pub fn wrist_left_facing_hmd() -> ControllerSample {
     ControllerSample {
         valid: true,
@@ -126,7 +120,6 @@ pub fn wrist_left_facing_hmd() -> ControllerSample {
         ..Default::default()
     }
 }
-
 pub fn ray_missing_all() -> ControllerSample {
     ControllerSample {
         valid: true,
@@ -134,7 +127,6 @@ pub fn ray_missing_all() -> ControllerSample {
         ..Default::default()
     }
 }
-
 pub fn aim_at_wrist_uv(wrist_world: Affine3A, cfg: &AppConfig, uv: Vec2) -> ControllerSample {
     let w = cfg.wrist.width_meters;
     let h = w / domain::WRIST_ASPECT_RATIO;
@@ -146,7 +138,6 @@ pub fn aim_at_wrist_uv(wrist_world: Affine3A, cfg: &AppConfig, uv: Vec2) -> Cont
         ..Default::default()
     }
 }
-
 pub fn aim_at_wrist_button(
     wrist_world: Affine3A,
     cfg: &AppConfig,
@@ -158,7 +149,6 @@ pub fn aim_at_wrist_button(
     let uv = Vec2::new((btn.u_min + btn.u_max) * 0.5, (btn.v_min + btn.v_max) * 0.5);
     aim_at_wrist_uv(wrist_world, cfg, uv)
 }
-
 pub fn tap_wrist_button(
     state: &mut AppState,
     cfg: &AppConfig,
@@ -185,7 +175,6 @@ pub fn tap_wrist_button(
     }
     recorded
 }
-
 pub fn tap_keyboard(
     state: &mut AppState,
     cfg: &AppConfig,

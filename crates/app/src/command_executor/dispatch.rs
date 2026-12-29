@@ -138,7 +138,19 @@ impl CommandExecutor {
                     key_state,
                 );
             }
+            AppCommand::RedrawKeyboardFull => {
+                self.ui_bridge.render_and_upload_keyboard_full_for_state(
+                    ctx.capture_hub.d3d(),
+                    ctx.overlays,
+                    ctx.state,
+                );
+            }
             AppCommand::SetKeyboardLayout { kind, size } => {
+                self.ui_bridge.sync_keyboard_modifiers(
+                    ctx.state.keyboard.is_shift_active(),
+                    ctx.state.keyboard.os_locks.caps_lock,
+                    ctx.state.keyboard.os_locks,
+                );
                 self.ui_bridge.set_keyboard_layout(
                     ctx.capture_hub.d3d(),
                     ctx.overlays,

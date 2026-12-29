@@ -1,4 +1,4 @@
-use crate::commands::CommandBuffer;
+use crate::commands::{AppCommand, CommandBuffer};
 use crate::keyboard_layout::KeyKind;
 use crate::types::{Hand, KeyVisualState, KeyboardLayoutKind};
 
@@ -24,6 +24,7 @@ impl KeyboardState {
         layout_kind: KeyboardLayoutKind,
         out: &mut CommandBuffer,
     ) {
+        let was_shift = self.is_shift_active();
         let held_oneshot = [
             self.shift.state == StickyState::OneShot && self.shift.held_by.is_some(),
             self.ctrl.state == StickyState::OneShot && self.ctrl.held_by.is_some(),
@@ -60,6 +61,9 @@ impl KeyboardState {
                 emit_redraw(prev, self.key_visual_state(prev), out);
             }
         }
+        if was_shift != self.is_shift_active() {
+            out.push(AppCommand::RedrawKeyboardFull);
+        }
     }
 
     fn release_all_inner(
@@ -68,6 +72,7 @@ impl KeyboardState {
         redraw: bool,
         out: &mut CommandBuffer,
     ) {
+        let was_shift = self.is_shift_active();
         let prev_hovered = [self.hovered_keys[0].take(), self.hovered_keys[1].take()];
         let mut redrawn = [None::<u8>; 8];
         let mut count = 0usize;
@@ -96,7 +101,7 @@ impl KeyboardState {
         let mut released_sc_count = 0usize;
         for slot in &mut self.pressed_keys {
             if let Some(pk) = slot.take() {
-                let is_held_sc = matches!(pk.kind, KeyKind::Normal)
+                let is_held_sc = matches!(pk.kind, KeyKind::Normal | KeyKind::Lock(_))
                     || (matches!(pk.kind, KeyKind::ImeToggle)
                         && layout_kind == KeyboardLayoutKind::Jis);
                 if is_held_sc {
@@ -112,6 +117,9 @@ impl KeyboardState {
         }
         for prev in prev_hovered.into_iter().flatten() {
             push_redraw(prev, out);
+        }
+        if redraw && was_shift {
+            out.push(AppCommand::RedrawKeyboardFull);
         }
     }
 }

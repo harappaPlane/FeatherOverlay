@@ -2,7 +2,8 @@ use domain::{
     BORDER_WIDTH_PX, KEY_RADIUS_PX, KeyDef, KeyKind, KeyVisualState, Rgba8, ThemePalette,
 };
 
-use crate::{DirtyRect, FontCache, FontRole, GlassSurface, RectF};
+use super::content::{self, KeyTextStyle};
+use crate::{DirtyRect, FontCache, GlassSurface, RectF};
 
 const ONESHOT_DOT_RADIUS_PX: f32 = 3.0;
 const ONESHOT_DOT_INSET_PX: f32 = 7.5;
@@ -11,14 +12,6 @@ fn is_function_key(key: &KeyDef) -> bool {
     !matches!(key.kind, KeyKind::Normal)
         || key.label.chars().count() > 1
         || matches!(key.label, "↑" | "↓" | "←" | "→")
-}
-
-fn display_label(raw: &'static str) -> &'static str {
-    match raw {
-        "かな" => "Kana",
-        "¥" => "\\",
-        _ => raw,
-    }
 }
 
 fn key_colors(
@@ -60,7 +53,7 @@ fn key_colors(
             palette.text_secondary,
             shadow,
         ),
-        KeyVisualState::OneShot => (
+        KeyVisualState::OneShot | KeyVisualState::ToggleActive => (
             palette.surface_muted,
             Some((palette.accent, BORDER_WIDTH_PX.max(1.5))),
             palette.text_primary,
@@ -77,22 +70,13 @@ fn key_colors(
     }
 }
 
-fn label_font_px(text: &str, key_h: f32) -> f32 {
-    let base: f32 = match text.chars().count() {
-        0..=1 => 16.0,
-        2..=3 => 13.5,
-        4..=5 => 12.0,
-        _ => 11.0,
-    };
-    base.min((key_h * 0.42).max(10.0))
-}
-
 /// Draws a single virtual keyboard keycap onto `surface.work`.
 pub(super) fn draw_key_cap(
     surface: &mut GlassSurface,
     key: &KeyDef,
     rect: DirtyRect,
     state: KeyVisualState,
+    modifiers: (bool, bool),
     palette: &ThemePalette,
     fonts: &mut FontCache,
 ) {
@@ -111,48 +95,10 @@ pub(super) fn draw_key_cap(
         surface.draw_circle(cx, cy, ONESHOT_DOT_RADIUS_PX, palette.accent);
     }
 
-    let raw_label = display_label(key.label);
-    let raw_shift = display_label(key.shift_label);
-    let is_alpha = raw_label.len() == 1
-        && raw_label.as_bytes()[0].is_ascii_lowercase()
-        && raw_shift.len() == 1
-        && raw_shift.as_bytes()[0].is_ascii_uppercase();
-
-    let primary = if is_alpha { raw_shift } else { raw_label };
-    let show_sub = !is_alpha && !raw_shift.is_empty() && raw_shift != raw_label;
-
-    let main_px = label_font_px(primary, rf.height);
-    let main_w = fonts.measure_text(FontRole::UiMedium, main_px, primary);
-    let main_x = rf.x + (rf.width - main_w) * 0.5;
-    let main_baseline = if show_sub {
-        rf.y + rf.height * 0.72
-    } else {
-        rf.y + rf.height * 0.5 + main_px * 0.34
-    };
-    surface.draw_text(
-        fonts,
-        FontRole::UiMedium,
-        main_px,
-        primary,
-        main_x,
-        main_baseline,
-        text_color,
+    let style = KeyTextStyle {
+        primary: text_color,
+        secondary: sub_color,
         shadow,
-    );
-
-    if show_sub {
-        let sub_px = (main_px * 0.72).clamp(9.5, 11.5);
-        let sub_x = rf.x + 6.0;
-        let sub_y = rf.y + sub_px + 4.0;
-        surface.draw_text(
-            fonts,
-            FontRole::UiRegular,
-            sub_px,
-            raw_shift,
-            sub_x,
-            sub_y,
-            sub_color,
-            None,
-        );
-    }
+    };
+    content::draw_key_content(surface, key, rf, modifiers, style, fonts);
 }

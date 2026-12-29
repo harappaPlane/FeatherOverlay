@@ -8,7 +8,7 @@ pub mod us_min;
 
 use glam::Vec2;
 
-use self::builder::make_key;
+use self::builder::{make_close_key, make_key};
 use crate::types::{KeyboardLayoutKind, KeyboardSize};
 
 /// Sticky modifier key identity.
@@ -20,12 +20,24 @@ pub enum ModKey {
     Win,
 }
 
+/// OS toggle lock key identity.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum LockKey {
+    CapsLock,
+    NumLock,
+    ScrollLock,
+}
+
 /// Functional category of a key on the VR keyboard.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum KeyKind {
     Normal,
     Modifier(ModKey),
     ImeToggle,
+    Lock(LockKey),
+    ShortcutCopy,
+    ShortcutPaste,
+    CloseKeyboard,
 }
 
 /// Static key definition using normalized UV bounds `[0, 1]^2` and IBM PC Set 1 scancodes.
@@ -43,8 +55,11 @@ pub struct KeyDef {
     pub kind: KeyKind,
 }
 
-/// Default keyboard aspect ratio (`Compact` preset: `1152 / 360 = 3.2`).
-pub const KEYBOARD_ASPECT_RATIO: f32 = 1152.0 / 360.0;
+/// Height in pixels reserved for the keyboard header row (close button).
+pub const KEYBOARD_HEADER_HEIGHT_PX: f32 = 40.0;
+
+/// Default keyboard aspect ratio (`Compact` preset: `1184 / 424`).
+pub const KEYBOARD_ASPECT_RATIO: f32 = 1184.0 / 424.0;
 
 /// Static preset metadata and key table for a `(KeyboardLayoutKind, KeyboardSize)` pair.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -62,9 +77,9 @@ impl LayoutSpec {
     #[must_use]
     pub const fn for_preset(kind: KeyboardLayoutKind, size: KeyboardSize) -> Self {
         let (width_px, height_px, width_scale) = match size {
-            KeyboardSize::Minimum => (960, 320, 0.85),
-            KeyboardSize::Compact => (1152, 360, 1.0),
-            KeyboardSize::FullSize => (1280, 432, 1.12),
+            KeyboardSize::Minimum => (1120, 424, 0.95),
+            KeyboardSize::Compact => (1184, 424, 1.00),
+            KeyboardSize::FullSize => (1464, 424, 1.24),
         };
         let keys = match (kind, size) {
             (KeyboardLayoutKind::Jis, KeyboardSize::Minimum) => jis_min::KEYS,

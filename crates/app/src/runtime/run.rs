@@ -10,9 +10,10 @@ use super::args::{AppError, CliOptions};
 use super::ctrl_c::{
     ShutdownCompleteGuard, install_ctrl_handler, is_stop_requested, reset_stop_flag,
 };
+use super::frame_poll_input::FramePollInput;
 use super::loop_helpers::{
-    FramePollInput, poll_input_and_tick, poll_monitors_and_recover, record_and_log_perf,
-    sleep_for_remaining, sync_theme_if_changed,
+    poll_input_and_tick, poll_monitors_and_recover, record_and_log_perf, sleep_for_remaining,
+    sync_theme_if_changed,
 };
 use super::notif_sync::{drain_notification_events, sync_notification_filter};
 use super::recovery;

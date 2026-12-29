@@ -54,7 +54,7 @@ fn domain_size_change_commands_drive_keyboard_render_and_bgra_subregion_upload()
     let mut fonts = FontCache::new();
     let palette = ThemePalette::builtin("midnight", &UiConfig::default()).expect("midnight");
     let mut renderer = KeyboardRenderer::new(cfg.keyboard.layout, cfg.keyboard.size);
-    let mut scratch = vec![0u8; 1280 * 620 * 4];
+    let mut scratch = vec![0u8; 1464 * 424 * 4];
 
     let targets = [
         (KeyboardLayoutKind::Us, KeyboardSize::FullSize),
@@ -86,8 +86,14 @@ fn domain_size_change_commands_drive_keyboard_render_and_bgra_subregion_upload()
             {
                 assert_eq!((cmd_kind, cmd_size), (kind, size));
                 let spec = LayoutSpec::for_preset(cmd_kind, cmd_size);
+                let expected_dims = match cmd_size {
+                    KeyboardSize::Minimum => (1120, 424),
+                    KeyboardSize::Compact => (1184, 424),
+                    KeyboardSize::FullSize => (1464, 424),
+                };
+                assert_eq!(spec.dimensions(), expected_dims);
                 let out = renderer.set_layout(cmd_kind, cmd_size, &palette, &mut fonts);
-                assert_eq!((out.width, out.height), spec.dimensions());
+                assert_eq!((out.width, out.height), expected_dims);
 
                 let uploaded = rgba_pm_to_bgra_region(
                     out.pixels_rgba_pm,
