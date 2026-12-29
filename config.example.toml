@@ -32,6 +32,7 @@ layout = "jis"                   # "jis" | "us"
 size = "compact"                 # "minimum" | "compact" | "full-size"
 width_meters = 0.8               # Keyboard width (m) [0.3 ..= 2.0]
 tilt_degrees = 25.0              # Upward tilt angle (deg) [0.0 ..= 60.0]
+haptics_intensity = 0.60         # Keyboard key hover/press haptic multiplier [0.0 ..= 1.0] (0.0 = off)
 
 [ui]
 theme = "charcoal"               # Theme name from themes.toml (fallback: "charcoal")

@@ -186,3 +186,38 @@ fn num_and_scroll_lock_toggle_emit_toggle_active_and_normal_key_redraws() {
     assert_eq!(key_redraws(&cmds, scroll_id), [KeyVisualState::Normal]);
     assert_eq!(count_full_redraw(&cmds), 0);
 }
+
+#[test]
+fn releasing_active_lock_key_while_hovering_keeps_toggle_active() {
+    let (cfg, mut state, mut cmds, mut t) = setup_full_visible();
+    let layout = KeyboardLayout::for_preset(cfg.keyboard.layout, cfg.keyboard.size);
+    let num_id = lock_key_id(&layout, LockKey::NumLock);
+    let active_locks = locks(false, true, false);
+    tick_locks(&mut state, &cfg, &mut cmds, &mut t, active_locks);
+
+    let mut aim = common::aim_at_keyboard_key(&state, cfg.keyboard.layout, "NUM LK");
+    t += 10;
+    state.tick(&frame_with_ctrl(t, aim, active_locks), &cfg, &mut cmds);
+    assert_eq!(state.keyboard.hovered_key, Some(num_id));
+
+    aim.trigger_value = 0.9;
+    t += 10;
+    state.tick(&frame_with_ctrl(t, aim, active_locks), &cfg, &mut cmds);
+    assert_eq!(key_redraws(&cmds, num_id), [KeyVisualState::Pressed]);
+
+    aim.trigger_value = 0.0;
+    t += 10;
+    state.tick(&frame_with_ctrl(t, aim, active_locks), &cfg, &mut cmds);
+    assert_eq!(state.keyboard.hovered_key, Some(num_id));
+    assert_eq!(key_redraws(&cmds, num_id), [KeyVisualState::ToggleActive]);
+}
+
+fn frame_with_ctrl(
+    now_ms: u64,
+    right: ControllerSample,
+    keyboard_locks: KeyboardLockStates,
+) -> FrameInput {
+    let mut input = frame(now_ms, right);
+    input.keyboard_locks = keyboard_locks;
+    input
+}

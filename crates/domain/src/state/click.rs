@@ -44,8 +44,7 @@ impl AppState {
                 self.pointer.cancel_click(button, out);
             } else {
                 let kb_layout = self.keyboard_layout();
-                self.keyboard
-                    .release_active_key(self.config.keyboard.layout, out);
+                self.keyboard.release_active_key(kb_layout, out);
                 self.keyboard.update_hover(kb_layout, None, out);
             }
             self.start_grab(hand, target, &ctrl);
@@ -62,8 +61,8 @@ impl AppState {
                     out,
                 );
             } else {
-                self.keyboard
-                    .release_active_key(self.config.keyboard.layout, out);
+                let kb_layout = self.keyboard_layout();
+                self.keyboard.release_active_key(kb_layout, out);
             }
             self.mode = if self.is_desktop_visible() {
                 InteractionMode::Idle
@@ -104,8 +103,7 @@ impl AppState {
                     if self.keyboard.hovered_key == Some(pressed_id) {
                         self.keyboard.hovered_key = None;
                     }
-                    self.keyboard
-                        .release_active_key(self.config.keyboard.layout, out);
+                    self.keyboard.release_active_key(kb_layout, out);
                     self.keyboard
                         .update_hover(kb_layout, hit.map(|h| h.uv), out);
                 }

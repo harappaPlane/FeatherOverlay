@@ -65,6 +65,15 @@ impl CommandExecutor {
         }
     }
 
+    /// Syncs cached visual modifier and OS lock state for the keyboard renderer.
+    pub fn sync_keyboard_modifiers_for_state(&mut self, state: &AppState) {
+        self.ui_bridge.sync_keyboard_modifiers(
+            state.keyboard.is_shift_active(),
+            state.keyboard.os_locks.caps_lock,
+            state.keyboard.os_locks,
+        );
+    }
+
     /// Re-renders and uploads the virtual keyboard for the active theme palette.
     pub fn redraw_keyboard_for_theme(&mut self, d3d: &D3dContext, overlays: &OverlayManager) {
         self.ui_bridge

@@ -28,6 +28,7 @@ pub(super) fn sync_theme_if_changed(
         state.wrist.media_dirty = true;
         state.wrist.battery_dirty = true;
         state.wrist.toast_dirty = true;
+        res.executor.sync_keyboard_modifiers_for_state(state);
         res.executor
             .redraw_keyboard_for_theme(res.capture_hub.d3d(), &res.overlays);
         res.executor
@@ -157,6 +158,7 @@ pub(super) fn poll_monitors_and_recover(
     } else if res.executor.needs_ui_texture_rebuild() && ui_rebuild_backoff.should_attempt(now_ms) {
         active = true;
         let d3d = res.capture_hub.d3d();
+        res.executor.sync_keyboard_modifiers_for_state(state);
         let result = res.executor.rebuild_ui_textures(d3d, &res.overlays);
         match result {
             Ok(()) => {

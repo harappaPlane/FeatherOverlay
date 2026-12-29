@@ -126,24 +126,30 @@ impl KeyboardState {
     }
 
     /// Releases an active pressed key (if any) and auto-releases `OneShot` modifiers.
-    pub fn release_active_key(&mut self, layout_kind: KeyboardLayoutKind, out: &mut CommandBuffer) {
+    pub fn release_active_key(&mut self, layout: KeyboardLayout, out: &mut CommandBuffer) {
         let Some((idx, scancode, extended, kind)) = self.pressed_key.take() else {
             return;
         };
         match kind {
-            KeyKind::Modifier(_) => emit_redraw(idx, self.key_visual_state(idx), out),
-            KeyKind::ImeToggle if layout_kind == KeyboardLayoutKind::Us => {
-                emit_redraw(idx, self.key_visual_state(idx), out);
+            KeyKind::Modifier(_) => {
+                let state = self.key_visual_state_in_layout(layout, idx);
+                emit_redraw(idx, state, out);
+            }
+            KeyKind::ImeToggle if layout.kind == KeyboardLayoutKind::Us => {
+                let state = self.key_visual_state_in_layout(layout, idx);
+                emit_redraw(idx, state, out);
                 self.release_oneshot_modifiers(out);
             }
             KeyKind::ShortcutCopy | KeyKind::ShortcutPaste => {
-                emit_redraw(idx, self.key_visual_state(idx), out);
+                let state = self.key_visual_state_in_layout(layout, idx);
+                emit_redraw(idx, state, out);
                 self.release_oneshot_modifiers(out);
             }
             KeyKind::CloseKeyboard => {}
             KeyKind::Normal | KeyKind::Lock(_) | KeyKind::ImeToggle => {
                 emit_key(scancode, extended, false, out);
-                emit_redraw(idx, self.key_visual_state(idx), out);
+                let state = self.key_visual_state_in_layout(layout, idx);
+                emit_redraw(idx, state, out);
                 self.release_oneshot_modifiers(out);
             }
         }
