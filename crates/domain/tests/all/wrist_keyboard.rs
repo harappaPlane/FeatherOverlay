@@ -153,13 +153,14 @@ fn wrist_gaze_hysteresis_hit_tests_and_quick_settings() {
     assert!((cfg.display.diagonal_meters - 1.48).abs() < 1e-5);
     assert!(apply_qs(WristButtonAction::AdjustDiagonal(-1), &mut cfg));
     assert!((cfg.display.diagonal_meters - 1.38).abs() < 1e-5);
-    cfg.display.diagonal_meters = 0.35;
+    cfg.display.diagonal_meters = 0.25;
     assert!(apply_qs(WristButtonAction::AdjustDiagonal(-1), &mut cfg));
-    assert_eq!(cfg.display.diagonal_meters, 0.3);
+    assert_eq!(cfg.display.diagonal_meters, 0.2);
     assert!(!apply_qs(WristButtonAction::AdjustDiagonal(-1), &mut cfg));
-    cfg.display.diagonal_meters = 5.0;
+    cfg.display.diagonal_meters = 9.95;
+    assert!(apply_qs(WristButtonAction::AdjustDiagonal(1), &mut cfg));
+    assert_eq!(cfg.display.diagonal_meters, 10.0);
     assert!(!apply_qs(WristButtonAction::AdjustDiagonal(1), &mut cfg));
-    assert_eq!(cfg.display.diagonal_meters, 5.0);
     cfg.display.diagonal_meters = f32::NAN;
     assert!(!apply_qs(WristButtonAction::AdjustDiagonal(1), &mut cfg));
 
