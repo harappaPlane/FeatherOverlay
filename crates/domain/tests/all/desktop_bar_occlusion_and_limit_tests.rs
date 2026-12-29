@@ -97,7 +97,7 @@ fn opaque_bar_and_popover_margins_block_behind_window_while_collapsed_lower_pass
     assert!(bar_none(state.mode) && !has_os(&cmds));
     assert!(
         cmds.iter()
-            .any(|c| matches!(c, AppCommand::UpdateLaser(l) if l.visible))
+            .any(|c| matches!(c, AppCommand::UpdateLaser { visual: l, .. } if l.visible))
     );
 
     t += 11;

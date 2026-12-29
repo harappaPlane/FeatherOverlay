@@ -7,20 +7,26 @@ pub mod grab;
 mod grab_step;
 mod hand_switch;
 mod helpers;
+mod hit_classify;
 mod interaction;
 mod interaction_choice;
 pub mod keyboard;
 mod keyboard_mods;
+mod keyboard_release;
+mod keyboard_step;
+mod keyboard_types;
 mod lifecycle;
 mod mode;
 pub mod pointer;
 mod pointer_scroll;
+mod priority;
 mod radial_closed;
 mod radial_geom;
 mod radial_open;
 mod raycast;
 mod sync;
 mod tick;
+mod tick_modal;
 mod visibility;
 mod window_actions;
 mod windows;
@@ -79,7 +85,8 @@ pub struct AppState {
     pub pointer_filters: [PointerFilter; 2],
     pub filtered_rays: [Option<(Vec3, Vec3)>; 2],
     last_high_priority: bool,
-    last_laser_visible: bool,
+    high_priority_hands: [bool; 2],
+    last_laser_visible: [bool; 2],
 }
 
 impl AppState {
@@ -115,7 +122,8 @@ impl AppState {
             pointer_filters: [PointerFilter::default(); 2],
             filtered_rays: [None; 2],
             last_high_priority: false,
-            last_laser_visible: false,
+            high_priority_hands: [false; 2],
+            last_laser_visible: [false; 2],
         }
     }
 

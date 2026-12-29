@@ -5,7 +5,7 @@ use common::{
     tap_wrist_button, wrist_cfg_zero_offset, wrist_frame, wrist_left_facing_hmd,
 };
 use domain::{
-    AppCommand, AppConfig, AppState, ControllerSample, InteractionMode, KeyboardLayout,
+    AppCommand, AppConfig, AppState, ControllerSample, Hand, InteractionMode, KeyboardLayout,
     KeyboardLayoutKind, KeyboardSize, MouseBtn, OverlayId, WristButtonAction, new_command_buffer,
 };
 use glam::Vec2;
@@ -72,14 +72,8 @@ fn held_trigger_entry_prevents_misfire_on_desktop_and_keyboard() {
     let mut on_a = aim_at_keyboard_key(&state, KeyboardLayoutKind::Jis, "a");
     on_a.trigger_value = 0.9;
     state.tick(&frame(90, on_a), &cfg, &mut cmds);
-    assert!(matches!(
-        state.mode,
-        InteractionMode::Hovering {
-            target: OverlayId::Keyboard,
-            ..
-        }
-    ));
-    assert!(state.keyboard.pressed_key.is_none());
+    assert!(state.keyboard.hovered_keys[1].is_some());
+    assert!(state.keyboard.pressed_keys == [None, None]);
     assert!(
         !cmds
             .iter()
@@ -124,7 +118,7 @@ fn toggle_keyboard_layout_jis_to_us_releases_ime_toggle() {
         .expect("JIS IME key");
     state
         .keyboard
-        .press_key(jis_ime, KeyboardLayoutKind::Jis, &mut cmds);
+        .press_key_for_hand(Hand::Right, jis_ime, KeyboardLayoutKind::Jis, &mut cmds);
     let toggle_cmds = tap_wrist_button(
         &mut state,
         &cfg,
@@ -137,7 +131,7 @@ fn toggle_keyboard_layout_jis_to_us_releases_ime_toggle() {
         state.effective_config().keyboard.layout,
         KeyboardLayoutKind::Us
     );
-    assert!(state.keyboard.pressed_key.is_none());
+    assert!(state.keyboard.pressed_keys == [None, None]);
     assert!(toggle_cmds.contains(&AppCommand::KeyScanCode {
         scancode: 0x29,
         extended: false,

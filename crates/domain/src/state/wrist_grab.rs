@@ -42,6 +42,9 @@ pub(super) fn start_wrist_grab(
         current_dist: a.current_dist,
         smoothed_pose: a.smoothed_pose,
     };
+    state
+        .keyboard
+        .release_held_keys_and_hover(state.config.keyboard.layout, out);
     super::wrist_satellite_interact::clear_all_wrist_hover(state);
     state.wrist.dirty = true;
     emit_haptic(state, opp_hand, HapticKind::ButtonConfirm, out);

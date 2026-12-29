@@ -168,13 +168,13 @@ pub fn assert_locked_passthrough(cmds: &[AppCommand]) {
     assert!(
         !cmds
             .iter()
-            .any(|c| matches!(c, AppCommand::UpdateLaser(v) if v.visible))
+            .any(|c| matches!(c, AppCommand::UpdateLaser { visual: v, .. } if v.visible))
     );
 }
 
 pub fn track_laser(cmds: &[AppCommand], visible: &mut bool) {
     for c in cmds {
-        if let AppCommand::UpdateLaser(v) = c {
+        if let AppCommand::UpdateLaser { visual: v, .. } = c {
             *visible = v.visible;
         }
     }

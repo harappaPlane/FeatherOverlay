@@ -8,7 +8,15 @@ use super::grab::{GrabAnchor, begin_grab, step_grab_facing_hmd};
 use super::{AppState, InteractionMode};
 
 impl AppState {
-    pub(super) fn start_grab(&mut self, hand: Hand, target: OverlayId, ctrl: &ControllerSample) {
+    pub(super) fn start_grab(
+        &mut self,
+        hand: Hand,
+        target: OverlayId,
+        ctrl: &ControllerSample,
+        out: &mut CommandBuffer,
+    ) {
+        self.keyboard
+            .release_held_keys_and_hover(self.config.keyboard.layout, out);
         self.pointer.scroll_accum = 0.0;
         let pose = match target {
             OverlayId::Keyboard => self.keyboard_pose,

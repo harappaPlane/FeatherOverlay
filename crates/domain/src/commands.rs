@@ -53,8 +53,8 @@ pub enum AppCommand {
     },
     /// Sets an overlay's alpha opacity (`0.1..=1.0`).
     SetOverlayAlpha { target: OverlayId, alpha: f32 },
-    /// Updates the laser billboard pose, UV crop, and hit dot.
-    UpdateLaser(LaserVisual),
+    /// Updates a hand's laser billboard pose, UV crop, and hit dot.
+    UpdateLaser { hand: Hand, visual: LaserVisual },
     /// Enables or disables the high-priority OpenVR action set.
     SetHighPriorityActionSet { active: bool },
     /// Attaches or rebinds a desktop window to a monitor with its requested capture FPS.

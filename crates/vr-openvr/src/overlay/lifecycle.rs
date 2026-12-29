@@ -9,18 +9,26 @@ use crate::overlay::{OverlayManager, raw};
 
 /// Total number of managed OpenVR overlay slots:
 /// `Desktop(0..8)` + `DesktopBar(0..8)` + `Keyboard` + `Wrist` + 3 wrist satellites
-/// + `Laser` + `LaserDot`.
-pub const OVERLAY_SLOT_COUNT: usize = MAX_DESKTOP_WINDOWS * 2 + 7;
+/// + Left `(Laser, LaserDot)` + Right `(Laser, LaserDot)`.
+pub const OVERLAY_SLOT_COUNT: usize = MAX_DESKTOP_WINDOWS * 2 + 9;
 /// Number of non-laser content overlay slots (`Desktop(0..8)`, `DesktopBar(0..8)`,
 /// `Keyboard`, `Wrist`, `WristMedia`, `WristBattery`, `WristToast`).
 pub const CONTENT_OVERLAY_COUNT: usize = MAX_DESKTOP_WINDOWS * 2 + 5;
-/// Slot index of the laser beam overlay inside [`OverlayManager`].
-pub const LASER_SLOT_INDEX: usize = MAX_DESKTOP_WINDOWS * 2 + 5;
-/// Slot index of the laser hit-point dot overlay inside [`OverlayManager`].
-pub const LASER_DOT_SLOT_INDEX: usize = MAX_DESKTOP_WINDOWS * 2 + 6;
+/// Slot index of the left-hand laser beam overlay inside [`OverlayManager`].
+pub const LASER_LEFT_SLOT_INDEX: usize = MAX_DESKTOP_WINDOWS * 2 + 5;
+/// Slot index of the left-hand laser hit-point dot overlay inside [`OverlayManager`].
+pub const LASER_LEFT_DOT_SLOT_INDEX: usize = MAX_DESKTOP_WINDOWS * 2 + 6;
+/// Slot index of the right-hand laser beam overlay inside [`OverlayManager`].
+pub const LASER_RIGHT_SLOT_INDEX: usize = MAX_DESKTOP_WINDOWS * 2 + 7;
+/// Slot index of the right-hand laser hit-point dot overlay inside [`OverlayManager`].
+pub const LASER_RIGHT_DOT_SLOT_INDEX: usize = MAX_DESKTOP_WINDOWS * 2 + 8;
+/// Slot index alias for the left-hand laser beam overlay.
+pub const LASER_SLOT_INDEX: usize = LASER_LEFT_SLOT_INDEX;
+/// Slot index alias for the left-hand laser hit-point dot overlay.
+pub const LASER_DOT_SLOT_INDEX: usize = LASER_LEFT_DOT_SLOT_INDEX;
 
 const _: () = assert!(MAX_DESKTOP_WINDOWS == 8);
-const _: () = assert!(OVERLAY_SLOT_COUNT == 23);
+const _: () = assert!(OVERLAY_SLOT_COUNT == 25);
 
 const OVERLAY_SPECS: [(&CStr, &CStr, u32); OVERLAY_SLOT_COUNT] = [
     (c"vr_overlay.desktop.0", c"VR Overlay Desktop 0", 0),
@@ -44,8 +52,18 @@ const OVERLAY_SPECS: [(&CStr, &CStr, u32); OVERLAY_SLOT_COUNT] = [
     (c"vr_overlay.wrist_media", c"VR Overlay Wrist Media", 18),
     (c"vr_overlay.wrist_battery", c"VR Overlay Wrist Battery", 19),
     (c"vr_overlay.wrist_toast", c"VR Overlay Wrist Toast", 20),
-    (c"vr_overlay.laser", c"VR Overlay Laser", 21),
-    (c"vr_overlay.laser_dot", c"VR Overlay Laser Dot", 22),
+    (c"vr_overlay.laser.left", c"VR Overlay Laser Left", 21),
+    (
+        c"vr_overlay.laser_dot.left",
+        c"VR Overlay Laser Dot Left",
+        22,
+    ),
+    (c"vr_overlay.laser.right", c"VR Overlay Laser Right", 23),
+    (
+        c"vr_overlay.laser_dot.right",
+        c"VR Overlay Laser Dot Right",
+        24,
+    ),
 ];
 
 /// Maps a logical [`OverlayId`] to its handle array index (`0..21`), returning `None`
@@ -123,14 +141,17 @@ pub const fn content_overlay_ids() -> [OverlayId; CONTENT_OVERLAY_COUNT] {
 }
 
 impl OverlayManager {
-    /// Creates all 23 flat overlays (`Desktop(0..8)`, `DesktopBar(0..8)`, `Keyboard`, `Wrist`,
-    /// `WristMedia`, `WristBattery`, `WristToast`, `Laser`, `LaserDot`) in hidden state and
-    /// configures premultiplied flags and laser textures.
+    /// Creates all 25 flat overlays (`Desktop(0..8)`, `DesktopBar(0..8)`, `Keyboard`, `Wrist`,
+    /// `WristMedia`, `WristBattery`, `WristToast`, Left/Right `Laser` and `LaserDot`) in hidden
+    /// state and configures premultiplied flags and laser textures.
     pub fn new(ctx: std::sync::Arc<crate::context::VrContext>) -> VrResult<Self> {
         let mut mgr = Self {
             ctx,
             handles: [INVALID_OVERLAY_HANDLE; OVERLAY_SLOT_COUNT],
-            laser_vis: std::cell::Cell::new(crate::overlay::laser::LaserVisibilityCache::default()),
+            laser_vis: [
+                std::cell::Cell::new(crate::overlay::laser::LaserVisibilityCache::default()),
+                std::cell::Cell::new(crate::overlay::laser::LaserVisibilityCache::default()),
+            ],
         };
         let overlay_fn = mgr.ctx.overlay_fn();
         for (i, &(key, name, sort_order)) in OVERLAY_SPECS.iter().enumerate() {
@@ -151,9 +172,16 @@ impl OverlayManager {
             }
         }
 
-        // Upload fixed 2-split beam texture (`2 x 4000`, cropped `2 x 2000` -> `4mm x 4.0m`) and hit dot.
-        unsafe {
-            init_laser_overlays(overlay_fn, mgr.laser_handle(), mgr.laser_dot_handle())?;
+        // Upload fixed 2-split beam texture (`2 x 4000`, cropped `2 x 2000` -> `4mm x 4.0m`) and
+        // hit dot for both hands with identical theme color and opacity.
+        for hand in [domain::Hand::Left, domain::Hand::Right] {
+            unsafe {
+                init_laser_overlays(
+                    overlay_fn,
+                    mgr.laser_handle_for_hand(hand),
+                    mgr.laser_dot_handle_for_hand(hand),
+                )?;
+            }
         }
         Ok(mgr)
     }

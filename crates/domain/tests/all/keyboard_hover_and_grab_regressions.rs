@@ -73,7 +73,7 @@ fn keyboard_slide_off_key_redraws_normal() {
         key_idx: s_id,
         state: KeyVisualState::Normal,
     }));
-    assert_eq!(state.keyboard.hovered_key, None);
+    assert_eq!(state.keyboard.hovered_keys, [None, None]);
     assert_eq!(
         state.keyboard.key_visual_state(s_id),
         KeyVisualState::Normal

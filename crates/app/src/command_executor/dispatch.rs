@@ -79,10 +79,10 @@ impl CommandExecutor {
                 let res = ctx.overlays.set_alpha(target, alpha);
                 log_err!("[overlay] set_alpha", res);
             }
-            AppCommand::UpdateLaser(visual) => {
+            AppCommand::UpdateLaser { hand, visual } => {
                 let show_beam = ctx.state.effective_config().display.show_laser_beam;
-                let res = ctx.overlays.update_laser_with_beam(&visual, show_beam);
-                log_err!("[overlay] update_laser_with_beam", res);
+                let res = ctx.overlays.update_laser_for_hand(hand, &visual, show_beam);
+                log_err!("[overlay] update_laser_for_hand", res);
             }
             AppCommand::SetHighPriorityActionSet { .. } => {}
             AppCommand::AttachWindowMonitor {

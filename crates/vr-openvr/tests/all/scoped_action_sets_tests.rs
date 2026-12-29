@@ -33,7 +33,7 @@ fn devices(
         scroll,
         grab_depth,
         block_vr_input,
-        passive: None,
+        ..Default::default()
     }
 }
 

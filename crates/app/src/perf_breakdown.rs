@@ -40,7 +40,7 @@ pub enum ExecCmdBucket {
 #[must_use]
 pub const fn classify_exec_cmd(cmd: &AppCommand) -> ExecCmdBucket {
     match cmd {
-        AppCommand::UpdateLaser(_) => ExecCmdBucket::Laser,
+        AppCommand::UpdateLaser { .. } => ExecCmdBucket::Laser,
         AppCommand::RedrawKeyboardKey { .. }
         | AppCommand::SetKeyboardLayout { .. }
         | AppCommand::RedrawWristUi

@@ -163,7 +163,7 @@ fn radial_anchor_xy_clamping_fallback_and_laser_hit_point() {
         let vis = cmds
             .iter()
             .find_map(|c| match c {
-                AppCommand::UpdateLaser(v) => Some(*v),
+                AppCommand::UpdateLaser { visual: v, .. } => Some(*v),
                 _ => None,
             })
             .expect("laser update while radial open");

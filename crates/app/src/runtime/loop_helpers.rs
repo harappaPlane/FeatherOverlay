@@ -108,6 +108,7 @@ pub(super) fn poll_input_and_tick(
 ) -> (Option<WallClockKey>, u64, u64) {
     let scope = vr_openvr::PollInputScope {
         active_hand: state.high_priority_hand(),
+        high_priority_hands: state.high_priority_hands(),
         scroll_hand: state.scroll_action_hand(),
         grab_depth_hand: state.grab_depth_hand(),
         block_vr_input: cfg.input.block_vr_input,

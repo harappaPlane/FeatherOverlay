@@ -28,7 +28,9 @@ fn trigger_hysteresis_right_click_persistence_and_hover_dedup() {
     );
     assert!(cmds.contains(&AppCommand::SetHighPriorityActionSet { active: true }));
     assert!(cmds.iter().any(|x| match x {
-        AppCommand::UpdateLaser(l) => l.visible && (l.v_max - 1.0 / MAX_RAY_LENGTH).abs() < 1e-5,
+        AppCommand::UpdateLaser { visual: l, .. } => {
+            l.visible && (l.v_max - 1.0 / MAX_RAY_LENGTH).abs() < 1e-5
+        }
         _ => false,
     }));
 
