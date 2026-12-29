@@ -142,6 +142,13 @@ $AssetFiles = @(
     "assets\bindings_vive_controller.json",
     "assets\fonts\OFL-Sora.txt",
     "assets\fonts\OFL-IBMPlexSansJP.txt",
+    "assets\sparse\AppxManifest.xml",
+    "assets\sparse\Assets\StoreLogo.png",
+    "assets\sparse\Assets\Square44x44Logo.png",
+    "assets\sparse\Assets\Square150x150Logo.png",
+    "scripts\setup.ps1",
+    "setup.bat",
+    "uninstall.bat",
     "LICENSE",
     "THIRD_PARTY_NOTICES.md"
 )
