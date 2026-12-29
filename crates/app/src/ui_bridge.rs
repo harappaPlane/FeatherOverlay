@@ -13,6 +13,7 @@ mod convert;
 mod desktop_bar;
 mod keyboard;
 mod satellite_cpu;
+mod satellite_textures;
 mod satellites;
 mod upload;
 mod wrist;

@@ -1,6 +1,9 @@
-use domain::MediaTickState;
+use domain::{MediaTickState, ToastKind, WRIST_TOAST_VISIBLE_SLOTS};
 use platform_win::MediaDisplaySnapshot;
-use ui_renderer::{WristBatteryRenderSnapshot, WristMediaRenderSnapshot, WristToastRenderSnapshot};
+use ui_renderer::{
+    ToastCardContent, WristBatteryRenderSnapshot, WristMediaRenderSnapshot,
+    WristToastRenderSnapshot,
+};
 
 use super::CommandExecutor;
 use super::dispatch::DispatchCtx;
@@ -54,7 +57,24 @@ impl CommandExecutor {
     }
 
     pub(super) fn redraw_wrist_toast(&mut self, ctx: &DispatchCtx<'_>) {
-        let snap = WristToastRenderSnapshot::from_state(ctx.state);
+        let payloads = ctx.notification_service.payload_snapshot();
+        let entries = ctx.state.wrist.toast_list.visible_entries();
+        let mut cards: [Option<ToastCardContent<'_>>; WRIST_TOAST_VISIBLE_SLOTS] =
+            [None; WRIST_TOAST_VISIBLE_SLOTS];
+        for (slot, entry) in entries.iter().enumerate() {
+            let Some(entry) = entry else { continue };
+            if let ToastKind::Windows { os_id } = entry.toast.kind
+                && let Some(p) = payloads.get(&os_id)
+            {
+                cards[slot] = Some(ToastCardContent {
+                    title: p.title.as_str(),
+                    subtitle: p.app_name.as_str(),
+                    body: p.body.as_str(),
+                    icon_rgba_pm: p.icon_rgba_pm.as_deref(),
+                });
+            }
+        }
+        let snap = WristToastRenderSnapshot::from_state_with_cards(ctx.state, ctx.now_ms, cards);
         self.ui_bridge
             .render_and_upload_wrist_toast(ctx.capture_hub.d3d(), ctx.overlays, &snap);
     }

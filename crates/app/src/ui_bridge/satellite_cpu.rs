@@ -28,7 +28,7 @@ impl UiBridge {
     /// Renders the wrist toast satellite on the CPU and returns premultiplied RGBA8 output.
     pub fn render_wrist_toast_output(
         &mut self,
-        snap: &WristToastRenderSnapshot,
+        snap: &WristToastRenderSnapshot<'_>,
     ) -> RenderOutput<'_> {
         let palette = self.active_palette;
         self.wrist_toast_renderer

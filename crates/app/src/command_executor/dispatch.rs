@@ -1,5 +1,7 @@
-use domain::{AppCommand, AppState, HapticKind, MAX_DESKTOP_WINDOWS, OverlayId, WallClockKey};
-use platform_win::{CapturedTexture, MediaService, MonitorCaptureHub, MonitorSnapshot};
+use domain::{AppCommand, AppState, MAX_DESKTOP_WINDOWS, OverlayId, WallClockKey};
+use platform_win::{
+    CapturedTexture, MediaService, MonitorCaptureHub, MonitorSnapshot, NotificationService,
+};
 use ui_renderer::{DesktopBarRenderSnapshot, WristRenderSnapshot};
 use vr_openvr::{OverlayManager, VrContext, VrInputAdapter};
 
@@ -17,9 +19,11 @@ pub(super) struct DispatchCtx<'a> {
     pub last_desktop_texs: &'a mut [Option<CapturedTexture>; MAX_DESKTOP_WINDOWS],
     pub clock_key: WallClockKey,
     pub frame_index: u64,
+    pub now_ms: u64,
     pub vr_input: &'a VrInputAdapter,
     pub vr_ctx: &'a VrContext,
     pub(super) media_service: &'a MediaService,
+    pub(super) notification_service: &'a NotificationService,
 }
 
 impl CommandExecutor {
@@ -171,24 +175,10 @@ impl CommandExecutor {
                     .cycle_theme(*ctx.state.effective_config());
             }
             AppCommand::TriggerHaptic { hand, kind } => {
-                let (duration, frequency, base_amp) = match kind {
-                    HapticKind::HoverTick => (0.004, 200.0, 0.10),
-                    HapticKind::KeyPress => (0.040, 160.0, 0.95),
-                    HapticKind::ButtonConfirm => (0.035, 140.0, 0.85),
-                };
-                let intensity = ctx.state.config.input.haptics_intensity;
-                let scale = if intensity.is_finite() {
-                    intensity.clamp(0.0, 1.0)
-                } else {
-                    0.0
-                };
-                let amplitude = (base_amp * scale).clamp(0.0, 1.0);
-                if let Err(err) = ctx
-                    .vr_input
-                    .trigger_haptic(ctx.vr_ctx, hand, duration, frequency, amplitude)
-                {
-                    log::error!("[haptic] trigger_haptic failed: {err}");
-                }
+                super::haptics::dispatch_haptic(ctx.vr_input, ctx.vr_ctx, ctx.state, hand, kind);
+            }
+            AppCommand::DismissOsNotification { os_id } => {
+                ctx.notification_service.dismiss(os_id);
             }
         }
     }

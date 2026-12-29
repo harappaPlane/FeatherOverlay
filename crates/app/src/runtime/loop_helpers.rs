@@ -12,7 +12,9 @@ use crate::perf_breakdown::{PerfBreakdown, TickPhaseNanos, elapsed_ns};
 use super::args::{current_wall_clock, is_active_loop_mode, target_frame_interval};
 use super::recovery::{self, UiRebuildBackoff};
 use super::session::RuntimeResources;
-use super::toast_queue::{PendingToastQueue, tick_with_polled_input};
+use super::toast_queue::{
+    PendingOsRemovalQueue, PendingToastQueue, tick_with_polled_input_and_removals,
+};
 
 const MONITOR_POLL_INTERVAL: Duration = Duration::from_secs(2);
 
@@ -99,6 +101,7 @@ pub(super) fn poll_input_and_tick(
     cfg: &AppConfig,
     poll: FramePollInput,
     pending_toasts: &mut PendingToastQueue,
+    pending_os_removals: &mut PendingOsRemovalQueue,
     input_err_streak: &mut u64,
     cmd_buffer: &mut CommandBuffer,
     measure: bool,
@@ -120,12 +123,13 @@ pub(super) fn poll_input_and_tick(
     );
     let vr_input_ns = t_input.map_or(0, elapsed_ns);
     let t_domain = measure.then(Instant::now);
-    let result = tick_with_polled_input(
+    let result = tick_with_polled_input_and_removals(
         state,
         cfg,
         polled,
         media_state,
         pending_toasts,
+        pending_os_removals,
         current_wall_clock,
         cmd_buffer,
     );
