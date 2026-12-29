@@ -99,12 +99,30 @@ impl AppState {
         if *cfg == self.last_external_config {
             return;
         }
+        let prev_ext = self.last_external_config;
         self.last_external_config = *cfg;
         if *cfg == self.config {
             return;
         }
         let prev = self.config;
         self.config = *cfg;
+        if let InteractionMode::Grabbing {
+            target,
+            scale: Some(_),
+            ..
+        } = self.mode
+        {
+            if target == OverlayId::Keyboard
+                && (prev_ext.keyboard.width_meters - cfg.keyboard.width_meters).abs() <= 1e-5
+            {
+                self.config.keyboard.width_meters = prev.keyboard.width_meters;
+            }
+            if target == OverlayId::Wrist
+                && (prev_ext.wrist.width_meters - cfg.wrist.width_meters).abs() <= 1e-5
+            {
+                self.config.wrist.width_meters = prev.wrist.width_meters;
+            }
+        }
 
         if prev.wrist.media_player_visible != cfg.wrist.media_player_visible {
             self.wrist.media_open = cfg.wrist.media_player_visible;
@@ -135,7 +153,7 @@ impl AppState {
             keyboard_pose_dirty = true;
         }
         if prev.keyboard.size != cfg.keyboard.size
-            || (prev.keyboard.width_meters - cfg.keyboard.width_meters).abs() > 1e-5
+            || (prev.keyboard.width_meters - self.config.keyboard.width_meters).abs() > 1e-5
         {
             keyboard_pose_dirty = true;
             if self.keyboard_visible {

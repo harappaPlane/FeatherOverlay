@@ -63,6 +63,8 @@ pub(super) fn start_wrist_grab(
         OverlayId::Wrist,
         &wrist_grab_cfg(state),
     );
+    state.grab_scale_rearm = opp.trigger_value.is_finite()
+        && opp.trigger_value > state.config.input.trigger_release_threshold;
     set_wrist_grabbing(state, opp_hand, &a, None);
     super::wrist_satellite_interact::clear_all_wrist_hover(state);
     state.wrist.dirty = true;
@@ -88,6 +90,7 @@ pub(super) fn step_active_wrist_grab(
         || !state.config.wrist.enabled
     {
         out.push(AppCommand::SaveConfigAsync);
+        state.grab_scale_rearm = false;
         state.mode = if state.is_desktop_visible() {
             InteractionMode::Idle
         } else {
@@ -97,8 +100,12 @@ pub(super) fn step_active_wrist_grab(
     }
     let anchor_pose = attached.wrist_anchor_pose();
     let trigger_down = cur_trigger_down[hand_idx(hand)];
+    if state.grab_scale_rearm && !trigger_down {
+        state.grab_scale_rearm = false;
+    }
+    let effective_trigger = trigger_down && !state.grab_scale_rearm;
     if let Some(s) = scale {
-        if trigger_down {
+        if effective_trigger {
             let updated = state.step_grab_scale_active(
                 hand,
                 OverlayId::Wrist,
@@ -125,7 +132,7 @@ pub(super) fn step_active_wrist_grab(
         set_wrist_grabbing(state, hand, &anchor, None);
         return;
     }
-    if trigger_down {
+    if effective_trigger {
         if let Some(new_scale) =
             state.begin_grab_scale(hand, OverlayId::Wrist, &ctrl, Some(anchor_pose), out)
         {

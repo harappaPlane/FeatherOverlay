@@ -1,6 +1,6 @@
 use crate::grab_scale_keyboard_support::KeyboardScaleRig;
 use crate::grab_scale_test_support::{approx, save_count};
-use domain::{InteractionMode, KeyboardSize, OverlayId};
+use domain::{AppCommand, InteractionMode, KeyboardSize, OverlayId};
 
 fn clean_rig() -> KeyboardScaleRig {
     let mut rig = KeyboardScaleRig::setup(KeyboardSize::Compact, |_| {});
@@ -45,7 +45,7 @@ fn deleting_last_window_while_scaling_keyboard_saves_and_hides() {
     let mut rig = dirty_rig();
     rig.cmds.clear();
     rig.state.delete_window(0, &mut rig.cmds);
-    assert!(save_count(&rig.cmds) >= 1);
+    assert_eq!(save_count(&rig.cmds), 1);
     assert_eq!(rig.state.mode, InteractionMode::Hidden);
     assert_eq!(rig.state.window_count(), 0);
     assert!(!rig.state.desktop_visible);
@@ -61,6 +61,16 @@ fn toggle_keyboard_while_scaling_keyboard_saves_once_and_idles() {
     assert_eq!(save_count(&rig.cmds), 1);
     assert!(!rig.state.keyboard_visible);
     assert_eq!(rig.state.mode, InteractionMode::Idle);
+    assert!(
+        !rig.cmds
+            .iter()
+            .any(|c| matches!(c, AppCommand::MoveMouseAbs { .. }))
+    );
+    assert!(
+        !rig.cmds
+            .iter()
+            .any(|c| matches!(c, AppCommand::UpdateLaser(l) if l.visible))
+    );
 
     rig.right.toggle_keyboard = false;
     rig.tick();
@@ -83,6 +93,15 @@ fn clean_keyboard_scale_without_push_never_saves_on_delete_or_toggle() {
     assert_eq!(save_count(&toggled.cmds), 0);
     assert!(!toggled.state.keyboard_visible);
     assert_eq!(toggled.state.mode, InteractionMode::Idle);
+
+    let mut hidden = clean_rig();
+    hidden.right.toggle_overlay = true;
+    hidden.cmds.clear();
+    hidden.tick();
+    assert_eq!(save_count(&hidden.cmds), 0);
+    assert!(!hidden.state.is_desktop_visible());
+    assert!(!hidden.state.keyboard_visible);
+    assert_eq!(hidden.state.mode, InteractionMode::Hidden);
 }
 
 #[test]

@@ -19,6 +19,8 @@ impl AppState {
             _ => glam::Affine3A::IDENTITY,
         };
         let a = begin_grab(ctrl.pose, pose, target, &self.config.input);
+        self.grab_scale_rearm = ctrl.trigger_value.is_finite()
+            && ctrl.trigger_value > self.config.input.trigger_release_threshold;
         self.mode = InteractionMode::Grabbing {
             hand,
             target: a.target,
@@ -76,6 +78,7 @@ impl AppState {
             _ => false,
         };
         if !ctrl.valid || !ctrl.actions_sampled || !ctrl.grab_pressed || !target_valid {
+            self.grab_scale_rearm = false;
             if target == OverlayId::Keyboard && scale.is_some_and(|s| s.dirty) {
                 out.push(AppCommand::SaveConfigAsync);
             }
@@ -87,8 +90,12 @@ impl AppState {
             return;
         }
         let trigger_down = cur_trigger_down[hand_idx(hand)];
+        if self.grab_scale_rearm && !trigger_down {
+            self.grab_scale_rearm = false;
+        }
+        let effective_trigger = trigger_down && !self.grab_scale_rearm;
         if let Some(s) = scale {
-            if trigger_down {
+            if effective_trigger {
                 let updated = self.step_grab_scale_active(hand, target, &ctrl, None, s, out);
                 self.mode = InteractionMode::Grabbing {
                     hand,
@@ -125,7 +132,7 @@ impl AppState {
             };
             return;
         }
-        if trigger_down {
+        if effective_trigger {
             if let Some(new_scale) = self.begin_grab_scale(hand, target, &ctrl, None, out) {
                 self.mode = InteractionMode::Grabbing {
                     hand,

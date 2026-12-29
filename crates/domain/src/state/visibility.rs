@@ -121,6 +121,10 @@ impl AppState {
             emit_vis(OverlayId::Keyboard, true, out);
             out.push(AppCommand::RedrawKeyboardFull);
         } else {
+            // Intentionally keep `Grabbing { target: Keyboard, .. }` active here: `toggle_keyboard`
+            // lets `step_active_grab` flush `SaveConfigAsync` and reach `Idle` without hovering
+            // behind the keyboard, whereas `set_desktop_visible(false)` / `delete_window` /
+            // `cancel_active_interaction` call `flush_keyboard_scale_save` before changing `mode`.
             let fallback = if self.is_desktop_visible() {
                 InteractionMode::Idle
             } else {
@@ -140,6 +144,7 @@ impl AppState {
 
     pub(super) fn cancel_active_interaction(&mut self, out: &mut CommandBuffer) {
         bar_radial::cancel_any_active(self, out);
+        self.grab_scale_rearm = false;
         let fallback = if self.is_desktop_visible() {
             InteractionMode::Idle
         } else {
