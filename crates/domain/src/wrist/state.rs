@@ -9,6 +9,15 @@ use crate::types::{
 use super::satellites::SatelliteAnim;
 use super::toast_list::WristToastList;
 
+/// Active trigger drag-to-scroll gesture on a wrist satellite.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct WristScrollDrag {
+    pub hand: Hand,
+    pub target: OverlayId,
+    pub anchor_px_y: f32,
+    pub dragged: bool,
+}
+
 /// Stateful tracker for wrist watch visibility, view transitions, satellites, and toasts.
 #[derive(Debug, Clone, PartialEq)]
 pub struct WristState {
@@ -41,6 +50,7 @@ pub struct WristState {
     pub battery_scroll_accum: f32,
     pub toast_list: WristToastList,
     pub toast_scroll_accum: f32,
+    pub scroll_drag: Option<WristScrollDrag>,
     pub hovered_surface: Option<OverlayId>,
     pub last_satellite_rel: [Option<Affine3A>; 3],
     pub last_satellite_width: [Option<f32>; 3],
@@ -79,6 +89,7 @@ impl Default for WristState {
             battery_scroll_accum: 0.0,
             toast_list: WristToastList::new(),
             toast_scroll_accum: 0.0,
+            scroll_drag: None,
             hovered_surface: None,
             last_satellite_rel: [None; 3],
             last_satellite_width: [None; 3],

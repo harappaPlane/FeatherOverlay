@@ -48,6 +48,9 @@ fn target_open(state: &AppState, idx: usize) -> bool {
 }
 
 fn clear_hover_for_target(state: &mut AppState, target: OverlayId) {
+    if state.wrist.scroll_drag.is_some_and(|d| d.target == target) {
+        state.wrist.scroll_drag = None;
+    }
     match target {
         OverlayId::WristMedia => {
             if state.wrist.media_hovered.take().is_some()
@@ -168,6 +171,7 @@ pub(super) fn reset_on_wrist_hidden(state: &mut AppState, out: &mut CommandBuffe
         state.wrist.dirty = true;
     }
     state.wrist.hovered_surface = None;
+    state.wrist.scroll_drag = None;
     state.wrist.battery_scroll_accum = 0.0;
     state.wrist.toast_scroll_accum = 0.0;
 }

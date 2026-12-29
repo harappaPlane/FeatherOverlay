@@ -25,6 +25,7 @@ mod visibility;
 mod window_actions;
 mod windows;
 mod wrist_actions;
+mod wrist_drag_scroll;
 mod wrist_grab;
 mod wrist_hit_step;
 mod wrist_interact;

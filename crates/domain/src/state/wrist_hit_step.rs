@@ -55,8 +55,11 @@ pub(super) fn step_wrist_hit(
             wrist_satellite_interact::step_battery_interaction(
                 state,
                 opp_hand,
+                hit.uv,
                 &opp,
+                trigger_rising,
                 input.dt_secs,
+                out,
             );
         }
         OverlayId::WristToast => {

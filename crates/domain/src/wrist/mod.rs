@@ -27,8 +27,9 @@ pub use satellite_hit::{hit_test_wrist_media, hit_test_wrist_toast, is_wrist_toa
 pub use satellites::{
     BATTERY_SLIDE_X_M, MEDIA_SLIDE_Y_M, SATELLITE_ANIM_DURATION_SECS, SATELLITE_GAP_PX,
     SatelliteAnim, SatelliteAnimStep, TOAST_SLIDE_X_M, WRIST_BATTERY_TEX_HEIGHT,
-    WRIST_BATTERY_TEX_WIDTH, WRIST_MEDIA_SEEK_DIRTY_RECT, WRIST_MEDIA_TEX_HEIGHT,
-    WRIST_MEDIA_TEX_WIDTH, WRIST_TOAST_TEX_HEIGHT, WRIST_TOAST_TEX_WIDTH, satellite_dimensions_px,
+    WRIST_BATTERY_TEX_WIDTH, WRIST_DRAG_SCROLL_DEADZONE_PX, WRIST_DRAG_SCROLL_STEP_PX,
+    WRIST_MEDIA_SEEK_DIRTY_RECT, WRIST_MEDIA_TEX_HEIGHT, WRIST_MEDIA_TEX_WIDTH,
+    WRIST_TOAST_TEX_HEIGHT, WRIST_TOAST_TEX_WIDTH, satellite_dimensions_px,
 };
-pub use state::WristState;
+pub use state::{WristScrollDrag, WristState};
 pub use toast_list::{WristToastEntry, WristToastList};

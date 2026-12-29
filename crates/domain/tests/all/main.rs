@@ -61,6 +61,8 @@ mod windows_notifications_tick_tests;
 mod wrist_and_keyboard_edge_cases;
 mod wrist_block_vr_input_tests;
 mod wrist_detail_and_toast_tests;
+mod wrist_drag_scroll_battery_and_safety_tests;
+mod wrist_drag_scroll_tests;
 mod wrist_interaction_regressions;
 mod wrist_keyboard;
 mod wrist_media_state_diff_tests;
