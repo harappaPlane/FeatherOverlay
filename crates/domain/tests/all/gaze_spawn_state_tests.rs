@@ -66,6 +66,15 @@ fn add_window_supine_places_overhead_and_keeps_bar_keyboard_beneath() {
         kb_local.y < 0.0 && kb_local.z > 0.0,
         "kb local {kb_local:?}"
     );
+    assert_orthonormal(state.keyboard_pose);
+    let kb_front = Vec3::from(state.keyboard_pose.matrix3.z_axis);
+    let to_hmd = (hmd_pos - Vec3::from(state.keyboard_pose.translation)).normalize();
+    assert!(kb_front.dot(to_hmd) > 0.7, "keyboard does not face HMD");
+    let local_front = win0.pose.inverse().transform_vector3(kb_front);
+    assert!(
+        local_front.y > 0.3,
+        "keyboard normal not tilted upward: {local_front:?}"
+    );
 }
 
 #[test]

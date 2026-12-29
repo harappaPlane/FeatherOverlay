@@ -72,7 +72,29 @@ fn downward_gaze_clamps_to_horizontal_at_hmd_height_and_keeps_distance() {
         assert!(((Vec3::from(front.translation) - pos).length() - DIST).abs() <= EPS);
         let front_fwd = -Vec3::from(front.matrix3.z_axis);
         assert!(front_fwd.y.abs() <= EPS && vclose(front_fwd, expected_fwd));
+        let hmd_fwd = q * Vec3::NEG_Z;
+        let lifted_up = Quat::from_rotation_arc(hmd_fwd, expected_fwd) * (q * Vec3::Y);
+        let z_axis = -expected_fwd;
+        let expected_x = lifted_up.cross(z_axis).normalize();
+        let expected_y = z_axis.cross(expected_x).normalize();
+        assert!(vclose(Vec3::from(front.matrix3.x_axis), expected_x));
+        assert!(vclose(Vec3::from(front.matrix3.y_axis), expected_y));
         assert_orthonormal(front);
+    }
+}
+
+#[test]
+fn near_nadir_roll_pose_remains_finite_orthonormal_and_faces_hmd() {
+    let pos = Vec3::new(0.0, 1.6, 0.0);
+    for pitch in [-89.9_f32, -89.95, -89.999, -90.0] {
+        let hmd = pose(qpose(pitch, 0.0, 90.0), pos);
+        let front = math::hmd_front_pose(hmd, DIST);
+        assert!(front.is_finite());
+        assert_orthonormal(front);
+        assert!((front.translation.y - pos.y).abs() <= EPS);
+        assert!(((Vec3::from(front.translation) - pos).length() - DIST).abs() <= EPS);
+        let to_hmd = (pos - Vec3::from(front.translation)).normalize();
+        assert!(Vec3::from(front.matrix3.z_axis).dot(to_hmd) > 0.999);
     }
 }
 
@@ -120,8 +142,12 @@ fn hmd_front_pose_defensive_fallbacks_clamping_and_scale_orthonormality() {
         ));
         assert_orthonormal(front);
     }
-    for scales in [Vec3::splat(2.0), Vec3::new(2.0, 0.5, 3.0)] {
-        let rot = qpose(30.0, 40.0, 15.0);
+    for (scales, pitch, yaw, roll) in [
+        (Vec3::splat(2.0), 30.0_f32, 40.0_f32, 15.0_f32),
+        (Vec3::new(2.0, 0.5, 3.0), 30.0, 40.0, 15.0),
+        (Vec3::new(2.0, 0.5, 3.0), -40.0, 20.0, 30.0),
+    ] {
+        let rot = qpose(pitch, yaw, roll);
         let r = Mat3::from_quat(rot);
         let m = Mat3::from_cols(
             r.x_axis * scales.x,
@@ -131,11 +157,19 @@ fn hmd_front_pose_defensive_fallbacks_clamping_and_scale_orthonormality() {
         let hmd = Affine3A::from_mat3_translation(m, good_pos);
         let front = math::hmd_front_pose(hmd, DIST);
         assert_orthonormal(front);
-        assert_basis_eq(front, pose(rot, Vec3::ZERO));
-        assert!(vclose(
-            Vec3::from(front.translation),
-            good_pos + (rot * Vec3::NEG_Z) * DIST
+        assert!(affine_close(
+            front,
+            math::hmd_front_pose(pose(rot, good_pos), DIST)
         ));
+        if pitch < 0.0 {
+            assert!((front.translation.y - good_pos.y).abs() <= EPS);
+        } else {
+            assert_basis_eq(front, pose(rot, Vec3::ZERO));
+            assert!(vclose(
+                Vec3::from(front.translation),
+                good_pos + (rot * Vec3::NEG_Z) * DIST
+            ));
+        }
     }
     let hmd = Affine3A::from_translation(good_pos);
     for (dist, expected) in [
@@ -145,6 +179,8 @@ fn hmd_front_pose_defensive_fallbacks_clamping_and_scale_orthonormality() {
         (f32::NAN, 1.5),
         (f32::INFINITY, 1.5),
         (f32::NEG_INFINITY, 1.5),
+        (500.0, 100.0),
+        (f32::MAX, 100.0),
     ] {
         let front = math::hmd_front_pose(hmd, dist);
         assert!(vclose(
@@ -152,4 +188,8 @@ fn hmd_front_pose_defensive_fallbacks_clamping_and_scale_orthonormality() {
             good_pos - Vec3::Z * expected
         ));
     }
+    let overflow_pos = Vec3::splat(f32::MAX);
+    let overflow = math::hmd_front_pose(pose(q, overflow_pos), DIST);
+    assert!(overflow.is_finite());
+    assert_orthonormal(overflow);
 }

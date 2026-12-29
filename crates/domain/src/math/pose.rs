@@ -2,17 +2,11 @@ use glam::{Affine3A, Mat3, Quat, Vec3};
 
 fn try_normalize_gt(v: Vec3, min_sq: f32) -> Option<Vec3> {
     let sq = v.length_squared();
-    if v.is_finite() && sq.is_finite() && sq > min_sq {
-        Some(v / sq.sqrt())
-    } else {
-        None
-    }
+    (v.is_finite() && sq.is_finite() && sq > min_sq).then(|| v / sq.sqrt())
 }
 
-/// Extracts a sanitized unit up-vector (`+Y` column) from the HMD pose.
-///
-/// Returns `None` when the matrix is non-finite, singular, mirrored, or the
-/// extracted column is degenerate or overflows.
+/// Extracts a sanitized unit up-vector (`+Y` column) from the HMD pose, or `None`
+/// when the matrix is non-finite, singular, mirrored, or the column is degenerate.
 pub(crate) fn try_hmd_up_vector(hmd_pose: Affine3A) -> Option<Vec3> {
     let det = hmd_pose.matrix3.determinant();
     if !hmd_pose.matrix3.is_finite() || !det.is_finite() || det <= 1e-6 {
@@ -21,21 +15,16 @@ pub(crate) fn try_hmd_up_vector(hmd_pose: Affine3A) -> Option<Vec3> {
     try_normalize_gt(Vec3::from(hmd_pose.matrix3.y_axis), 1e-6)
 }
 
-/// Extracts a sanitized unit up-vector (`+Y` column) from the HMD pose.
-///
-/// Falls back to world `Vec3::Y` when the matrix is non-finite, singular,
-/// mirrored, or the extracted column is degenerate or overflowing.
+/// Extracts a sanitized unit up-vector (`+Y` column), falling back to world `+Y`.
 #[must_use]
 pub fn hmd_up_vector(hmd_pose: Affine3A) -> Vec3 {
     try_hmd_up_vector(hmd_pose).unwrap_or(Vec3::Y)
 }
 
-/// Computes a world-space rotation whose front normal (`+Z`) faces `hmd_pos`
-/// from `overlay_pos` while aligning its up-axis with `up_hint` (HMD up vector).
-///
-/// Falls back to `fallback_rot` (normalized, or `Quat::IDENTITY` if non-finite/zero)
-/// when inputs are non-finite, `overlay_pos` is nearly coincident with `hmd_pos`,
-/// or the direction is within the near-pole cone (~5 deg) relative to `up_hint`.
+/// Computes a world-space rotation whose front normal (`+Z`) faces `hmd_pos` from
+/// `overlay_pos` while aligning its up-axis with `up_hint`. Falls back to
+/// `fallback_rot` (normalized, or `Quat::IDENTITY`) on non-finite inputs, coincident
+/// positions, or directions within the near-pole cone (~5 deg) relative to `up_hint`.
 #[must_use]
 pub fn facing_hmd_rotation_with_up(
     overlay_pos: Vec3,
@@ -93,9 +82,7 @@ pub fn facing_hmd_rotation(overlay_pos: Vec3, hmd_pos: Vec3, fallback_rot: Quat)
 }
 
 /// Extracts a right-handed orthonormal `(fwd, up, right)` basis from the HMD pose.
-///
-/// Returns `None` when the matrix is non-finite, singular, mirrored, or the
-/// extracted axes are degenerate.
+/// Returns `None` when the matrix is non-finite, singular, mirrored, or degenerate.
 fn hmd_basis(hmd_pose: Affine3A) -> Option<(Vec3, Vec3, Vec3)> {
     let det = hmd_pose.matrix3.determinant();
     if !hmd_pose.matrix3.is_finite() || !det.is_finite() || det <= 1e-6 {
@@ -110,14 +97,13 @@ fn hmd_basis(hmd_pose: Affine3A) -> Option<(Vec3, Vec3, Vec3)> {
 
 /// Places an overlay `distance_meters` in front of the HMD's gaze.
 ///
-/// For level or upward gaze (`fwd.y >= 0`), the overlay faces the HMD with the
-/// HMD's pitch and roll fully preserved. For downward gaze (`fwd.y < 0`), the
-/// forward direction is clamped to horizontal (`0°` pitch) while HMD roll is
-/// preserved continuously across the `pitch = 0°` boundary.
+/// For level or upward gaze (`fwd.y >= 0`), the overlay faces the HMD with pitch and
+/// roll preserved. For downward gaze, forward is clamped to horizontal (`0°` pitch)
+/// while HMD roll is preserved continuously across the `pitch = 0°` boundary.
 #[must_use]
 pub fn hmd_front_pose(hmd_pose: Affine3A, distance_meters: f32) -> Affine3A {
     let dist = if distance_meters.is_finite() {
-        distance_meters.max(0.2)
+        distance_meters.clamp(0.2, 100.0)
     } else {
         1.5
     };
@@ -135,6 +121,8 @@ pub fn hmd_front_pose(hmd_pose: Affine3A, distance_meters: f32) -> Affine3A {
         let target_fwd = if let Some(f) = try_normalize_gt(horiz, 1e-6) {
             f
         } else {
+            // No stateless SO(3) clamp avoids the south-pole gimbal singularity at fwd ≈ -Y
+            // while preserving equator roll and nadir yaw; project `up` instead.
             let projected = Vec3::new(up.x, 0.0, up.z);
             try_normalize_gt(projected, 1e-6).unwrap_or(Vec3::NEG_Z)
         };
@@ -146,10 +134,13 @@ pub fn hmd_front_pose(hmd_pose: Affine3A, distance_meters: f32) -> Affine3A {
         let y_axis = z_axis.cross(x_axis).normalize();
         (target_fwd, x_axis, y_axis)
     };
-    Affine3A::from_mat3_translation(
-        Mat3::from_cols(x_axis, y_axis, -target_fwd),
-        hmd_pos + target_fwd * dist,
-    )
+    let raw_target = hmd_pos + target_fwd * dist;
+    let target_pos = if raw_target.is_finite() {
+        raw_target
+    } else {
+        hmd_pos
+    };
+    Affine3A::from_mat3_translation(Mat3::from_cols(x_axis, y_axis, -target_fwd), target_pos)
 }
 
 /// Computes the keyboard overlay's world pose directly beneath the desktop overlay.
