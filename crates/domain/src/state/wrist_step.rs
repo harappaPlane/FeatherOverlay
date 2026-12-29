@@ -1,8 +1,10 @@
 use glam::Vec3;
 
-use crate::commands::{AppCommand, CommandBuffer};
+use crate::commands::{AppCommand, CommandBuffer, emit_notification_haptic};
 use crate::math::RayHit;
-use crate::types::{DeviceRole, FrameInput, Hand, MediaTickState, OverlayId, WallClockKey};
+use crate::types::{
+    DeviceRole, FrameInput, Hand, MediaTickState, OverlayId, ToastKind, WallClockKey,
+};
 use crate::wrist;
 
 use super::wrist_satellite_interact;
@@ -86,7 +88,20 @@ pub(super) fn update_wrist_and_raycast(
         }
     }
     if let Some(toast) = input.incoming_toast {
-        state.wrist.push_toast(toast, input.now_ms);
+        match toast.kind {
+            ToastKind::Windows { .. } => {
+                if state.config.notifications.enabled {
+                    state.wrist.push_toast(toast, input.now_ms);
+                    emit_notification_haptic(state, wrist_hand, out);
+                }
+            }
+            _ => state.wrist.push_toast(toast, input.now_ms),
+        }
+    }
+    if let Some(os_id) = input.removed_os_toast_id
+        && state.wrist.toast_list.remove_by_os_id(os_id)
+    {
+        state.wrist.toast_dirty = true;
     }
     track_media_state(state, input.media);
 
@@ -128,6 +143,9 @@ pub(super) fn update_wrist_and_raycast(
     {
         state.wrist.last_clock_key = Some(clock);
         state.wrist.dirty = true;
+        if !state.wrist.toast_list.is_empty() {
+            state.wrist.toast_dirty = true;
+        }
     }
     if wrist::batteries_changed(&state.wrist.last_batteries, &input.batteries) {
         state.wrist.last_batteries = input.batteries;

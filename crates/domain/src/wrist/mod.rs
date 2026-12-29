@@ -5,6 +5,7 @@ mod satellite_hit;
 mod satellites;
 mod state;
 mod toast_list;
+mod toast_list_ops;
 
 pub use hit_test::{
     DOCK_BUTTONS, HOME_BUTTONS, QUICK_SETTINGS_BUTTONS, QUICK_SETTINGS_ROW_COUNT,

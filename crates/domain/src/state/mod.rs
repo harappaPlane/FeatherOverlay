@@ -30,6 +30,7 @@ mod wrist_satellite_interact;
 mod wrist_satellites;
 mod wrist_scroll;
 mod wrist_step;
+mod wrist_toast_interact;
 
 use glam::{Affine3A, Vec3};
 

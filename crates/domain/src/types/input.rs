@@ -68,6 +68,7 @@ pub struct FrameInput {
     pub right: ControllerSample,
     pub batteries: [DeviceBattery; MAX_TRACKED_DEVICES],
     pub incoming_toast: Option<WristToast>,
+    pub removed_os_toast_id: Option<u32>,
     pub media: MediaTickState,
 }
 
@@ -77,6 +78,7 @@ pub enum HapticKind {
     HoverTick,
     KeyPress,
     ButtonConfirm,
+    Notification,
 }
 
 /// Visual state of an individual VR keyboard key for differential rendering.
