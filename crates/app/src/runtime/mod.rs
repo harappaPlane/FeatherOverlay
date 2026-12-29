@@ -21,6 +21,7 @@ pub use self::ctrl_c::{
     is_stop_requested, mark_shutdown_complete, request_stop, reset_stop_flag,
     wait_for_shutdown_complete,
 };
+pub use self::notif_sync::drain_notification_events_with;
 pub use self::paths::{resolve_path_with_bases, resolve_runtime_path, strip_verbatim_prefix};
 pub use self::recovery::{
     UI_REBUILD_BACKOFF_MS, UiRebuildBackoff, should_refresh_monitors, should_restart_wgc,

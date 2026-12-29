@@ -13,6 +13,7 @@ mod worker;
 
 pub use extract::split_toast_texts;
 pub use filter::is_app_blocked;
+pub use reconcile::NotificationTracker;
 
 /// Target edge length (pixels) of decoded notification icons.
 pub const NOTIFICATION_ICON_SIZE: u32 = 48;

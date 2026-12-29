@@ -1,7 +1,8 @@
 use platform_win::{
     NOTIFICATION_ICON_SIZE, NotificationEvent, NotificationPayload, NotificationPayloadMap,
-    NotificationService, is_app_blocked, split_toast_texts,
+    NotificationService, NotificationTracker, is_app_blocked, split_toast_texts,
 };
+use std::collections::HashSet;
 use std::sync::Arc;
 
 #[test]
@@ -93,4 +94,48 @@ fn notification_service_safe_fallback_without_package_identity() {
     // Dismissing an unknown ID must not panic or hang.
     service.dismiss(999_999);
     assert_eq!(service.drain_events(&mut buf), 0);
+}
+
+#[test]
+fn tracker_emits_removed_only_for_unsuppressed_surfaced_notifications() {
+    let mut tracker = NotificationTracker::seeded_ids([1, 2]);
+    assert!(tracker.is_known(1));
+    assert!(!tracker.is_surfaced(1));
+
+    // New blocked/disabled notification (10): known, never surfaced.
+    assert!(tracker.should_process_added(10));
+    assert!(!tracker.is_surfaced(10));
+
+    // New surfaced notification (20): known and surfaced.
+    assert!(tracker.should_process_added(20));
+    tracker.mark_surfaced(20);
+    assert!(tracker.is_surfaced(20));
+
+    // Clearing all from OS emits Removed ONLY for 20 (not seeded 1/2 or unsurfaced 10).
+    let present = HashSet::new();
+    let (mut removed_known, removed_surfaced) = tracker.reconcile_removals(&present);
+    removed_known.sort_unstable();
+    assert_eq!(removed_known, vec![1, 2, 10, 20]);
+    assert_eq!(removed_surfaced, vec![20]);
+    assert!(!tracker.is_known(20));
+    assert!(!tracker.is_surfaced(20));
+}
+
+#[test]
+fn tracker_dismissed_id_blocks_zombie_readd_and_suppresses_echo_removed() {
+    let mut tracker = NotificationTracker::seeded_ids([]);
+    assert!(tracker.should_process_added(42));
+    tracker.mark_surfaced(42);
+
+    tracker.mark_dismissed(42);
+    assert!(tracker.is_known(42));
+    assert!(!tracker.is_surfaced(42));
+    // While still present in OS list, it must NOT be treated as newly added.
+    assert!(!tracker.should_process_added(42));
+
+    // Once OS removes it, no echo Removed event is emitted and known_ids is cleared.
+    let (removed_known, removed_surfaced) = tracker.reconcile_removals(&HashSet::new());
+    assert_eq!(removed_known, vec![42]);
+    assert!(removed_surfaced.is_empty());
+    assert!(!tracker.is_known(42));
 }

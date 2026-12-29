@@ -25,27 +25,46 @@ pub(super) fn sync_notification_filter(
     *last_gen = Some(bundle.notifications_generation);
 }
 
+/// Drains notification events up to the minimum free capacity of both fixed queues,
+/// leaving excess events buffered in the source channel for subsequent ticks (zero allocations).
+pub fn drain_notification_events_with<F>(
+    mut drain_fn: F,
+    pending_toasts: &mut PendingToastQueue,
+    pending_os_removals: &mut PendingOsRemovalQueue,
+) -> usize
+where
+    F: FnMut(&mut [Option<NotificationEvent>]) -> usize,
+{
+    let budget = MAX_WRIST_TOASTS
+        .saturating_sub(pending_toasts.len())
+        .min(MAX_WRIST_TOASTS.saturating_sub(pending_os_removals.len()));
+    if budget == 0 {
+        return 0;
+    }
+    let mut buffer = [None; MAX_WRIST_TOASTS];
+    let count = drain_fn(&mut buffer[..budget]).min(budget);
+    for slot in &mut buffer[..count] {
+        match slot.take() {
+            Some(NotificationEvent::Added(os_id)) => {
+                pending_toasts.push(WristToast::windows(os_id));
+            }
+            Some(NotificationEvent::Removed(os_id)) => pending_os_removals.push(os_id),
+            None => {}
+        }
+    }
+    count
+}
+
 /// Drains notification lifecycle events into pending toast/removal queues
-/// using a fixed stack buffer (zero heap allocations).
+/// without overflowing either fixed-capacity ring (zero heap allocations).
 pub(super) fn drain_notification_events(
     service: &NotificationService,
     pending_toasts: &mut PendingToastQueue,
     pending_os_removals: &mut PendingOsRemovalQueue,
 ) {
-    let mut buffer = [None; MAX_WRIST_TOASTS];
-    loop {
-        let count = service.drain_events(&mut buffer);
-        for slot in &mut buffer[..count] {
-            match slot.take() {
-                Some(NotificationEvent::Added(os_id)) => {
-                    pending_toasts.push(WristToast::windows(os_id));
-                }
-                Some(NotificationEvent::Removed(os_id)) => pending_os_removals.push(os_id),
-                None => {}
-            }
-        }
-        if count < MAX_WRIST_TOASTS {
-            break;
-        }
-    }
+    let _ = drain_notification_events_with(
+        |buf| service.drain_events(buf),
+        pending_toasts,
+        pending_os_removals,
+    );
 }

@@ -40,6 +40,6 @@ pub use monitor_enum::{
 };
 pub use notifications::{
     NOTIFICATION_ICON_SIZE, NotificationEvent, NotificationPayload, NotificationPayloadMap,
-    NotificationService, is_app_blocked, split_toast_texts,
+    NotificationService, NotificationTracker, is_app_blocked, split_toast_texts,
 };
 pub use timer::{HighResTimer, duration_to_due_time_100ns};

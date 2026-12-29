@@ -19,12 +19,12 @@ pub use perf_breakdown::{
 };
 pub use runtime::{
     AppError, CliOptions, CtrlHandlerGuard, PendingOsRemovalQueue, PendingToastQueue,
-    clamp_wall_clock, cli_usage, cli_version, current_wall_clock, install_ctrl_handler,
-    is_active_loop_mode, is_shutdown_complete, is_stop_requested, mark_shutdown_complete,
-    parse_cli_args, request_stop, reset_stop_flag, resolve_path_with_bases, resolve_runtime_path,
-    run, should_refresh_monitors, should_restart_wgc, strip_verbatim_prefix, sync_monitor_topology,
-    target_frame_interval, tick_with_polled_input, tick_with_polled_input_and_removals,
-    wait_for_shutdown_complete,
+    clamp_wall_clock, cli_usage, cli_version, current_wall_clock, drain_notification_events_with,
+    install_ctrl_handler, is_active_loop_mode, is_shutdown_complete, is_stop_requested,
+    mark_shutdown_complete, parse_cli_args, request_stop, reset_stop_flag, resolve_path_with_bases,
+    resolve_runtime_path, run, should_refresh_monitors, should_restart_wgc, strip_verbatim_prefix,
+    sync_monitor_topology, target_frame_interval, tick_with_polled_input,
+    tick_with_polled_input_and_removals, wait_for_shutdown_complete,
 };
 pub use theme_loader::{ThemeCatalog, ThemeLoadError, load_themes_file, parse_themes_toml};
 pub use ui_bridge::{
