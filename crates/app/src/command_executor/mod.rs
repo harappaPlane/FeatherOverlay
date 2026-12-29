@@ -4,6 +4,8 @@ mod haptics;
 mod log_helpers;
 mod satellites;
 
+pub use haptics::haptic_pulse;
+
 use domain::{
     AppState, KeyboardLayoutKind, KeyboardSize, MAX_DESKTOP_WINDOWS, Rgba8, ThemePalette, WindowId,
 };

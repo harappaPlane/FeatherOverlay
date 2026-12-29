@@ -166,6 +166,7 @@ impl VrInputAdapter {
             incoming_toast: None,
             removed_os_toast_id: None,
             media: domain::MediaTickState::default(),
+            keyboard_locks: domain::KeyboardLockStates::default(),
         })
     }
 

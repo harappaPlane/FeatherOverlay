@@ -1,6 +1,7 @@
 pub mod async_sender;
 pub mod builder;
 pub mod emergency;
+pub mod locks;
 pub mod tracker;
 
 use std::mem::size_of;
@@ -19,6 +20,7 @@ pub use emergency::{
     EmergencyReleaseReport, emergency_release_all_inputs, emergency_release_all_inputs_checked,
     emergency_release_all_inputs_with,
 };
+pub use locks::poll_keyboard_lock_states;
 
 /// Win32 `SendInput` dispatcher with atomic batching and stuck-input release on [`Drop`].
 #[derive(Default)]

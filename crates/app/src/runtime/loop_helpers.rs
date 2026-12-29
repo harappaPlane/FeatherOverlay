@@ -1,15 +1,13 @@
 use std::time::{Duration, Instant};
 
-use domain::{
-    AppConfig, AppState, CommandBuffer, DeviceBattery, MAX_TRACKED_DEVICES, PerformanceConfig,
-    ThemePalette, WallClockKey,
-};
+use domain::{AppConfig, AppState, CommandBuffer, PerformanceConfig, ThemePalette, WallClockKey};
 use platform_win::{HighResTimer, MonitorSnapshot};
 
 use crate::latency::LATENCY_RING_CAPACITY;
 use crate::perf_breakdown::{PerfBreakdown, TickPhaseNanos, elapsed_ns};
 
 use super::args::{current_wall_clock, is_active_loop_mode, target_frame_interval};
+use super::frame_poll_input::FramePollInput;
 use super::recovery::{self, UiRebuildBackoff};
 use super::session::RuntimeResources;
 use super::toast_queue::{
@@ -74,26 +72,6 @@ pub(super) fn record_and_log_perf(
     }
 }
 
-pub(super) struct FramePollInput {
-    pub now_ms: u64,
-    pub dt_secs: f32,
-    pub batteries: [DeviceBattery; MAX_TRACKED_DEVICES],
-}
-
-impl FramePollInput {
-    pub(super) const fn new(
-        now_ms: u64,
-        dt_secs: f32,
-        batteries: [DeviceBattery; MAX_TRACKED_DEVICES],
-    ) -> Self {
-        Self {
-            now_ms,
-            dt_secs,
-            batteries,
-        }
-    }
-}
-
 #[allow(clippy::too_many_arguments)]
 pub(super) fn poll_input_and_tick(
     res: &mut RuntimeResources,
@@ -114,13 +92,20 @@ pub(super) fn poll_input_and_tick(
     };
     let t_input = measure.then(Instant::now);
     let media_state = res.media_service.poll_tick_state();
-    let polled = res.vr_input.poll_frame_input(
-        &res.vr_ctx,
-        poll.now_ms,
-        poll.dt_secs,
-        scope,
-        poll.batteries,
-    );
+    let kb_locks = platform_win::poll_keyboard_lock_states();
+    let polled = res
+        .vr_input
+        .poll_frame_input(
+            &res.vr_ctx,
+            poll.now_ms,
+            poll.dt_secs,
+            scope,
+            poll.batteries,
+        )
+        .map(|mut f| {
+            f.keyboard_locks = kb_locks;
+            f
+        });
     let vr_input_ns = t_input.map_or(0, elapsed_ns);
     let t_domain = measure.then(Instant::now);
     let result = tick_with_polled_input_and_removals(

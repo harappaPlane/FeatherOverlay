@@ -42,6 +42,7 @@ pub const fn classify_exec_cmd(cmd: &AppCommand) -> ExecCmdBucket {
     match cmd {
         AppCommand::UpdateLaser(_) => ExecCmdBucket::Laser,
         AppCommand::RedrawKeyboardKey { .. }
+        | AppCommand::RedrawKeyboardFull
         | AppCommand::SetKeyboardLayout { .. }
         | AppCommand::RedrawWristUi
         | AppCommand::RedrawWristMedia
