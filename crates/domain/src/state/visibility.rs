@@ -8,6 +8,19 @@ use super::lifecycle::{emit_pose, emit_vis, emit_width};
 use super::{AppState, InteractionMode, bar_radial};
 
 impl AppState {
+    pub(super) fn flush_keyboard_scale_save(&self, out: &mut CommandBuffer) {
+        if matches!(
+            self.mode,
+            InteractionMode::Grabbing {
+                target: OverlayId::Keyboard,
+                scale: Some(s),
+                ..
+            } if s.dirty
+        ) {
+            out.push(AppCommand::SaveConfigAsync);
+        }
+    }
+
     /// Toggles all desktop windows on/off; if zero windows exist, automatically adds one.
     pub(super) fn toggle_desktop(&mut self, hmd_pose: Affine3A, out: &mut CommandBuffer) {
         if self.window_count() == 0 {
@@ -60,16 +73,7 @@ impl AppState {
                     ..
                 }
             ) {
-                if matches!(
-                    self.mode,
-                    InteractionMode::Grabbing {
-                        target: OverlayId::Keyboard,
-                        scale: Some(s),
-                        ..
-                    } if s.dirty
-                ) {
-                    out.push(AppCommand::SaveConfigAsync);
-                }
+                self.flush_keyboard_scale_save(out);
                 self.mode = InteractionMode::Hidden;
             }
         } else {
@@ -122,22 +126,12 @@ impl AppState {
             } else {
                 InteractionMode::Hidden
             };
-            match self.mode {
-                InteractionMode::ClickingOrDragging {
-                    target: OverlayId::Keyboard,
-                    ..
-                } => self.mode = fallback,
-                InteractionMode::Grabbing {
-                    target: OverlayId::Keyboard,
-                    scale,
-                    ..
-                } => {
-                    if scale.is_some_and(|s| s.dirty) {
-                        out.push(AppCommand::SaveConfigAsync);
-                    }
-                    self.mode = fallback;
-                }
-                _ => {}
+            if let InteractionMode::ClickingOrDragging {
+                target: OverlayId::Keyboard,
+                ..
+            } = self.mode
+            {
+                self.mode = fallback;
             }
             self.keyboard.release_all(self.config.keyboard.layout, out);
             emit_vis(OverlayId::Keyboard, false, out);

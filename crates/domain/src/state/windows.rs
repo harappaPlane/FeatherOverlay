@@ -181,6 +181,7 @@ impl AppState {
                     ..
                 }
             ) {
+                self.flush_keyboard_scale_save(out);
                 self.mode = InteractionMode::Hidden;
             }
         } else if self.keyboard_visible {
