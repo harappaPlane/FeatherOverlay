@@ -7,6 +7,7 @@ pub(super) fn validate_config(cfg: &AppConfig) -> Result<(), ConfigError> {
     let k = &cfg.keyboard;
     let u = &cfg.ui;
     let w = &cfg.wrist;
+    let n = &cfg.notifications;
 
     check_f32(&[
         ("display.diagonal_meters", d.diagonal_meters, 0.3, 5.0),
@@ -44,6 +45,12 @@ pub(super) fn validate_config(cfg: &AppConfig) -> Result<(), ConfigError> {
         ("wrist.rotation_z_deg", w.rotation_z_deg, -180.0, 180.0),
         ("wrist.show_angle_deg", w.show_angle_deg, 20.0, 80.0),
         ("wrist.hide_angle_deg", w.hide_angle_deg, 25.0, 90.0),
+        (
+            "notifications.haptics_intensity",
+            n.haptics_intensity,
+            0.0,
+            1.0,
+        ),
     ])?;
     check_u64(&[
         ("performance.input_fps", p.input_fps as u64, 30, 240),

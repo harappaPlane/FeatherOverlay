@@ -17,11 +17,12 @@ pub use battery_alert::{
     device_role_for_slot,
 };
 pub use commands::{
-    AppCommand, CommandBuffer, INITIAL_COMMAND_CAPACITY, emit_haptic, new_command_buffer,
+    AppCommand, CommandBuffer, INITIAL_COMMAND_CAPACITY, emit_haptic, emit_notification_haptic,
+    new_command_buffer,
 };
 pub use config::{
     AppConfig, ConfigError, DisplayConfig, InputConfig, KeyboardConfig, Language,
-    PerformanceConfig, ThemeName, UiConfig, WristConfig, default_theme_name,
+    NotificationConfig, PerformanceConfig, ThemeName, UiConfig, WristConfig, default_theme_name,
 };
 pub use desktop_bar::{
     BAR_DELETE_BUTTON_PX, BAR_LOCK_BUTTON_PX, BAR_POPOVER_CARD_PX, BAR_SETTINGS_BUTTON_PX,

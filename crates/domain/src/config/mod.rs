@@ -1,9 +1,11 @@
+mod notification;
 mod ui;
 mod validate;
 
 use core::fmt;
 use serde::{Deserialize, Serialize};
 
+pub use self::notification::NotificationConfig;
 pub use self::ui::{Language, ThemeName, UiConfig, default_theme_name};
 use crate::types::{Hand, KeyboardLayoutKind, KeyboardSize};
 
@@ -180,6 +182,7 @@ pub struct AppConfig {
     pub keyboard: KeyboardConfig,
     pub ui: UiConfig,
     pub wrist: WristConfig,
+    pub notifications: NotificationConfig,
 }
 
 impl AppConfig {

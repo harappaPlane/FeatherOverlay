@@ -18,6 +18,7 @@ mod input_tests;
 mod input_tracker_safety;
 mod media_timeline_and_service;
 mod monitor_timer_tests;
+mod notification_service_tests;
 mod triple_buffer_spsc_and_throttle_tests;
 mod triple_buffer_tests;
 mod triple_core_stress;

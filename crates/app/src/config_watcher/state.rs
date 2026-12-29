@@ -1,5 +1,5 @@
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Condvar, Mutex, MutexGuard};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 
 use arc_swap::ArcSwap;
 use domain::{AppConfig, ThemeName, ThemePalette};
@@ -13,11 +13,14 @@ pub struct RuntimeBundle {
     pub palette: ThemePalette,
     pub theme_names: Vec<String>,
     pub theme_generation: u64,
+    pub blocked_apps: Arc<[String]>,
+    pub notifications_generation: u64,
 }
 
 pub(crate) struct ControlState {
     pub(super) stop: bool,
-    pub(super) pending_save: Option<AppConfig>,
+    pub(super) pending_save: Option<(AppConfig, Arc<[String]>)>,
+    pub(super) blocked_apps: Arc<[String]>,
 }
 
 pub(crate) struct SharedControl {
@@ -44,31 +47,46 @@ fn lock_state(control: &SharedControl) -> MutexGuard<'_, ControlState> {
         .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
-fn build_bundle(cfg: AppConfig, catalog: &ThemeCatalog, previous: &RuntimeBundle) -> RuntimeBundle {
+fn build_bundle(
+    cfg: AppConfig,
+    blocked_apps: Arc<[String]>,
+    catalog: &ThemeCatalog,
+    previous: &RuntimeBundle,
+) -> RuntimeBundle {
     let palette = catalog.resolve(&cfg.ui);
     let theme_generation = if palette != previous.palette {
         previous.theme_generation.wrapping_add(1)
     } else {
         previous.theme_generation
     };
+    let notifications_changed = cfg.notifications.enabled != previous.config.notifications.enabled
+        || blocked_apps.as_ref() != previous.blocked_apps.as_ref();
+    let notifications_generation = if notifications_changed {
+        previous.notifications_generation.wrapping_add(1)
+    } else {
+        previous.notifications_generation
+    };
     RuntimeBundle {
         config: cfg,
         palette,
         theme_names: catalog.theme_names(),
         theme_generation,
+        blocked_apps,
+        notifications_generation,
     }
 }
 
 fn apply_bundle(
     cfg: AppConfig,
+    blocked_apps: Arc<[String]>,
     catalog: &ThemeCatalog,
     store: &ArcSwap<AppConfig>,
     bundle_store: &ArcSwap<RuntimeBundle>,
 ) {
     let previous = bundle_store.load_full();
-    let bundle = build_bundle(cfg, catalog, &previous);
-    store.store(std::sync::Arc::new(cfg));
-    bundle_store.store(std::sync::Arc::new(bundle));
+    let bundle = build_bundle(cfg, blocked_apps, catalog, &previous);
+    store.store(Arc::new(cfg));
+    bundle_store.store(Arc::new(bundle));
 }
 
 /// Publishes a user-requested save immediately and queues the write-back,
@@ -82,8 +100,15 @@ pub(super) fn publish_requested_save(
     let catalog = lock_catalog(control);
     let mut guard = lock_state(control);
     control.save_seq.fetch_add(1, Ordering::AcqRel);
-    apply_bundle(cfg, &catalog, store, bundle_store);
-    guard.pending_save = Some(cfg);
+    let blocked_apps = Arc::clone(&guard.blocked_apps);
+    apply_bundle(
+        cfg,
+        Arc::clone(&blocked_apps),
+        &catalog,
+        store,
+        bundle_store,
+    );
+    guard.pending_save = Some((cfg, blocked_apps));
     control.wake.notify_one();
 }
 
@@ -91,18 +116,20 @@ pub(super) fn publish_requested_save(
 /// poll snapshot (`expected_save_seq`) and no write-back is pending.
 pub(super) fn publish_external_config(
     cfg: AppConfig,
+    blocked_apps: Arc<[String]>,
     expected_save_seq: u64,
     store: &ArcSwap<AppConfig>,
     bundle_store: &ArcSwap<RuntimeBundle>,
     control: &SharedControl,
 ) -> bool {
     let catalog = lock_catalog(control);
-    let guard = lock_state(control);
+    let mut guard = lock_state(control);
     if control.save_seq.load(Ordering::Acquire) != expected_save_seq || guard.pending_save.is_some()
     {
         return false;
     }
-    apply_bundle(cfg, &catalog, store, bundle_store);
+    guard.blocked_apps = Arc::clone(&blocked_apps);
+    apply_bundle(cfg, blocked_apps, &catalog, store, bundle_store);
     true
 }
 
@@ -119,9 +146,11 @@ pub(super) fn publish_themes(
         palette,
         theme_names: new_catalog.theme_names(),
         theme_generation: previous.theme_generation.wrapping_add(1),
+        blocked_apps: Arc::clone(&previous.blocked_apps),
+        notifications_generation: previous.notifications_generation,
     };
     *catalog = new_catalog;
-    bundle_store.store(std::sync::Arc::new(bundle));
+    bundle_store.store(Arc::new(bundle));
 }
 
 impl super::ConfigWatcher {
@@ -135,8 +164,15 @@ impl super::ConfigWatcher {
             current_cfg.ui.theme = next;
         }
         self.control.save_seq.fetch_add(1, Ordering::AcqRel);
-        apply_bundle(current_cfg, &catalog, &self.store, &self.bundle_store);
-        guard.pending_save = Some(current_cfg);
+        let blocked_apps = Arc::clone(&guard.blocked_apps);
+        apply_bundle(
+            current_cfg,
+            Arc::clone(&blocked_apps),
+            &catalog,
+            &self.store,
+            &self.bundle_store,
+        );
+        guard.pending_save = Some((current_cfg, blocked_apps));
         self.control.wake.notify_one();
         current_cfg
     }

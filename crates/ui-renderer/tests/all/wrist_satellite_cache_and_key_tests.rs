@@ -156,6 +156,8 @@ fn toast_renderer_caches_identical_snapshot_palette_and_invalidate() {
     let mut fonts = FontCache::new();
     let snap = WristToastRenderSnapshot {
         entries: [None; WRIST_TOAST_VISIBLE_SLOTS],
+        windows_cards: [None; WRIST_TOAST_VISIBLE_SLOTS],
+        now_ms: 0,
         total_count: 0,
         scroll_row: 0,
         hovered: None,

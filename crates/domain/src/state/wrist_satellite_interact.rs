@@ -1,14 +1,12 @@
 use glam::Vec2;
 
 use crate::commands::{AppCommand, CommandBuffer, emit_haptic};
-use crate::types::{
-    ControllerSample, Hand, HapticKind, MediaControlCmd, OverlayId, WristMediaHit, WristToastHit,
-};
+use crate::types::{ControllerSample, Hand, HapticKind, MediaControlCmd, OverlayId, WristMediaHit};
 use crate::wrist;
 
 use super::{AppState, InteractionMode, wrist_scroll};
 
-fn clear_wrist_button_state(state: &mut AppState) {
+pub(super) fn clear_wrist_button_state(state: &mut AppState) {
     let had_hover = state.wrist.hovered_btn.take().is_some();
     let had_press = state.wrist.pressed_btn.take().is_some();
     if had_hover || had_press {
@@ -16,7 +14,7 @@ fn clear_wrist_button_state(state: &mut AppState) {
     }
 }
 
-fn clear_media_state(state: &mut AppState) {
+pub(super) fn clear_media_state(state: &mut AppState) {
     let had_hover = state.wrist.media_hovered.take().is_some();
     let had_press = state.wrist.media_pressed.take().is_some();
     if had_hover || had_press {
@@ -24,7 +22,7 @@ fn clear_media_state(state: &mut AppState) {
     }
 }
 
-fn clear_toast_state(state: &mut AppState) {
+pub(super) fn clear_toast_state(state: &mut AppState) {
     let had_hover = state.wrist.toast_hovered.take().is_some();
     let had_press = state.wrist.toast_pressed.take().is_some();
     if had_hover || had_press {
@@ -145,65 +143,6 @@ pub(super) fn step_media_interaction(
     }
     state.wrist.media_hovered = hovered;
     state.wrist.media_pressed = pressed;
-    state.mode = InteractionMode::WristInteracting {
-        hand: opp_hand,
-        hovered_btn: None,
-        pressed_btn: None,
-    };
-}
-
-pub(super) fn step_toast_interaction(
-    state: &mut AppState,
-    opp_hand: Hand,
-    uv: Vec2,
-    ctrl: &ControllerSample,
-    trigger_rising: bool,
-    dt_secs: f32,
-    out: &mut CommandBuffer,
-) {
-    clear_wrist_button_state(state);
-    clear_media_state(state);
-    state.wrist.hovered_surface = Some(OverlayId::WristToast);
-
-    let prev_hovered = state.wrist.toast_hovered;
-    let mut hovered = wrist::hit_test_wrist_toast(uv, state.wrist.toast_list.visible_count());
-    let mut pressed = state.wrist.toast_pressed;
-    let mut confirmed = false;
-
-    if pressed.is_none() && trigger_rising {
-        pressed = hovered;
-    } else if pressed.is_some() && !ctrl.trigger_value.is_finite() {
-        pressed = None;
-    } else if pressed.is_some()
-        && ctrl.trigger_value <= state.config.input.trigger_release_threshold
-        && let Some(p) = pressed.take()
-        && hovered == Some(p)
-    {
-        let acted = match p {
-            WristToastHit::ClearAll => state.wrist.toast_list.clear_all(),
-            WristToastHit::DismissSlot(slot) => state.wrist.toast_list.dismiss_visible_slot(slot),
-            WristToastHit::Card(_) => false,
-        };
-        if acted {
-            state.wrist.toast_dirty = true;
-            emit_haptic(state, opp_hand, HapticKind::ButtonConfirm, out);
-            confirmed = true;
-            hovered = wrist::hit_test_wrist_toast(uv, state.wrist.toast_list.visible_count());
-        }
-    }
-
-    if wrist_scroll::apply_toast_scroll(state, ctrl.stick.y, dt_secs) {
-        hovered = wrist::hit_test_wrist_toast(uv, state.wrist.toast_list.visible_count());
-    }
-
-    if !confirmed && prev_hovered != hovered && hovered.is_some() {
-        emit_haptic(state, opp_hand, HapticKind::HoverTick, out);
-    }
-    if state.wrist.toast_hovered != hovered || state.wrist.toast_pressed != pressed {
-        state.wrist.toast_hovered = hovered;
-        state.wrist.toast_pressed = pressed;
-        state.wrist.toast_dirty = true;
-    }
     state.mode = InteractionMode::WristInteracting {
         hand: opp_hand,
         hovered_btn: None,

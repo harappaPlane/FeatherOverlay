@@ -20,7 +20,7 @@ pub(super) const CARD_Y: [f32; WRIST_TOAST_VISIBLE_SLOTS] = [56.0, 198.0, 340.0]
 
 pub(super) fn draw_all(
     surface: &mut GlassSurface,
-    snap: &WristToastRenderSnapshot,
+    snap: &WristToastRenderSnapshot<'_>,
     palette: &ThemePalette,
     fonts: &mut FontCache,
 ) {
@@ -37,7 +37,7 @@ pub(super) fn draw_all(
 
 fn draw_clear_pill(
     surface: &mut GlassSurface,
-    snap: &WristToastRenderSnapshot,
+    snap: &WristToastRenderSnapshot<'_>,
     palette: &ThemePalette,
     fonts: &mut FontCache,
 ) {
@@ -80,7 +80,7 @@ fn draw_clear_pill(
 
 fn draw_scrollbar(
     surface: &mut GlassSurface,
-    snap: &WristToastRenderSnapshot,
+    snap: &WristToastRenderSnapshot<'_>,
     palette: &ThemePalette,
 ) {
     surface.draw_pill(

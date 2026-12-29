@@ -5,7 +5,7 @@ use crate::math::RayHit;
 use crate::types::{FrameInput, Hand, LaserVisual, OverlayId};
 
 use super::wrist_satellite_interact;
-use super::{AppState, wrist_grab, wrist_interact};
+use super::{AppState, wrist_grab, wrist_interact, wrist_toast_interact};
 
 /// Handles a wrist/satellite hit tick: clears keyboard hover, steps interaction, computes laser.
 #[allow(clippy::too_many_arguments)]
@@ -60,7 +60,7 @@ pub(super) fn step_wrist_hit(
             );
         }
         OverlayId::WristToast => {
-            wrist_satellite_interact::step_toast_interaction(
+            wrist_toast_interact::step_toast_interaction(
                 state,
                 opp_hand,
                 hit.uv,

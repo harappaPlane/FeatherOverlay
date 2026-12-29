@@ -24,7 +24,7 @@ pub use keyboard::KeyboardRenderer;
 pub use media::{WristMediaRenderSnapshot, WristMediaRenderer};
 pub use wrist::{WristRenderSnapshot, WristRenderer};
 pub use wrist_battery::{WristBatteryRenderSnapshot, WristBatteryRenderer};
-pub use wrist_toast::{WristToastRenderSnapshot, WristToastRenderer};
+pub use wrist_toast::{ToastCardContent, WristToastRenderSnapshot, WristToastRenderer};
 
 /// Unsigned pixel rectangle used for differential texture uploads.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]

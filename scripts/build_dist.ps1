@@ -142,6 +142,8 @@ $AssetFiles = @(
     "assets\bindings_vive_controller.json",
     "assets\fonts\OFL-Sora.txt",
     "assets\fonts\OFL-IBMPlexSansJP.txt",
+    "scripts\setup.ps1",
+    "setup.bat",
     "LICENSE",
     "THIRD_PARTY_NOTICES.md"
 )

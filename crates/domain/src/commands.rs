@@ -92,6 +92,8 @@ pub enum AppCommand {
     CycleTheme,
     /// Triggers an OpenVR haptic vibration pulse on the given hand.
     TriggerHaptic { hand: Hand, kind: HapticKind },
+    /// Dismisses a Windows OS notification by its listener id.
+    DismissOsNotification { os_id: u32 },
 }
 
 /// Pushes a haptic command when haptics are enabled with positive intensity.
@@ -100,5 +102,17 @@ pub fn emit_haptic(state: &AppState, hand: Hand, kind: HapticKind, out: &mut Com
     if input.haptics_enabled && input.haptics_intensity.is_finite() && input.haptics_intensity > 0.0
     {
         out.push(AppCommand::TriggerHaptic { hand, kind });
+    }
+}
+
+/// Pushes a notification haptic pulse when haptics and notification intensity are enabled.
+pub fn emit_notification_haptic(state: &AppState, hand: Hand, out: &mut CommandBuffer) {
+    let input = &state.config.input;
+    let intensity = state.config.notifications.haptics_intensity;
+    if input.haptics_enabled && intensity.is_finite() && intensity > 0.0 {
+        out.push(AppCommand::TriggerHaptic {
+            hand,
+            kind: HapticKind::Notification,
+        });
     }
 }

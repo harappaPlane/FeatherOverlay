@@ -97,8 +97,8 @@ impl WristState {
         self.dirty = true;
     }
 
-    pub fn push_toast(&mut self, toast: WristToast, _now_ms: u64) {
-        self.toast_list.push(toast);
+    pub fn push_toast(&mut self, toast: WristToast, now_ms: u64) {
+        self.toast_list.push_at(toast, now_ms);
         self.toast_dirty = true;
     }
 
@@ -139,5 +139,8 @@ impl WristState {
 
     pub fn on_became_visible(&mut self, _now_ms: u64) {
         self.dirty = true;
+        if !self.toast_list.is_empty() {
+            self.toast_dirty = true;
+        }
     }
 }

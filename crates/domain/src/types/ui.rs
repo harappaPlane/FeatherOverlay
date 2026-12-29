@@ -92,6 +92,7 @@ pub enum WristView {
 pub enum ToastKind {
     LowBattery { role: DeviceRole, percent: u8 },
     Notice(ToastMessage),
+    Windows { os_id: u32 },
 }
 
 /// 手首オーバーレイ上部トースト枠へ表示するイベント（Copy 厳守）。
@@ -105,6 +106,13 @@ impl WristToast {
     pub const fn low_battery(role: DeviceRole, percent: u8) -> Self {
         Self {
             kind: ToastKind::LowBattery { role, percent },
+        }
+    }
+
+    #[must_use]
+    pub const fn windows(os_id: u32) -> Self {
+        Self {
+            kind: ToastKind::Windows { os_id },
         }
     }
 

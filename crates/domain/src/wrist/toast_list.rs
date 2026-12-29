@@ -1,18 +1,19 @@
-use crate::types::{MAX_WRIST_TOASTS, WRIST_TOAST_VISIBLE_SLOTS, WristToast};
+use crate::types::{MAX_WRIST_TOASTS, ToastKind, WRIST_TOAST_VISIBLE_SLOTS, WristToast};
 
 /// A queued toast with a monotonically assigned id (for stable card identity).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct WristToastEntry {
     pub id: u32,
     pub toast: WristToast,
+    pub received_at_ms: u64,
 }
 
 /// Fixed-capacity FIFO ring buffer of wrist toast notifications (zero allocations).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct WristToastList {
-    items: [Option<WristToastEntry>; MAX_WRIST_TOASTS],
-    len: usize,
-    scroll_row: usize,
+    pub(super) items: [Option<WristToastEntry>; MAX_WRIST_TOASTS],
+    pub(super) len: usize,
+    pub(super) scroll_row: usize,
     next_id: u32,
 }
 
@@ -76,6 +77,15 @@ impl WristToastList {
 
     /// Pushes a new toast at the front, evicting the oldest entry when full.
     pub fn push(&mut self, toast: WristToast) {
+        self.push_at(toast, 0);
+    }
+
+    /// Pushes a new toast at the front with its receipt timestamp, replacing any
+    /// existing Windows toast with the same OS id.
+    pub fn push_at(&mut self, toast: WristToast, now_ms: u64) {
+        if let ToastKind::Windows { os_id } = toast.kind {
+            self.remove_by_os_id(os_id);
+        }
         self.next_id = self.next_id.wrapping_add(1);
         if self.next_id == 0 {
             self.next_id = 1;
@@ -83,6 +93,7 @@ impl WristToastList {
         let entry = WristToastEntry {
             id: self.next_id,
             toast,
+            received_at_ms: now_ms,
         };
         for i in (1..MAX_WRIST_TOASTS).rev() {
             self.items[i] = self.items[i - 1];
@@ -90,47 +101,5 @@ impl WristToastList {
         self.items[0] = Some(entry);
         self.scroll_row = 0;
         self.len = (self.len + 1).min(MAX_WRIST_TOASTS);
-    }
-
-    /// Dismisses the card at `visible_slot` (`0..3`). Returns `true` if removed.
-    pub fn dismiss_visible_slot(&mut self, visible_slot: usize) -> bool {
-        if visible_slot >= WRIST_TOAST_VISIBLE_SLOTS {
-            return false;
-        }
-        let idx = self.scroll_row + visible_slot;
-        if idx >= self.len {
-            return false;
-        }
-        for i in idx..self.len - 1 {
-            self.items[i] = self.items[i + 1];
-        }
-        self.items[self.len - 1] = None;
-        self.len -= 1;
-        let max = self.max_scroll();
-        if self.scroll_row > max {
-            self.scroll_row = max;
-        }
-        true
-    }
-
-    /// Clears all queued toasts. Returns `true` if the list was non-empty.
-    pub fn clear_all(&mut self) -> bool {
-        if self.len == 0 {
-            return false;
-        }
-        self.items = [None; MAX_WRIST_TOASTS];
-        self.len = 0;
-        self.scroll_row = 0;
-        true
-    }
-
-    /// Moves the scroll row by `delta_rows`, clamped to `0..=max_scroll()`.
-    /// Returns `true` if `scroll_row` actually changed.
-    pub fn scroll_by(&mut self, delta_rows: i32) -> bool {
-        let prev = self.scroll_row;
-        let max = self.max_scroll();
-        let next = (prev as i64 + i64::from(delta_rows)).clamp(0, max as i64) as usize;
-        self.scroll_row = next;
-        next != prev
     }
 }
