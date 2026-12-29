@@ -33,6 +33,7 @@ mod keyboard_size_state;
 mod language_i18n_tests;
 mod math;
 mod monitor;
+mod monitor_radial_cancel_regressions;
 mod monitor_radial_interaction_tests;
 mod monitor_radial_math_tests;
 mod monitor_radial_safety_tests;

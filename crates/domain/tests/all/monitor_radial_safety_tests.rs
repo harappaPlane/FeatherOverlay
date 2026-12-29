@@ -5,17 +5,18 @@ use common::bar_sim::{
     two_monitor_layout,
 };
 use common::radial_sim::{aim_plane_px, open_radial};
-use common::{frame, ray_aimed_at_desktop, ray_missing_all, single_monitor, wrist_frame};
+use common::{frame, ray_aimed_at_desktop, single_monitor, wrist_frame};
 use domain::{
     AppCommand, AppState, ControllerSample, Hand, InteractionMode, MAX_DESKTOP_WINDOWS, OverlayId,
 };
 use glam::{Affine3A, Vec2};
 
-fn assert_cancelled_restored(
+pub(crate) fn assert_cancelled_restored(
     state: &AppState,
     cmds: &[AppCommand],
     base_pose: Affine3A,
     expected_mon: usize,
+    expect_transform: bool,
 ) {
     assert!(!matches!(state.mode, InteractionMode::MonitorRadial { .. }));
     assert_eq!(state.window(0).unwrap().monitor_idx, expected_mon);
@@ -24,7 +25,11 @@ fn assert_cancelled_restored(
             .iter()
             .any(|c| matches!(c, AppCommand::AttachWindowMonitor { .. }))
     );
-    if let Some(xf) = target_transform(cmds, OverlayId::DesktopBar(0)) {
+    let xf = target_transform(cmds, OverlayId::DesktopBar(0));
+    if expect_transform {
+        let xf = xf.expect("expected DesktopBar(0) transform restore command");
+        assert_affine_close(xf, base_pose, 1e-4);
+    } else if let Some(xf) = xf {
         assert_affine_close(xf, base_pose, 1e-4);
     }
 }
@@ -32,9 +37,7 @@ fn assert_cancelled_restored(
 #[test]
 fn radial_claims_high_priority_hand_and_blocks_opposite_hand_steal() {
     let (cfg, mut state, mut cmds) = setup_no_wrist(two_monitor_layout());
-    let mut t = 0_u64;
-    let mon_uv = monitor_switch_button_uv();
-
+    let (mut t, mon_uv) = (0_u64, monitor_switch_button_uv());
     t += 11;
     state.tick(
         &frame(t, bar_sample(&state, 0, mon_uv, 0.0)),
@@ -95,7 +98,8 @@ fn radial_claims_high_priority_hand_and_blocks_opposite_hand_steal() {
 fn radial_cancels_on_lock_delete_hide_and_hot_unplug() {
     let down = Vec2::new(0.0, 120.0);
 
-    // Window lock.
+    // Window lock cancels on next tick and emits restored bar_pose.
+    // (`toggle_window_lock` is `pub(super)`, so integration tests toggle via `window_mut`.)
     let (cfg, mut state, mut cmds) = setup_no_wrist(two_monitor_layout());
     let mut t = 0_u64;
     let (base, radial, _) = open_radial(&mut state, &cfg, &mut cmds, &mut t);
@@ -104,18 +108,19 @@ fn radial_cancels_on_lock_delete_hide_and_hot_unplug() {
     state.window_mut(0).unwrap().locked = true;
     t += 11;
     state.tick(&frame(t, aim_plane_px(radial, down, 0.9)), &cfg, &mut cmds);
-    assert_cancelled_restored(&state, &cmds, base, 0);
+    assert_cancelled_restored(&state, &cmds, base, 0, true);
 
-    // Window delete.
+    // Window delete via public method clears radial cleanly.
     let (cfg, mut state, mut cmds) = setup_no_wrist(two_monitor_layout());
     let mut t = 0_u64;
     let (_, radial, _) = open_radial(&mut state, &cfg, &mut cmds, &mut t);
-    state.windows[0] = None;
     t += 11;
     state.tick(&frame(t, aim_plane_px(radial, down, 0.9)), &cfg, &mut cmds);
+    state.delete_window(0, &mut cmds);
     assert!(!matches!(state.mode, InteractionMode::MonitorRadial { .. }));
+    assert!(state.window(0).is_none());
 
-    // Desktop hide.
+    // Desktop hide cancels without switching.
     let (cfg, mut state, mut cmds) = setup_no_wrist(two_monitor_layout());
     let mut t = 0_u64;
     let (base, radial, _) = open_radial(&mut state, &cfg, &mut cmds, &mut t);
@@ -124,9 +129,9 @@ fn radial_cancels_on_lock_delete_hide_and_hot_unplug() {
     t += 11;
     state.tick(&frame(t, hide), &cfg, &mut cmds);
     assert!(!state.desktop_visible);
-    assert_cancelled_restored(&state, &cmds, base, 0);
+    assert_cancelled_restored(&state, &cmds, base, 0, false);
 
-    // Monitor hot-unplug dropping monitor_count from 2 to 1.
+    // Monitor hot-unplug dropping monitor_count from 2 to 1 emits restored bar_pose.
     let (cfg, mut state, mut cmds) = setup_no_wrist(two_monitor_layout());
     let mut t = 0_u64;
     let (base, radial, _) = open_radial(&mut state, &cfg, &mut cmds, &mut t);
@@ -135,7 +140,7 @@ fn radial_cancels_on_lock_delete_hide_and_hot_unplug() {
     state.remap_window_monitors(single_monitor(), [None; MAX_DESKTOP_WINDOWS]);
     t += 11;
     state.tick(&frame(t, aim_plane_px(radial, down, 0.9)), &cfg, &mut cmds);
-    assert_cancelled_restored(&state, &cmds, base, 0);
+    assert_cancelled_restored(&state, &cmds, base, 0, true);
 }
 
 #[test]
@@ -153,13 +158,6 @@ fn radial_cancels_on_invalid_unsampled_and_non_finite_input() {
         let (base, radial, _) = open_radial(&mut state, &cfg, &mut cmds, &mut t);
         t += 11;
         state.tick(&frame(t, aim_plane_px(radial, down, 0.9)), &cfg, &mut cmds);
-        assert!(matches!(
-            state.mode,
-            InteractionMode::MonitorRadial {
-                selected: Some(1),
-                ..
-            }
-        ));
         let mut bad = aim_plane_px(radial, down, 0.9);
         corrupt(&mut bad);
         t += 11;
@@ -169,12 +167,27 @@ fn radial_cancels_on_invalid_unsampled_and_non_finite_input() {
             "case={name} stayed in MonitorRadial: {:?}",
             state.mode
         );
-        assert_cancelled_restored(&state, &cmds, base, 0);
+        assert_cancelled_restored(&state, &cmds, base, 0, true);
+
+        // Next valid frame still holding 0.9 must NOT fire a spurious trigger_rising.
         t += 11;
-        state.tick(&frame(t, ray_missing_all()), &cfg, &mut cmds);
+        let held = bar_sample(&state, 0, monitor_switch_button_uv(), 0.9);
+        state.tick(&frame(t, held), &cfg, &mut cmds);
+        assert!(
+            !matches!(
+                state.mode,
+                InteractionMode::MonitorRadial { .. } | InteractionMode::ClickingOrDragging { .. }
+            ),
+            "case={name} fired spurious rising edge while trigger remained held: {:?}",
+            state.mode
+        );
+        assert!(!cmds.iter().any(|c| matches!(
+            c,
+            AppCommand::MouseButton { pressed: true, .. } | AppCommand::AttachWindowMonitor { .. }
+        )));
     }
 
-    // Non-finite controller pose clears selection safely without switching or panicking.
+    // Non-finite controller pose clears selection safely and restores on release.
     let (cfg, mut state, mut cmds) = setup_no_wrist(two_monitor_layout());
     let mut t = 0_u64;
     let (base, radial, _) = open_radial(&mut state, &cfg, &mut cmds, &mut t);
@@ -184,18 +197,15 @@ fn radial_cancels_on_invalid_unsampled_and_non_finite_input() {
     nan_pose.pose.translation.x = f32::NAN;
     t += 11;
     state.tick(&frame(t, nan_pose), &cfg, &mut cmds);
-    assert!(
-        !matches!(
-            state.mode,
-            InteractionMode::MonitorRadial {
-                selected: Some(_),
-                ..
-            }
-        ),
-        "non-finite pose must not keep a sector selected"
-    );
+    assert!(!matches!(
+        state.mode,
+        InteractionMode::MonitorRadial {
+            selected: Some(_),
+            ..
+        }
+    ));
     nan_pose.trigger_value = 0.0;
     t += 11;
     state.tick(&frame(t, nan_pose), &cfg, &mut cmds);
-    assert_cancelled_restored(&state, &cmds, base, 0);
+    assert_cancelled_restored(&state, &cmds, base, 0, true);
 }

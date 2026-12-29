@@ -135,18 +135,28 @@ fn radial_visuals_distinguish_selection_current_monitor_count_and_deadzone() {
     let mut r = DesktopBarRenderer::new();
     let mut fonts = FontCache::new();
 
-    // Deadzone (None) vs each sector (0..4).
+    // Deadzone (None) vs each sector (0..4) + clockwise quadrant orientation.
     let mut snap = snap_base(4, true);
     let (none_frame, _) = render(&mut r, &snap, &pal, &mut fonts);
-    let mut sectors = Vec::new();
+    let quadrants = [
+        (296, 100, 48, 48), // 12 o'clock (sector 0)
+        (412, 216, 48, 48), // 3 o'clock (sector 1)
+        (296, 332, 48, 48), // 6 o'clock (sector 2)
+        (180, 216, 48, 48), // 9 o'clock (sector 3)
+    ];
     for idx in 0..4 {
         snap.radial_selected = Some(idx);
         let (f, _) = render(&mut r, &snap, &pal, &mut fonts);
-        assert_ne!(f, none_frame, "sector {idx} must differ from None");
-        for (prev_idx, prev) in sectors.iter().enumerate() {
-            assert_ne!(&f, prev, "sector {idx} must differ from sector {prev_idx}");
+        let hit = bar_changed_in(&none_frame, &f, quadrants[idx]);
+        assert!(hit > 0, "sector {idx} must light up its quadrant");
+        for (q_idx, &rect) in quadrants.iter().enumerate() {
+            if q_idx != idx {
+                assert!(
+                    hit > bar_changed_in(&none_frame, &f, rect),
+                    "s{idx} q{q_idx}"
+                );
+            }
         }
-        sectors.push(f);
     }
 
     // Current monitor index changes visual output.

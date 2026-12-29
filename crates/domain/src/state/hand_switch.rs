@@ -58,7 +58,11 @@ impl AppState {
                 }
             } else {
                 if ctrl.actions_sampled {
-                    if !cur_trigger_down[idx] {
+                    if !ctrl.trigger_value.is_finite() {
+                        if self.prev_trigger_down[idx] {
+                            self.trigger_rearm[idx] = true;
+                        }
+                    } else if !cur_trigger_down[idx] {
                         self.trigger_rearm[idx] = false;
                     }
                     if !ctrl.grab_pressed {

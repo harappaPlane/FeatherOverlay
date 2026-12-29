@@ -41,34 +41,17 @@ impl AppState {
         self.wrist.dirty = true;
 
         let mode = self.mode;
-        if count < 2 {
-            if let InteractionMode::MonitorRadial { window_id, .. } = mode {
-                if let Some(win) = self.window_mut(window_id) {
-                    win.bar.hovered = None;
-                    win.bar.pressed = None;
-                    win.bar.dirty = true;
-                }
-                self.mode = if self.is_desktop_visible() {
-                    InteractionMode::Idle
-                } else {
-                    InteractionMode::Hidden
-                };
-            }
-        } else if let InteractionMode::MonitorRadial {
-            window_id,
-            radial_open: true,
-            selected: Some(sel),
-            ..
-        } = mode
-            && sel as usize >= count
-        {
-            let clamped = (count - 1).min(u8::MAX as usize) as u8;
+        if let InteractionMode::MonitorRadial { window_id, .. } = mode {
             if let Some(win) = self.window_mut(window_id) {
+                win.bar.hovered = None;
+                win.bar.pressed = None;
                 win.bar.dirty = true;
             }
-            if let InteractionMode::MonitorRadial { selected, .. } = &mut self.mode {
-                *selected = Some(clamped);
-            }
+            self.mode = if self.is_desktop_visible() {
+                InteractionMode::Idle
+            } else {
+                InteractionMode::Hidden
+            };
         }
     }
 
@@ -78,6 +61,7 @@ impl AppState {
     }
 
     pub(super) fn recompute_all_window_sizes(&mut self, out: &mut CommandBuffer) {
+        super::bar_radial::cancel_any_active(self, out);
         let diag = self.config.display.diagonal_meters;
         let visible = self.desktop_visible;
         for slot in &mut self.windows {
