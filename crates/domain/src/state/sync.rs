@@ -122,8 +122,16 @@ impl AppState {
         }
         let mut keyboard_pose_dirty = kb_preset_changed;
         if (prev.display.diagonal_meters - cfg.display.diagonal_meters).abs() > 1e-5 {
-            self.windows_layout_dirty = false;
+            let had_dirty_layout = std::mem::take(&mut self.windows_layout_dirty);
             self.recompute_all_window_sizes(out);
+            if had_dirty_layout && self.desktop_visible {
+                for win in self.windows.iter().flatten() {
+                    if win.custom_diagonal_meters.is_some() {
+                        emit_width(OverlayId::Desktop(win.id), win.size.0, out);
+                        emit_pose(OverlayId::DesktopBar(win.id), win.bar_pose, out);
+                    }
+                }
+            }
             keyboard_pose_dirty = true;
         }
         if prev.keyboard.size != cfg.keyboard.size

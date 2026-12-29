@@ -117,18 +117,27 @@ impl AppState {
             emit_vis(OverlayId::Keyboard, true, out);
             out.push(AppCommand::RedrawKeyboardFull);
         } else {
-            if matches!(
-                self.mode,
+            let fallback = if self.is_desktop_visible() {
+                InteractionMode::Idle
+            } else {
+                InteractionMode::Hidden
+            };
+            match self.mode {
                 InteractionMode::ClickingOrDragging {
                     target: OverlayId::Keyboard,
                     ..
+                } => self.mode = fallback,
+                InteractionMode::Grabbing {
+                    target: OverlayId::Keyboard,
+                    scale,
+                    ..
+                } => {
+                    if scale.is_some_and(|s| s.dirty) {
+                        out.push(AppCommand::SaveConfigAsync);
+                    }
+                    self.mode = fallback;
                 }
-            ) {
-                self.mode = if self.is_desktop_visible() {
-                    InteractionMode::Idle
-                } else {
-                    InteractionMode::Hidden
-                };
+                _ => {}
             }
             self.keyboard.release_all(self.config.keyboard.layout, out);
             emit_vis(OverlayId::Keyboard, false, out);
