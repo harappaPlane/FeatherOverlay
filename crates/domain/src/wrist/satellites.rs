@@ -13,6 +13,8 @@ pub const MEDIA_SLIDE_Y_M: f32 = 0.010;
 pub const BATTERY_SLIDE_X_M: f32 = 0.012;
 pub const TOAST_SLIDE_X_M: f32 = 0.010;
 pub const WRIST_MEDIA_SEEK_DIRTY_RECT: (u32, u32, u32, u32) = (16, 84, 480, 26);
+pub const WRIST_DRAG_SCROLL_STEP_PX: f32 = 80.0;
+pub const WRIST_DRAG_SCROLL_DEADZONE_PX: f32 = 12.0;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct SatelliteAnimStep {

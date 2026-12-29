@@ -7,7 +7,7 @@ use crate::types::{
 use crate::wrist;
 
 use super::wrist_satellite_interact::{clear_media_state, clear_wrist_button_state};
-use super::{AppState, InteractionMode, wrist_scroll};
+use super::{AppState, InteractionMode, wrist_drag_scroll, wrist_scroll};
 
 pub(super) fn step_toast_interaction(
     state: &mut AppState,
@@ -28,6 +28,17 @@ pub(super) fn step_toast_interaction(
     let mut confirmed = false;
 
     if pressed.is_none() && trigger_rising {
+        if matches!(hovered, Some(WristToastHit::Card(_))) {
+            wrist_drag_scroll::start_scroll_drag(state, opp_hand, OverlayId::WristToast, uv.y);
+            state.wrist.toast_hovered = None;
+            state.wrist.toast_pressed = None;
+            state.mode = InteractionMode::WristInteracting {
+                hand: opp_hand,
+                hovered_btn: None,
+                pressed_btn: None,
+            };
+            return;
+        }
         pressed = hovered;
     } else if pressed.is_some() && !ctrl.trigger_value.is_finite() {
         pressed = None;

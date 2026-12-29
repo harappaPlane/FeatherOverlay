@@ -4,7 +4,7 @@ use crate::commands::{AppCommand, CommandBuffer, emit_haptic};
 use crate::types::{ControllerSample, Hand, HapticKind, MediaControlCmd, OverlayId, WristMediaHit};
 use crate::wrist;
 
-use super::{AppState, InteractionMode, wrist_scroll};
+use super::{AppState, InteractionMode, wrist_drag_scroll, wrist_scroll};
 
 pub(super) fn clear_wrist_button_state(state: &mut AppState) {
     let had_hover = state.wrist.hovered_btn.take().is_some();
@@ -35,6 +35,7 @@ pub(super) fn clear_all_wrist_hover(state: &mut AppState) {
     clear_media_state(state);
     clear_toast_state(state);
     state.wrist.hovered_surface = None;
+    state.wrist.scroll_drag = None;
     state.wrist.battery_scroll_accum = 0.0;
     state.wrist.toast_scroll_accum = 0.0;
 }
@@ -153,14 +154,21 @@ pub(super) fn step_media_interaction(
 pub(super) fn step_battery_interaction(
     state: &mut AppState,
     opp_hand: Hand,
+    uv: Vec2,
     ctrl: &ControllerSample,
+    trigger_rising: bool,
     dt_secs: f32,
+    _out: &mut CommandBuffer,
 ) {
     clear_wrist_button_state(state);
     clear_media_state(state);
     clear_toast_state(state);
     state.wrist.hovered_surface = Some(OverlayId::WristBattery);
-    wrist_scroll::apply_battery_scroll(state, ctrl.stick.y, dt_secs);
+    if trigger_rising {
+        wrist_drag_scroll::start_scroll_drag(state, opp_hand, OverlayId::WristBattery, uv.y);
+    } else {
+        wrist_scroll::apply_battery_scroll(state, ctrl.stick.y, dt_secs);
+    }
     state.mode = InteractionMode::WristInteracting {
         hand: opp_hand,
         hovered_btn: None,
