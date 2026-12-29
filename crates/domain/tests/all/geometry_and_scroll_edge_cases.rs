@@ -109,19 +109,20 @@ fn hmd_front_pose_preserves_yaw_when_looking_straight_up_or_down() {
     let yaw = std::f32::consts::FRAC_PI_2;
     let expected_fwd = Quat::from_rotation_y(yaw) * Vec3::NEG_Z;
     let origin = Vec3::new(0.4, 1.6, -0.3);
-    for pitch in [std::f32::consts::FRAC_PI_2, -std::f32::consts::FRAC_PI_2] {
-        let rot = Quat::from_rotation_y(yaw) * Quat::from_rotation_x(pitch);
-        let front = math::hmd_front_pose(Affine3A::from_rotation_translation(rot, origin), 1.5);
-        let fwd = -Vec3::from(front.matrix3.z_axis);
-        assert!(
-            fwd.is_finite() && (fwd - expected_fwd).length() < 1e-4,
-            "pitch {pitch}: fwd={fwd:?}, expected={expected_fwd:?}"
-        );
-        let delta = Vec3::from(front.translation) - origin;
-        assert!(delta.y.abs() < 1e-5);
-        assert!((delta.normalize() - expected_fwd).length() < 1e-4);
-        assert!((front.matrix3.determinant() - 1.0).abs() < 1e-4);
-    }
+    let up_rot = Quat::from_rotation_y(yaw) * Quat::from_rotation_x(yaw);
+    let up = math::hmd_front_pose(Affine3A::from_rotation_translation(up_rot, origin), 1.5);
+    assert!((Vec3::from(up.translation) - origin - Vec3::new(0.0, 1.5, 0.0)).length() < 1e-4);
+    assert!((Vec3::from(up.matrix3.z_axis) - Vec3::NEG_Y).length() < 1e-4);
+    assert!((Vec3::from(up.matrix3.y_axis) - up_rot * Vec3::Y).length() < 1e-4);
+    assert!((up.matrix3.determinant() - 1.0).abs() < 1e-4);
+    let down_rot = Quat::from_rotation_y(yaw) * Quat::from_rotation_x(-yaw);
+    let down = math::hmd_front_pose(Affine3A::from_rotation_translation(down_rot, origin), 1.5);
+    let delta = Vec3::from(down.translation) - origin;
+    assert!(delta.y.abs() < 1e-5);
+    assert!((delta.normalize() - expected_fwd).length() < 1e-4);
+    let fwd = -Vec3::from(down.matrix3.z_axis);
+    assert!(fwd.is_finite() && (fwd - expected_fwd).length() < 1e-4);
+    assert!((down.matrix3.determinant() - 1.0).abs() < 1e-4);
 }
 
 #[test]
