@@ -5,24 +5,30 @@ use crate::common::{palette_with, premul_ok};
 use crate::partial_redraw_walk_tests::{Lcg, changed_outside};
 
 fn random_action(rng: &mut Lcg) -> DesktopBarAction {
-    match rng.below(7) {
+    match rng.below(6) {
         0 => DesktopBarAction::ToggleLock,
         1 => DesktopBarAction::ToggleSettings,
         2 => DesktopBarAction::DeleteWindow,
-        3 => DesktopBarAction::SelectMonitor(rng.below(MAX_MONITORS)),
+        3 => DesktopBarAction::MonitorSwitch,
         4 => DesktopBarAction::SetFps(rng.pick(&DESKTOP_FPS_PRESETS)),
-        5 => DesktopBarAction::SelectMonitor(rng.below(3)),
         _ => DesktopBarAction::SetOpacityPercent(rng.pick(&[10_u8, 50, 90, 100])),
     }
 }
 
 fn random_snapshot(rng: &mut Lcg) -> DesktopBarRenderSnapshot {
+    let monitor_count = 1 + rng.below(MAX_MONITORS);
+    let radial_open = monitor_count >= 2 && rng.bool();
+    let radial_selected = if radial_open && rng.bool() {
+        Some(rng.below(monitor_count))
+    } else {
+        None
+    };
     DesktopBarRenderSnapshot {
         window_id: 0,
         locked: rng.bool(),
-        settings_open: rng.bool(),
-        current_monitor_idx: rng.below(MAX_MONITORS),
-        monitor_count: 1 + rng.below(MAX_MONITORS),
+        settings_open: !radial_open && rng.bool(),
+        current_monitor_idx: rng.below(monitor_count),
+        monitor_count,
         fps: rng.pick(&DESKTOP_FPS_PRESETS),
         opacity_percent: 10 + rng.below(91) as u8,
         hovered: if rng.bool() {
@@ -36,6 +42,9 @@ fn random_snapshot(rng: &mut Lcg) -> DesktopBarRenderSnapshot {
             None
         },
         language: rng.pick(&[Language::Ja, Language::En]),
+        radial_open,
+        radial_selected,
+        radial_deadzone_px: rng.pick(&[20_u32, 56, 96, 120]),
     }
 }
 

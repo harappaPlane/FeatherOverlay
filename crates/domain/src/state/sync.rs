@@ -4,9 +4,9 @@ use crate::desktop_bar::desktop_bar_relative_pose;
 use crate::monitor::MonitorLayout;
 use crate::types::{MAX_DESKTOP_WINDOWS, OverlayId};
 
-use super::AppState;
 use super::lifecycle::{emit_pose, emit_width};
 use super::windows::size_for_monitor;
+use super::{AppState, InteractionMode};
 
 impl AppState {
     /// Updates the OS monitor layout and remaps each window's monitor index via `remapped`,
@@ -39,6 +39,20 @@ impl AppState {
         self.windows_layout_dirty = true;
         self.pointer.reset_hover();
         self.wrist.dirty = true;
+
+        let mode = self.mode;
+        if let InteractionMode::MonitorRadial { window_id, .. } = mode {
+            if let Some(win) = self.window_mut(window_id) {
+                win.bar.hovered = None;
+                win.bar.pressed = None;
+                win.bar.dirty = true;
+            }
+            self.mode = if self.is_desktop_visible() {
+                InteractionMode::Idle
+            } else {
+                InteractionMode::Hidden
+            };
+        }
     }
 
     /// Updates the OS monitor layout while keeping each window's current index (clamped).
@@ -47,6 +61,7 @@ impl AppState {
     }
 
     pub(super) fn recompute_all_window_sizes(&mut self, out: &mut CommandBuffer) {
+        super::bar_radial::cancel_any_active(self, out);
         let diag = self.config.display.diagonal_meters;
         let visible = self.desktop_visible;
         for slot in &mut self.windows {

@@ -123,6 +123,7 @@ impl AppState {
         let (origin, dir) = self.controller_ray_for(hand, ctrl);
         let width = DESKTOP_BAR_WIDTH_METERS;
         let height = width / DESKTOP_BAR_ASPECT_RATIO;
+        let monitor_count = self.monitor_layout.monitors.len();
         let mut best: Option<(WindowId, RayHit)> = None;
 
         for win in self.windows.iter().flatten() {
@@ -131,7 +132,7 @@ impl AppState {
                 continue;
             };
             let settings_open = !win.locked && self.is_settings_open(win.id);
-            if !is_desktop_bar_opaque_uv(hit.uv, settings_open) {
+            if !is_desktop_bar_opaque_uv(hit.uv, settings_open, monitor_count) {
                 continue;
             }
             if best.is_none_or(|(_, prev)| hit.distance < prev.distance) {

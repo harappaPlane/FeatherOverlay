@@ -29,6 +29,9 @@ pub struct Fired {
     pub gather_confirmed: usize,
     pub popover_fps: usize,
     pub popover_opacity: usize,
+    pub radial_opened: usize,
+    pub radial_sector_changed: usize,
+    pub radial_confirmed: usize,
 }
 
 impl Fired {
@@ -55,6 +58,9 @@ impl Fired {
             && self.gather_confirmed > 0
             && self.popover_fps > 0
             && self.popover_opacity > 0
+            && self.radial_opened > 0
+            && self.radial_sector_changed > 0
+            && self.radial_confirmed > 0
     }
 }
 

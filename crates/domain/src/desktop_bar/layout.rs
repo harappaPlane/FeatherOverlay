@@ -1,8 +1,7 @@
 use glam::{Affine3A, Vec2, Vec3};
 
 use crate::types::{
-    DESKTOP_FPS_PRESETS, DesktopBarAction, MAX_MONITORS, MAX_OPACITY_PERCENT, MIN_OPACITY_PERCENT,
-    OPACITY_STEP_PERCENT,
+    DESKTOP_FPS_PRESETS, MAX_OPACITY_PERCENT, MIN_OPACITY_PERCENT, OPACITY_STEP_PERCENT,
 };
 
 /// Fixed desktop control bar texture width in pixels (upper bar + popover canvas).
@@ -25,7 +24,7 @@ pub const BAR_UPPER_HEIGHT_PX: u32 = 96;
 pub const BAR_UPPER_PLATE_PX: (u32, u32, u32, u32) = (176, 8, 288, 80);
 
 /// Popover settings card `(x, y, width, height)` in pixels (visible only when settings are open).
-pub const BAR_POPOVER_CARD_PX: (u32, u32, u32, u32) = (16, 104, 608, 368);
+pub const BAR_POPOVER_CARD_PX: (u32, u32, u32, u32) = (16, 104, 608, 200);
 
 /// Lock toggle button pixel rect `(x, y, width, height)` (>= 60pt target).
 pub const BAR_LOCK_BUTTON_PX: (u32, u32, u32, u32) = (188, 12, 80, 72);
@@ -36,38 +35,32 @@ pub const BAR_SETTINGS_BUTTON_PX: (u32, u32, u32, u32) = (280, 12, 80, 72);
 /// Window delete button pixel rect `(x, y, width, height)` (>= 60pt target).
 pub const BAR_DELETE_BUTTON_PX: (u32, u32, u32, u32) = (372, 12, 80, 72);
 
+/// Multi-monitor upper bar plate `(x, y, width, height)`, centered for 4 buttons.
+pub const BAR4_UPPER_PLATE_PX: (u32, u32, u32, u32) = (130, 8, 380, 80);
+
+/// Multi-monitor lock button pixel rect `(x, y, width, height)`.
+pub const BAR4_LOCK_BUTTON_PX: (u32, u32, u32, u32) = (142, 12, 80, 72);
+
+/// Multi-monitor radial monitor-switch button pixel rect `(x, y, width, height)`.
+pub const BAR4_MONITOR_BUTTON_PX: (u32, u32, u32, u32) = (234, 12, 80, 72);
+
+/// Multi-monitor settings button pixel rect `(x, y, width, height)`.
+pub const BAR4_SETTINGS_BUTTON_PX: (u32, u32, u32, u32) = (326, 12, 80, 72);
+
+/// Multi-monitor delete button pixel rect `(x, y, width, height)`.
+pub const BAR4_DELETE_BUTTON_PX: (u32, u32, u32, u32) = (418, 12, 80, 72);
+
 /// Opacity slider visual track `(x, y, width, height)` in pixels (`10%..=100%`).
-pub const OPACITY_SLIDER_TRACK_PX: (u32, u32, u32, u32) = (44, 428, 552, 12);
+pub const OPACITY_SLIDER_TRACK_PX: (u32, u32, u32, u32) = (44, 260, 552, 12);
 
 /// Opacity slider interactive hit box `(x, y, width, height)` in pixels (>= 60pt height).
-pub const OPACITY_SLIDER_HIT_PX: (u32, u32, u32, u32) = (32, 404, 576, 60);
-
-const MONITOR_CHIP_COLS: usize = 4;
-const MONITOR_CHIP_X_START: u32 = 32;
-const MONITOR_CHIP_Y_START: u32 = 144;
-const MONITOR_CHIP_W: u32 = 135;
-const MONITOR_CHIP_H: u32 = 60;
-const MONITOR_CHIP_GAP_X: u32 = 12;
-const MONITOR_CHIP_GAP_Y: u32 = 8;
+pub const OPACITY_SLIDER_HIT_PX: (u32, u32, u32, u32) = (32, 236, 576, 60);
 
 const FPS_CHIP_X_START: u32 = 32;
-const FPS_CHIP_Y: u32 = 312;
+const FPS_CHIP_Y: u32 = 144;
 const FPS_CHIP_W: u32 = 184;
 const FPS_CHIP_H: u32 = 60;
 const FPS_CHIP_GAP_X: u32 = 12;
-
-/// Returns the pixel rect `(x, y, width, height)` for monitor chip `idx` (`0..MAX_MONITORS`).
-#[must_use]
-pub const fn monitor_chip_px_rect(idx: usize) -> Option<(u32, u32, u32, u32)> {
-    if idx >= MAX_MONITORS {
-        return None;
-    }
-    let col = (idx % MONITOR_CHIP_COLS) as u32;
-    let row = (idx / MONITOR_CHIP_COLS) as u32;
-    let x = MONITOR_CHIP_X_START + col * (MONITOR_CHIP_W + MONITOR_CHIP_GAP_X);
-    let y = MONITOR_CHIP_Y_START + row * (MONITOR_CHIP_H + MONITOR_CHIP_GAP_Y);
-    Some((x, y, MONITOR_CHIP_W, MONITOR_CHIP_H))
-}
 
 /// Returns the pixel rect `(x, y, width, height)` for FPS preset chip `idx` (`0..3`).
 #[must_use]
@@ -77,22 +70,6 @@ pub const fn fps_chip_px_rect(idx: usize) -> Option<(u32, u32, u32, u32)> {
     }
     let x = FPS_CHIP_X_START + idx as u32 * (FPS_CHIP_W + FPS_CHIP_GAP_X);
     Some((x, FPS_CHIP_Y, FPS_CHIP_W, FPS_CHIP_H))
-}
-
-/// Returns the pixel rect `(x, y, width, height)` for any [`DesktopBarAction`].
-#[must_use]
-pub const fn bar_button_px_rect(action: DesktopBarAction) -> Option<(u32, u32, u32, u32)> {
-    match action {
-        DesktopBarAction::ToggleLock => Some(BAR_LOCK_BUTTON_PX),
-        DesktopBarAction::ToggleSettings => Some(BAR_SETTINGS_BUTTON_PX),
-        DesktopBarAction::DeleteWindow => Some(BAR_DELETE_BUTTON_PX),
-        DesktopBarAction::SelectMonitor(idx) => monitor_chip_px_rect(idx),
-        DesktopBarAction::SetFps(30) => fps_chip_px_rect(0),
-        DesktopBarAction::SetFps(60) => fps_chip_px_rect(1),
-        DesktopBarAction::SetFps(90) => fps_chip_px_rect(2),
-        DesktopBarAction::SetFps(_) => None,
-        DesktopBarAction::SetOpacityPercent(_) => Some(OPACITY_SLIDER_HIT_PX),
-    }
 }
 
 /// Converts a `(x, y, width, height)` pixel rect to normalized UV `(u_min, v_min, u_max, v_max)`.

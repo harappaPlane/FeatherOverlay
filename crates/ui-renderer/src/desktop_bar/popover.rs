@@ -1,7 +1,6 @@
 use domain::{
-    BORDER_WIDTH_PX, BUTTON_RADIUS_PX, DESKTOP_FPS_PRESETS, DesktopBarAction, MAX_MONITORS,
-    MAX_OPACITY_PERCENT, MIN_OPACITY_PERCENT, OPACITY_SLIDER_TRACK_PX, ThemePalette,
-    fps_chip_px_rect, monitor_chip_px_rect,
+    BORDER_WIDTH_PX, BUTTON_RADIUS_PX, DESKTOP_FPS_PRESETS, DesktopBarAction, MAX_OPACITY_PERCENT,
+    MIN_OPACITY_PERCENT, OPACITY_SLIDER_TRACK_PX, ThemePalette, fps_chip_px_rect,
 };
 
 use crate::{FontCache, FontRole, GlassSurface};
@@ -10,9 +9,8 @@ use super::draw::{border_stroke, control_fill, inset_rect};
 use super::{DesktopBarRenderSnapshot, rect_from_tuple};
 
 /// Pixel rectangle covering the opacity header (`透過度` + `%`) and the full slider + knob.
-pub(super) const OPACITY_SECTION_PX: (u32, u32, u32, u32) = (32, 380, 576, 84);
+pub(super) const OPACITY_SECTION_PX: (u32, u32, u32, u32) = (32, 212, 576, 84);
 
-const MONITOR_LABELS: [&str; MAX_MONITORS] = ["1", "2", "3", "4", "5", "6", "7", "8"];
 const FPS_LABELS: [&str; 3] = ["30", "60", "90"];
 
 #[derive(Clone, Copy)]
@@ -68,11 +66,7 @@ pub(super) fn draw_popover(
     fonts: &mut FontCache,
 ) {
     let s = crate::i18n::strings(snap.language);
-    draw_section_title(surface, fonts, palette, &s.bar_monitor, 132.0);
-    for idx in 0..snap.monitor_count.min(MAX_MONITORS) {
-        draw_monitor_chip(surface, snap, palette, fonts, idx);
-    }
-    draw_section_title(surface, fonts, palette, &s.bar_fps, 300.0);
+    draw_section_title(surface, fonts, palette, &s.bar_fps, 132.0);
     for idx in 0..DESKTOP_FPS_PRESETS.len() {
         draw_fps_chip(surface, snap, palette, fonts, idx);
     }
@@ -120,25 +114,6 @@ fn draw_chip(
     );
 }
 
-pub(super) fn draw_monitor_chip(
-    surface: &mut GlassSurface,
-    snap: &DesktopBarRenderSnapshot,
-    palette: &ThemePalette,
-    fonts: &mut FontCache,
-    idx: usize,
-) {
-    let (Some(rect), Some(&label)) = (monitor_chip_px_rect(idx), MONITOR_LABELS.get(idx)) else {
-        return;
-    };
-    let action = DesktopBarAction::SelectMonitor(idx);
-    let state = ChipState {
-        selected: snap.current_monitor_idx == idx,
-        hovered: snap.hovered == Some(action),
-        pressed: snap.pressed == Some(action),
-    };
-    draw_chip(surface, rect, state, label, palette, fonts);
-}
-
 pub(super) fn draw_fps_chip(
     surface: &mut GlassSurface,
     snap: &DesktopBarRenderSnapshot,
@@ -172,7 +147,7 @@ pub(super) fn draw_opacity_section(
     let span = f32::from(MAX_OPACITY_PERCENT - MIN_OPACITY_PERCENT);
     let ratio = f32::from(pct - MIN_OPACITY_PERCENT) / span;
     let s = crate::i18n::strings(snap.language);
-    draw_section_title(surface, fonts, palette, &s.bar_opacity, 402.0);
+    draw_section_title(surface, fonts, palette, &s.bar_opacity, 234.0);
     let mut buf = [0u8; 4];
     let pct_str = format_percent(pct, &mut buf);
     let text_w = fonts.measure_text(FontRole::UiMedium, 18.0, pct_str);
@@ -182,7 +157,7 @@ pub(super) fn draw_opacity_section(
         18.0,
         pct_str,
         608.0 - text_w,
-        402.0,
+        234.0,
         palette.text_primary,
         None,
     );

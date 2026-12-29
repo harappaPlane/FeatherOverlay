@@ -1,13 +1,13 @@
 use crate::common;
 
-use common::bar_sim::{click_bar, lock_button_uv, settings_button_uv};
+use common::bar_sim::{bar_button_uv_for, click_bar};
 use common::{
     dual_monitors, frame, ray_missing_all, tap_wrist_button, wrist_cfg_zero_offset, wrist_frame,
     wrist_left_facing_hmd,
 };
 use domain::{
-    AppConfig, AppState, ControllerSample, DesktopBarPopover, InteractionMode, OverlayId, WindowId,
-    WristButtonAction, new_command_buffer,
+    AppConfig, AppState, ControllerSample, DesktopBarAction, DesktopBarPopover, InteractionMode,
+    OverlayId, WindowId, WristButtonAction, new_command_buffer,
 };
 use glam::{Affine3A, Vec2, Vec3};
 
@@ -67,7 +67,8 @@ fn gather_picker_noop_for_zero_unlocked_and_normal_reset_for_one_unlocked() {
     let unlocked_orig = Affine3A::from_translation(Vec3::new(2.0, 0.5, -1.5));
     state.windows[0].as_mut().unwrap().pose = locked_orig;
     state.windows[1].as_mut().unwrap().pose = unlocked_orig;
-    click_bar(&mut state, &cfg, 0, lock_button_uv(), &mut t, &mut cmds);
+    let lock_uv = bar_button_uv_for(DesktopBarAction::ToggleLock, 2);
+    click_bar(&mut state, &cfg, 0, lock_uv, &mut t, &mut cmds);
     assert!(state.is_window_locked(0));
 
     tap_wrist_button(
@@ -94,8 +95,10 @@ fn gather_picker_two_col_grid_closes_ui_pins_locked_and_cancel_restores_all() {
     state.windows[0].as_mut().unwrap().pose = p0;
     state.windows[1].as_mut().unwrap().pose = p1;
     state.windows[2].as_mut().unwrap().pose = p2;
-    click_bar(&mut state, &cfg, 0, lock_button_uv(), &mut t, &mut cmds);
-    click_bar(&mut state, &cfg, 1, settings_button_uv(), &mut t, &mut cmds);
+    let lock_uv = bar_button_uv_for(DesktopBarAction::ToggleLock, 2);
+    let settings_uv = bar_button_uv_for(DesktopBarAction::ToggleSettings, 2);
+    click_bar(&mut state, &cfg, 0, lock_uv, &mut t, &mut cmds);
+    click_bar(&mut state, &cfg, 1, settings_uv, &mut t, &mut cmds);
     assert_eq!(state.popover, DesktopBarPopover::WindowSettings(1));
 
     tap_wrist_button(

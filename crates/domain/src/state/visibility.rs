@@ -5,7 +5,7 @@ use crate::desktop_bar::{DESKTOP_BAR_WIDTH_METERS, desktop_bar_relative_pose};
 use crate::types::OverlayId;
 
 use super::lifecycle::{emit_pose, emit_vis, emit_width};
-use super::{AppState, InteractionMode};
+use super::{AppState, InteractionMode, bar_radial};
 
 impl AppState {
     /// Toggles all desktop windows on/off; if zero windows exist, automatically adds one.
@@ -29,6 +29,7 @@ impl AppState {
         if !visible {
             self.restore_gather_silent();
             self.close_popover();
+            bar_radial::cancel_any_active(self, out);
             if let InteractionMode::ClickingOrDragging {
                 target: OverlayId::Desktop(_),
                 button,
@@ -124,6 +125,7 @@ impl AppState {
     }
 
     pub(super) fn cancel_active_interaction(&mut self, out: &mut CommandBuffer) {
+        bar_radial::cancel_any_active(self, out);
         let fallback = if self.is_desktop_visible() {
             InteractionMode::Idle
         } else {

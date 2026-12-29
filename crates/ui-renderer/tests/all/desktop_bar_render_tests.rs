@@ -2,8 +2,9 @@ use crate::common;
 
 use common::{palette_with, premul_ok};
 use domain::{
-    DESKTOP_BAR_TEX_HEIGHT, DESKTOP_BAR_TEX_WIDTH, DesktopBarAction, Language, ThemePalette,
-    bar_button_px_rect, fps_chip_px_rect, monitor_chip_px_rect,
+    DESKTOP_BAR_TEX_HEIGHT, DESKTOP_BAR_TEX_WIDTH, DesktopBarAction, Language,
+    RADIAL_DEADZONE_DEFAULT_PX, ThemePalette, bar_button_px_rect, bar_button_px_rect_for,
+    fps_chip_px_rect, upper_plate_px_rect,
 };
 use ui_renderer::{DesktopBarRenderSnapshot, DesktopBarRenderer, DirtyRect, FontCache};
 
@@ -22,6 +23,9 @@ fn base_snap(settings_open: bool) -> DesktopBarRenderSnapshot {
         hovered: None,
         pressed: None,
         language: Language::Ja,
+        radial_open: false,
+        radial_selected: None,
+        radial_deadzone_px: RADIAL_DEADZONE_DEFAULT_PX,
     }
 }
 
@@ -90,8 +94,12 @@ fn desktop_bar_fixed_640x480_collapsed_is_transparent_below_96_and_expanded_draw
                 "{theme} reduce={reduce} expanded premul"
             );
             assert!(
-                region_has_alpha(&expanded, 96, H),
-                "{theme} reduce={reduce}: expanded popover must draw in y>=96"
+                region_has_alpha(&expanded, 96, 306),
+                "{theme} reduce={reduce}: expanded popover must draw in y=96..306"
+            );
+            assert!(
+                !region_has_alpha(&expanded, 306, H),
+                "{theme} reduce={reduce}: slimmed popover lower region y>=306 must be transparent"
             );
             assert_ne!(collapsed, expanded);
         }
@@ -118,7 +126,7 @@ fn desktop_bar_hover_press_and_slider_round_trips_do_not_accumulate_alpha_and_em
         for action in [
             DesktopBarAction::ToggleLock,
             DesktopBarAction::DeleteWindow,
-            DesktopBarAction::SelectMonitor(1),
+            DesktopBarAction::MonitorSwitch,
             DesktopBarAction::SetFps(60),
         ] {
             snap.hovered = Some(action);
@@ -170,6 +178,7 @@ fn desktop_bar_hover_press_and_slider_round_trips_do_not_accumulate_alpha_and_em
     let (_, d_inv) = render(&mut renderer, &snap, &pal, &mut fonts);
     assert_eq!(d_inv, DirtyRect::full(W, H));
     assert!(bar_button_px_rect(DesktopBarAction::ToggleLock).is_some());
-    assert!(monitor_chip_px_rect(0).is_some());
+    assert_eq!(upper_plate_px_rect(3).2, 380);
+    assert!(bar_button_px_rect_for(DesktopBarAction::MonitorSwitch, 3).is_some());
     assert!(fps_chip_px_rect(0).is_some());
 }
