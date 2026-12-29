@@ -1,5 +1,4 @@
 use crate::common;
-
 use common::foreground_support::{
     bar_changed_in, bar_snapshot, present_battery, render_bar, render_wrist_fresh,
 };
@@ -16,10 +15,8 @@ use ui_renderer::{
     DesktopBarRenderSnapshot, FontCache, WristBatteryRenderSnapshot, WristBatteryRenderer,
     WristToastRenderSnapshot, WristToastRenderer,
 };
-
 const SATELLITE_W: u32 = 424;
 const TOAST_CARD_RECT: (u32, u32, u32, u32) = (0, 56, 408, 128);
-
 fn render_battery(
     snap: &WristBatteryRenderSnapshot,
     palette: &ThemePalette,
@@ -30,7 +27,6 @@ fn render_battery(
     assert_eq!((out.width, out.height), (424, 424));
     out.pixels_rgba_pm.to_vec()
 }
-
 fn render_toast(
     snap: &WristToastRenderSnapshot,
     palette: &ThemePalette,
@@ -41,12 +37,17 @@ fn render_toast(
     assert_eq!((out.width, out.height), (424, 468));
     out.pixels_rgba_pm.to_vec()
 }
-
-fn toast_with_one(toast: WristToast, language: Language) -> WristToastRenderSnapshot {
+fn toast_with_one(toast: WristToast, language: Language) -> WristToastRenderSnapshot<'static> {
     let mut entries = [None; WRIST_TOAST_VISIBLE_SLOTS];
-    entries[0] = Some(WristToastEntry { id: 1, toast });
+    entries[0] = Some(WristToastEntry {
+        id: 1,
+        toast,
+        received_at_ms: 0,
+    });
     WristToastRenderSnapshot {
         entries,
+        windows_cards: [None; WRIST_TOAST_VISIBLE_SLOTS],
+        now_ms: 0,
         total_count: 1,
         scroll_row: 0,
         hovered: None,

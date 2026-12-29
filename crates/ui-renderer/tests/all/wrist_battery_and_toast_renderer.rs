@@ -37,6 +37,7 @@ fn toast_entries(count: usize) -> [Option<WristToastEntry>; WRIST_TOAST_VISIBLE_
         *slot = Some(WristToastEntry {
             id: i as u32 + 1,
             toast,
+            received_at_ms: 0,
         });
     }
     entries
@@ -45,9 +46,11 @@ fn toast_snapshot(
     entries: [Option<WristToastEntry>; WRIST_TOAST_VISIBLE_SLOTS],
     total_count: usize,
     language: Language,
-) -> WristToastRenderSnapshot {
+) -> WristToastRenderSnapshot<'static> {
     WristToastRenderSnapshot {
         entries,
+        windows_cards: [None; WRIST_TOAST_VISIBLE_SLOTS],
+        now_ms: 0,
         total_count,
         scroll_row: 0,
         hovered: None,
