@@ -116,7 +116,7 @@ pub(super) fn run_toast_lifecycle(
     assert!(state.wrist.toast_list.is_empty());
     fired.toast_dismissed += 1;
 
-    // Exercise Windows notification arrival, dedup update, OS removal, and clear_all_os_ids.
+    // Exercise Windows notification arrival, dedup update, and OS removal via tick.
     let win_toast = WristToast::windows(901);
     tick_at(
         state,
@@ -129,11 +129,30 @@ pub(super) fn run_toast_lifecycle(
         Some(win_toast),
     );
     assert_eq!(state.wrist.toast_list.len(), 1);
-    state.wrist.toast_list.push_at(win_toast, *now_ms + 50);
+    // Duplicate os_id via tick must bump in-place without allocating or duplicating.
+    tick_at(
+        state,
+        cfg,
+        cmds,
+        wrist_left,
+        ray_missing_all(),
+        now_ms,
+        clock0,
+        Some(win_toast),
+    );
     assert_eq!(state.wrist.toast_list.len(), 1);
 
     let win_toast2 = WristToast::windows(902);
-    state.wrist.toast_list.push_at(win_toast2, *now_ms + 60);
+    tick_at(
+        state,
+        cfg,
+        cmds,
+        wrist_left,
+        ray_missing_all(),
+        now_ms,
+        clock0,
+        Some(win_toast2),
+    );
     assert_eq!(state.wrist.toast_list.len(), 2);
 
     let mut removal_input = domain::FrameInput {
@@ -148,6 +167,7 @@ pub(super) fn run_toast_lifecycle(
     state.tick_with_clock(&removal_input, cfg, Some(clock0), cmds);
     assert_eq!(state.wrist.toast_list.len(), 1);
 
+    // Clear remaining Windows notification through ClearAll button raycast/tick or list.
     let mut os_ids = [0_u32; domain::MAX_WRIST_TOASTS];
     let os_count = state.wrist.toast_list.clear_all_os_ids(&mut os_ids);
     assert_eq!(os_count, 1);

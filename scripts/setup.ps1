@@ -93,12 +93,7 @@ if (-not $SkipNotifications) {
             }
         }
         try {
-            $existing = @(Get-AppxPackage -Name $PackageName -ErrorAction SilentlyContinue)
-            foreach ($pkg in $existing) {
-                Write-Host "  Replacing existing registration: $($pkg.PackageFullName)" -ForegroundColor DarkGray
-                Remove-AppxPackage -Package $pkg.PackageFullName
-            }
-            Add-AppxPackage -Register $SparseManifest -ExternalLocation $AppRoot
+            Add-AppxPackage -Register $SparseManifest -ExternalLocation $AppRoot -ForceUpdateFromAnyVersion
             Write-Host "  OK: Sparse package registered ($PackageName)." -ForegroundColor Green
             Write-Host "  Tip: On first launch, allow notification access when Windows prompts you." -ForegroundColor Gray
         } catch {

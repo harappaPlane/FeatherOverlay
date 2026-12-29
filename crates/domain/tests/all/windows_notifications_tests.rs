@@ -1,6 +1,11 @@
+use crate::common;
+use common::satellite_support::{
+    aim_at_overlay_uv, satellite_size_meters, settle_satellite, uv_px,
+};
+use common::{single_monitor, wrist_cfg_zero_offset, wrist_frame, wrist_left_facing_hmd};
 use domain::{
-    AppConfig, DeviceRole, MAX_WRIST_TOASTS, NotificationConfig, ToastKind, WristToast,
-    WristToastList,
+    AppCommand, AppConfig, AppState, DeviceRole, MAX_WRIST_TOASTS, NotificationConfig, OverlayId,
+    ToastKind, WristToast, WristToastList, new_command_buffer,
 };
 
 #[test]
@@ -103,4 +108,61 @@ fn dismiss_entry_clear_all_os_ids_and_remove_by_os_id() {
     assert_eq!(os_ids[0], 202);
     assert!(list.is_empty());
     assert_eq!(list.clear_all_os_ids(&mut os_ids), 0);
+}
+
+#[test]
+fn vr_dismiss_slot_and_clear_all_emit_dismiss_os_notification_only_for_windows() {
+    let cfg = wrist_cfg_zero_offset();
+    let mut state = AppState::new(cfg, single_monitor());
+    let mut cmds = new_command_buffer();
+    let left = wrist_left_facing_hmd();
+    let mut now = 100_u64;
+    let mut toast_world = None;
+
+    // Push mixed toasts: newest is Windows(11), middle is LowBattery, oldest is Windows(22).
+    state.wrist.push_toast(WristToast::windows(22), 100);
+    state
+        .wrist
+        .push_toast(WristToast::low_battery(DeviceRole::Hmd, 15), 200);
+    state.wrist.push_toast(WristToast::windows(11), 300);
+
+    settle_satellite(
+        &mut state,
+        &cfg,
+        left,
+        &mut now,
+        &mut cmds,
+        OverlayId::WristToast,
+        &mut toast_world,
+    );
+    let world = toast_world.expect("toast overlay transform");
+    let size = satellite_size_meters(OverlayId::WristToast, &cfg);
+    let click = |s: &mut AppState, c: &mut domain::CommandBuffer, t: &mut u64, x: f32, y: f32| {
+        let mut aim = aim_at_overlay_uv(world, size, uv_px(x, y, 424.0, 468.0));
+        aim.trigger_value = 1.0;
+        *t += 11;
+        s.tick(&wrist_frame(*t, left, aim), &cfg, c);
+        aim.trigger_value = cfg.input.trigger_release_threshold;
+        *t += 11;
+        s.tick(&wrist_frame(*t, left, aim), &cfg, c);
+    };
+
+    // Dismiss slot 0 (Windows 11) -> emits DismissOsNotification { os_id: 11 }.
+    click(&mut state, &mut cmds, &mut now, 382.0, 78.0);
+    assert!(cmds.contains(&AppCommand::DismissOsNotification { os_id: 11 }));
+    assert_eq!(state.wrist.toast_list.len(), 2);
+
+    // Dismiss slot 0 (LowBattery) -> must NOT emit DismissOsNotification.
+    click(&mut state, &mut cmds, &mut now, 382.0, 78.0);
+    assert!(
+        !cmds
+            .iter()
+            .any(|c| matches!(c, AppCommand::DismissOsNotification { .. }))
+    );
+    assert_eq!(state.wrist.toast_list.len(), 1);
+
+    // ClearAll -> emits DismissOsNotification { os_id: 22 } and empties list.
+    click(&mut state, &mut cmds, &mut now, 346.0, 22.0);
+    assert!(cmds.contains(&AppCommand::DismissOsNotification { os_id: 22 }));
+    assert!(state.wrist.toast_list.is_empty());
 }

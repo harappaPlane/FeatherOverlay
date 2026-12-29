@@ -64,17 +64,43 @@ fn notification_haptics_respect_config_flags_and_fire_while_hidden() {
         kind: HapticKind::Notification,
     }));
 
-    // Disabled notification haptics (0.0) suppresses haptic only.
+    // Disabled notification haptics (0.0) suppresses haptic via tick while keeping toast.
     cfg.notifications.haptics_intensity = 0.0;
-    let zero_state = AppState::new(cfg, single_monitor());
+    let mut zero_state = AppState::new(cfg, single_monitor());
+    let hidden_zero = FrameInput {
+        now_ms: 520,
+        dt_secs: 1.0 / 90.0,
+        incoming_toast: Some(WristToast::windows(9)),
+        ..Default::default()
+    };
+    zero_state.tick(&hidden_zero, &cfg, &mut cmds);
+    assert_eq!(zero_state.wrist.toast_list.len(), 1);
+    assert!(
+        !cmds
+            .iter()
+            .any(|c| matches!(c, AppCommand::TriggerHaptic { .. }))
+    );
     cmds.clear();
     emit_notification_haptic(&zero_state, Hand::Left, &mut cmds);
     assert!(cmds.is_empty());
 
-    // Global haptics mute suppresses notification haptic even when intensity > 0.
+    // Global haptics mute suppresses notification haptic via tick while keeping toast.
     cfg.notifications.haptics_intensity = 0.80;
     cfg.input.haptics_enabled = false;
     let mut muted_state = AppState::new(cfg, single_monitor());
+    let hidden_muted = FrameInput {
+        now_ms: 540,
+        dt_secs: 1.0 / 90.0,
+        incoming_toast: Some(WristToast::windows(10)),
+        ..Default::default()
+    };
+    muted_state.tick(&hidden_muted, &cfg, &mut cmds);
+    assert_eq!(muted_state.wrist.toast_list.len(), 1);
+    assert!(
+        !cmds
+            .iter()
+            .any(|c| matches!(c, AppCommand::TriggerHaptic { .. }))
+    );
     cmds.clear();
     emit_notification_haptic(&muted_state, Hand::Left, &mut cmds);
     assert!(cmds.is_empty());

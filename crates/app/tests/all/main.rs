@@ -23,4 +23,5 @@ mod ui_bridge_desktop_bar_tests;
 mod ui_bridge_keyboard_tests;
 mod ui_bridge_tests;
 mod windows_notifications_config_and_queue_tests;
+mod windows_notifications_watcher_tests;
 mod wrist_satellite_bridge_and_config;

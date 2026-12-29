@@ -44,7 +44,7 @@ fn render_win_card(
     hovered: Option<WristToastHit>,
     language: Language,
 ) -> Vec<u8> {
-    let palette = palette_with("charcoal", false, 1.0);
+    let pal = palette_with("charcoal", false, 1.0);
     let snap = WristToastRenderSnapshot {
         entries: win_entry(1, 10, 1_000),
         windows_cards: [Some(card), None, None],
@@ -55,7 +55,7 @@ fn render_win_card(
         pressed: None,
         language,
     };
-    let out = renderer.render(&snap, &palette, fonts);
+    let out = renderer.render(&snap, &pal, fonts);
     assert_eq!(
         (out.width, out.height),
         (WRIST_TOAST_TEX_WIDTH, WRIST_TOAST_TEX_HEIGHT)
@@ -66,8 +66,7 @@ fn render_win_card(
 
 #[test]
 fn notification_icons_and_localized_strings_exist() {
-    assert!(ALL_ICONS.contains(&IconId::Bell));
-    assert!(ALL_ICONS.contains(&IconId::BatteryLow));
+    assert!(ALL_ICONS.contains(&IconId::Bell) && ALL_ICONS.contains(&IconId::BatteryLow));
     for icon in [IconId::Bell, IconId::BatteryLow] {
         let cmds = icon_commands(icon);
         assert!(!cmds.is_empty(), "{icon:?} must have path commands");
@@ -75,45 +74,30 @@ fn notification_icons_and_localized_strings_exist() {
     }
     for lang in [Language::Ja, Language::En] {
         let s = i18n::strings(lang);
-        for t in [
-            s.low_battery_title.as_str(),
-            s.low_battery_subtitle.as_str(),
-            s.time_now.as_str(),
-            s.time_min_suffix.as_str(),
-            s.time_hour_suffix.as_str(),
-        ] {
-            assert!(!t.is_empty());
-        }
+        let all = [
+            &s.low_battery_title,
+            &s.low_battery_subtitle,
+            &s.time_now,
+            &s.time_min_suffix,
+            &s.time_hour_suffix,
+        ];
+        assert!(all.iter().all(|t| !t.is_empty()));
     }
 }
 
 #[test]
 fn windows_card_icon_fallback_and_wrapping_body_stay_within_bounds() {
-    let (mut renderer, mut fonts) = (WristToastRenderer::new(), FontCache::new());
+    let (mut r, mut f) = (WristToastRenderer::new(), FontCache::new());
     let icon = solid_icon_48(20, 140, 220, 255);
-    let long_body = "This is a very long notification body intended to wrap across two lines and truncate gracefully with ellipsis when exceeding available width.";
+    let body = "This is a very long notification body intended to wrap across two lines and truncate gracefully with ellipsis when exceeding available width.";
     let mk = |ic| ToastCardContent {
         title: "Build Finished",
         subtitle: "Cargo",
-        body: long_body,
+        body,
         icon_rgba_pm: ic,
     };
-    let with_icon = render_win_card(
-        &mut renderer,
-        &mut fonts,
-        1_000,
-        mk(Some(&icon)),
-        None,
-        Language::En,
-    );
-    let fallback = render_win_card(
-        &mut renderer,
-        &mut fonts,
-        1_000,
-        mk(None),
-        None,
-        Language::En,
-    );
+    let with_icon = render_win_card(&mut r, &mut f, 1_000, mk(Some(&icon)), None, Language::En);
+    let fallback = render_win_card(&mut r, &mut f, 1_000, mk(None), None, Language::En);
     assert!(rect_has_visible(&with_icon, SAT_W, CARD0_ICON_AREA));
     assert!(rect_has_visible(&fallback, SAT_W, CARD0_ICON_AREA));
     assert!(changed_in(&with_icon, &fallback, SAT_W, CARD0_ICON_AREA) > 0);
@@ -124,21 +108,21 @@ fn windows_card_icon_fallback_and_wrapping_body_stay_within_bounds() {
 #[test]
 fn relative_timestamp_updates_and_switches_to_close_button_on_hover() {
     let (mut r, mut f) = (WristToastRenderer::new(), FontCache::new());
-    let card = ToastCardContent {
+    let c = ToastCardContent {
         title: "Message",
         subtitle: "ChatApp",
         body: "Ping",
         icon_rgba_pm: None,
     };
-    let now_en = render_win_card(&mut r, &mut f, 1_000, card, None, Language::En);
-    let mins_en = render_win_card(&mut r, &mut f, 121_000, card, None, Language::En);
-    let hours_en = render_win_card(&mut r, &mut f, 7_201_000, card, None, Language::En);
-    let now_ja = render_win_card(&mut r, &mut f, 1_000, card, None, Language::Ja);
+    let now_en = render_win_card(&mut r, &mut f, 1_000, c, None, Language::En);
+    let mins_en = render_win_card(&mut r, &mut f, 121_000, c, None, Language::En);
+    let hours_en = render_win_card(&mut r, &mut f, 7_201_000, c, None, Language::En);
+    let now_ja = render_win_card(&mut r, &mut f, 1_000, c, None, Language::Ja);
     let hov_x = render_win_card(
         &mut r,
         &mut f,
         1_000,
-        card,
+        c,
         Some(WristToastHit::DismissSlot(0)),
         Language::En,
     );
@@ -146,7 +130,7 @@ fn relative_timestamp_updates_and_switches_to_close_button_on_hover() {
         &mut r,
         &mut f,
         1_000,
-        card,
+        c,
         Some(WristToastHit::Card(0)),
         Language::En,
     );
@@ -180,4 +164,36 @@ fn from_state_and_low_battery_card_render_cleanly() {
         [None; WRIST_TOAST_VISIBLE_SLOTS],
     );
     assert_eq!(with_cards.now_ms, 61_000);
+}
+
+#[test]
+fn renderer_cache_skips_same_minute_and_redraws_on_minute_icon_and_skips_after_hour() {
+    let (mut r, mut f) = (WristToastRenderer::new(), FontCache::new());
+    let card_a = ToastCardContent {
+        title: "Ping",
+        subtitle: "App",
+        body: "Body",
+        icon_rgba_pm: None,
+    };
+    let _ = render_win_card(&mut r, &mut f, 1_000, card_a, None, Language::En);
+    assert_eq!(r.render_count(), 1);
+    // Same minute -> cache hit.
+    let _ = render_win_card(&mut r, &mut f, 30_000, card_a, None, Language::En);
+    assert_eq!(r.render_count(), 1);
+    // Next minute -> redraw.
+    let _ = render_win_card(&mut r, &mut f, 61_000, card_a, None, Language::En);
+    assert_eq!(r.render_count(), 2);
+    // Icon change -> redraw.
+    let icon = solid_icon_48(10, 200, 100, 255);
+    let card_b = ToastCardContent {
+        icon_rgba_pm: Some(&icon),
+        ..card_a
+    };
+    let _ = render_win_card(&mut r, &mut f, 61_000, card_b, None, Language::En);
+    assert_eq!(r.render_count(), 3);
+    // After 1 hour, minute ticks within the same hour skip redraw.
+    let _ = render_win_card(&mut r, &mut f, 3_601_000, card_b, None, Language::En);
+    assert_eq!(r.render_count(), 4);
+    let _ = render_win_card(&mut r, &mut f, 3_661_000, card_b, None, Language::En);
+    assert_eq!(r.render_count(), 4);
 }

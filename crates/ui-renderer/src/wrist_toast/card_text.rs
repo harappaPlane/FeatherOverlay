@@ -43,7 +43,7 @@ pub(super) fn draw_text_column(
             s.low_battery_subtitle.as_str(),
             format::format_low_battery_body(role, percent, snap.language, &mut low_body_buf),
         ),
-        ToastKind::Notice(_) => (notice_text, "", notice_text),
+        ToastKind::Notice(_) => (notice_text, "", ""),
     };
     let elapsed = snap.now_ms.saturating_sub(entry.received_at_ms);
     let mut time_buf = StackStr::<24>::new();

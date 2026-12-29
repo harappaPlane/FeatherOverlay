@@ -69,7 +69,7 @@ pub(crate) fn run_worker(
         }
     };
 
-    let mut last_reconcile: Option<Instant> = None;
+    let mut last_reconcile: Option<Instant> = Some(Instant::now());
     while !stop.load(Ordering::Acquire) {
         let dirty_due = dirty.swap(false, Ordering::AcqRel);
         let fallback_due = last_reconcile.is_none_or(|at| at.elapsed() >= RECONCILE_INTERVAL);

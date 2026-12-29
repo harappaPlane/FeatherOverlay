@@ -56,6 +56,7 @@ pub(crate) fn reconcile(
         log::debug!("[notify] GetNotificationsAsync failed during reconciliation");
         return;
     };
+    let current_filter = filter.load();
     let mut present_ids: HashSet<u32> = HashSet::with_capacity(list.len());
     for notification in &list {
         let Ok(os_id) = notification.Id() else {
@@ -66,11 +67,11 @@ pub(crate) fn reconcile(
             continue;
         }
         state.known_ids.insert(os_id);
+        if !current_filter.enabled {
+            continue;
+        }
         let (app_name, aumid, payload) = extract_payload(notification, &mut state.icon_cache);
-        let current_filter = filter.load();
-        if !current_filter.enabled
-            || is_app_blocked(&app_name, &aumid, &current_filter.blocked_apps)
-        {
+        if is_app_blocked(&app_name, &aumid, &current_filter.blocked_apps) {
             continue;
         }
         update_payloads(payloads, |map| {
@@ -99,14 +100,15 @@ pub(crate) fn reconcile(
     }
 }
 
-/// Removes a notification locally first to avoid echo events, then dismisses it in the OS.
+/// Drops the cached payload locally and dismisses the notification in the OS.
+/// `known_ids` is retained until `reconcile()` confirms the id vanished from the OS list,
+/// preventing zombie re-addition and duplicate haptics on delayed or failed removals.
 pub(crate) fn handle_dismiss(
     listener: &UserNotificationListener,
-    state: &mut ReconcileState,
+    _state: &mut ReconcileState,
     payloads: &ArcSwap<NotificationPayloadMap>,
     os_id: u32,
 ) {
-    state.known_ids.remove(&os_id);
     update_payloads(payloads, |map| {
         map.remove(&os_id);
     });

@@ -12,10 +12,16 @@ struct SlotKey {
 
 impl SlotKey {
     fn from_entry(entry: WristToastEntry, now_ms: u64) -> Self {
+        let elapsed_min = now_ms.saturating_sub(entry.received_at_ms) / 60_000;
+        let bucket = if elapsed_min < 60 {
+            elapsed_min
+        } else {
+            60 + (elapsed_min / 60).min(99)
+        };
         Self {
             id: entry.id,
             kind: entry.toast.kind,
-            elapsed_min: now_ms.saturating_sub(entry.received_at_ms) / 60_000,
+            elapsed_min: bucket,
         }
     }
 }
