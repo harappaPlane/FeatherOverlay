@@ -19,3 +19,4 @@ mod wrist_diff_tests;
 mod wrist_media_renderer;
 mod wrist_render_tests;
 mod wrist_satellite_cache_and_key_tests;
+mod wrist_toast_card_tests;

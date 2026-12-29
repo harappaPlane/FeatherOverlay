@@ -49,6 +49,8 @@ mod win_key_release;
 mod window_lock_and_popover_tests;
 mod window_settings_popover_tests;
 mod window_toggle_and_delete_tests;
+mod windows_notifications_tests;
+mod windows_notifications_tick_tests;
 mod wrist_and_keyboard_edge_cases;
 mod wrist_block_vr_input_tests;
 mod wrist_detail_and_toast_tests;

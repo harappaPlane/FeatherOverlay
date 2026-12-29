@@ -1,0 +1,96 @@
+use platform_win::{
+    NOTIFICATION_ICON_SIZE, NotificationEvent, NotificationPayload, NotificationPayloadMap,
+    NotificationService, is_app_blocked, split_toast_texts,
+};
+use std::sync::Arc;
+
+#[test]
+fn notification_icon_size_and_payload_map_contract() {
+    assert_eq!(NOTIFICATION_ICON_SIZE, 48);
+    let payload = Arc::new(NotificationPayload {
+        os_id: 42,
+        app_name: "Slack".to_owned(),
+        title: "Hello".to_owned(),
+        body: "World".to_owned(),
+        icon_rgba_pm: None,
+    });
+    let mut map = NotificationPayloadMap::new();
+    map.insert(payload.os_id, Arc::clone(&payload));
+    assert_eq!(map.get(&42).map(|p| p.title.as_str()), Some("Hello"));
+    assert_eq!(NotificationEvent::Added(42), NotificationEvent::Added(42));
+    assert_ne!(NotificationEvent::Added(42), NotificationEvent::Removed(42));
+}
+
+#[test]
+fn is_app_blocked_matches_case_insensitive_substrings_on_name_and_aumid() {
+    let blocked = vec!["discord".to_owned(), "Microsoft.Outlook".to_owned()];
+
+    assert!(!is_app_blocked("Slack", "com.tinyspeck.slackdesktop", &[]));
+    assert!(is_app_blocked("Discord", "com.squirrel.Discord", &blocked));
+    assert!(is_app_blocked(
+        "Chat",
+        "COM.SQUIRREL.DISCORD.DISCORD",
+        &blocked
+    ));
+    assert!(is_app_blocked(
+        "Mail",
+        "microsoft.outlookforwindows_8wekyb3d8bbwe",
+        &blocked
+    ));
+    assert!(!is_app_blocked(
+        "Slack",
+        "com.tinyspeck.slackdesktop",
+        &blocked
+    ));
+    assert!(!is_app_blocked("Teams", "MSTeams_8wekyb3d8bbwe", &blocked));
+
+    // Whitespace-only or empty block entries must not block every app.
+    let blank = vec!["".to_owned(), "   ".to_owned()];
+    assert!(!is_app_blocked(
+        "Slack",
+        "com.tinyspeck.slackdesktop",
+        &blank
+    ));
+}
+
+#[test]
+fn split_toast_texts_handles_zero_one_two_and_many_elements() {
+    assert_eq!(split_toast_texts(&[]), (String::new(), String::new()));
+
+    let one = vec!["Single line".to_owned()];
+    assert_eq!(
+        split_toast_texts(&one),
+        ("Single line".to_owned(), String::new())
+    );
+
+    let two = vec!["Title".to_owned(), "Body line".to_owned()];
+    assert_eq!(
+        split_toast_texts(&two),
+        ("Title".to_owned(), "Body line".to_owned())
+    );
+
+    let three = vec!["Title".to_owned(), "Line 1".to_owned(), "Line 2".to_owned()];
+    let (title, body) = split_toast_texts(&three);
+    assert_eq!(title, "Title");
+    assert!(body.contains("Line 1"), "body={body:?}");
+    assert!(body.contains("Line 2"), "body={body:?}");
+}
+
+#[test]
+fn notification_service_safe_fallback_without_package_identity() {
+    let service = NotificationService::new();
+    let blocked: Arc<[String]> = Arc::from(vec!["discord".to_owned()]);
+    service.set_filter(true, Arc::clone(&blocked));
+    service.set_filter(false, Arc::from([]));
+
+    let mut empty_buf: [Option<NotificationEvent>; 0] = [];
+    assert_eq!(service.drain_events(&mut empty_buf), 0);
+
+    let mut buf = [None; 8];
+    assert_eq!(service.drain_events(&mut buf), 0);
+    assert!(service.payload_snapshot().is_empty());
+
+    // Dismissing an unknown ID must not panic or hang.
+    service.dismiss(999_999);
+    assert_eq!(service.drain_events(&mut buf), 0);
+}
