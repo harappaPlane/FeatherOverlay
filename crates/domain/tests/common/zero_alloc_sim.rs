@@ -3,16 +3,20 @@ use domain::{
 };
 
 use super::zero_alloc_base::run_base;
+use super::zero_alloc_grab_scale::run_grab_scale_scenarios;
 use super::zero_alloc_multi_window::run_multi_window_scenarios;
 use super::zero_alloc_wrist::run_wrist_scenarios;
 
 #[derive(Default, Debug)]
 pub struct Fired {
     pub base: [usize; 16],
-    pub detail_opened: usize,
-    pub detail_auto_closed: usize,
+    pub battery_opened: usize,
+    pub battery_closed: usize,
+    pub media_toggled: usize,
+    pub media_closed: usize,
     pub toast_shown: usize,
     pub toast_cleared: usize,
+    pub toast_dismissed: usize,
     pub cycle_theme: usize,
     pub reduce_transparency: usize,
     pub cycle_keyboard_size: usize,
@@ -26,16 +30,25 @@ pub struct Fired {
     pub gather_confirmed: usize,
     pub popover_fps: usize,
     pub popover_opacity: usize,
+    pub radial_opened: usize,
+    pub radial_sector_changed: usize,
+    pub radial_confirmed: usize,
+    pub grab_scale_desktop: usize,
+    pub grab_scale_keyboard: usize,
+    pub grab_scale_wrist: usize,
 }
 
 impl Fired {
     #[must_use]
     pub fn all_positive(&self) -> bool {
         self.base.iter().all(|&n| n > 0)
-            && self.detail_opened > 0
-            && self.detail_auto_closed > 0
+            && self.battery_opened > 0
+            && self.battery_closed > 0
+            && self.media_toggled > 0
+            && self.media_closed > 0
             && self.toast_shown > 0
             && self.toast_cleared > 0
+            && self.toast_dismissed > 0
             && self.cycle_theme > 0
             && self.reduce_transparency > 0
             && self.cycle_keyboard_size > 0
@@ -49,6 +62,12 @@ impl Fired {
             && self.gather_confirmed > 0
             && self.popover_fps > 0
             && self.popover_opacity > 0
+            && self.radial_opened > 0
+            && self.radial_sector_changed > 0
+            && self.radial_confirmed > 0
+            && self.grab_scale_desktop > 0
+            && self.grab_scale_keyboard > 0
+            && self.grab_scale_wrist > 0
     }
 }
 
@@ -102,6 +121,7 @@ pub fn run_simulation(
         &mut now_ms,
         &mut fired,
     );
+    run_grab_scale_scenarios(cfg, state, cmds, wrist_left, &mut now_ms, &mut fired);
     run_wrist_scenarios(
         cfg,
         state,

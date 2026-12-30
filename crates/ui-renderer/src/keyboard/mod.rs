@@ -1,10 +1,13 @@
+mod content;
 mod draw;
+mod state;
 
 use domain::{
-    DIRTY_RECT_MARGIN_PX, KeyDef, KeyVisualState, KeyboardLayout, KeyboardLayoutKind, KeyboardSize,
-    PANEL_RADIUS_PX, ThemePalette,
+    DIRTY_RECT_MARGIN_PX, KeyDef, KeyVisualState, KeyboardLayout, KeyboardLayoutKind,
+    KeyboardLockStates, KeyboardSize, PANEL_RADIUS_PX, ThemePalette,
 };
 
+use self::state::effective_state;
 use crate::{DirtyRect, FontCache, GlassSurface, RectF, RenderOutput};
 
 const MAX_KEY_SLOTS: usize = 128;
@@ -18,6 +21,9 @@ pub struct KeyboardRenderer {
     layout: KeyboardLayout,
     surface: GlassSurface,
     key_states: [KeyVisualState; MAX_KEY_SLOTS],
+    shift_active: bool,
+    caps_active: bool,
+    os_locks: KeyboardLockStates,
     base_rendered: bool,
 }
 
@@ -32,6 +38,9 @@ impl KeyboardRenderer {
             layout,
             surface,
             key_states: [KeyVisualState::Normal; MAX_KEY_SLOTS],
+            shift_active: false,
+            caps_active: false,
+            os_locks: KeyboardLockStates::default(),
             base_rendered: false,
         }
     }
@@ -116,8 +125,17 @@ impl KeyboardRenderer {
         self.surface.reset_work_from_base();
         for key in self.layout.keys() {
             let rect = self.key_pixel_rect(key);
-            let state = self.key_state(key.id);
-            draw::draw_key_cap(&mut self.surface, key, rect, state, palette, fonts);
+            let state = effective_state(key, self.key_state(key.id), self.os_locks);
+            let modifiers = (self.shift_active, self.caps_active);
+            draw::draw_key_cap(
+                &mut self.surface,
+                key,
+                rect,
+                state,
+                modifiers,
+                palette,
+                fonts,
+            );
         }
         self.base_rendered = true;
         self.surface.output(DirtyRect::full(w, h))
@@ -149,7 +167,17 @@ impl KeyboardRenderer {
         let rect = self.key_pixel_rect(key);
         let dirty = rect.with_margin(DIRTY_RECT_MARGIN_PX, w, h);
         self.surface.restore_rect_from_base(dirty);
-        draw::draw_key_cap(&mut self.surface, key, rect, state, palette, fonts);
+        let draw_state = effective_state(key, state, self.os_locks);
+        let modifiers = (self.shift_active, self.caps_active);
+        draw::draw_key_cap(
+            &mut self.surface,
+            key,
+            rect,
+            draw_state,
+            modifiers,
+            palette,
+            fonts,
+        );
         Some(self.surface.output(dirty))
     }
 

@@ -85,7 +85,9 @@ impl Drop for HighResTimer {
     fn drop(&mut self) {
         if !self.handle.is_invalid() {
             // SAFETY: `self.handle` is uniquely owned by `self` and closed once on drop.
-            let _ = unsafe { CloseHandle(self.handle) };
+            if let Err(err) = unsafe { CloseHandle(self.handle) } {
+                log::warn!("[timer] CloseHandle failed: {err}");
+            }
         }
     }
 }

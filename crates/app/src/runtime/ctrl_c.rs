@@ -80,7 +80,9 @@ pub struct CtrlHandlerGuard {
 impl Drop for CtrlHandlerGuard {
     fn drop(&mut self) {
         // SAFETY: `console_ctrl_handler` was registered by `install_ctrl_handler`.
-        let _ = unsafe { SetConsoleCtrlHandler(Some(console_ctrl_handler), false) };
+        if let Err(err) = unsafe { SetConsoleCtrlHandler(Some(console_ctrl_handler), false) } {
+            log::warn!("[ctrl] failed to unregister console ctrl handler: {err}");
+        }
     }
 }
 
@@ -100,7 +102,12 @@ unsafe extern "system" fn console_ctrl_handler(ctrl_type: u32) -> BOOL {
         }
         CTRL_CLOSE_EVENT | CTRL_LOGOFF_EVENT | CTRL_SHUTDOWN_EVENT => {
             request_stop();
-            let _ = wait_for_shutdown_complete(CLOSE_WAIT_TIMEOUT);
+            if !wait_for_shutdown_complete(CLOSE_WAIT_TIMEOUT) {
+                crate::logging::write_nonblocking_line(
+                    "WARN",
+                    "[ctrl] shutdown did not complete within close wait timeout",
+                );
+            }
             BOOL(1)
         }
         _ => BOOL(0),

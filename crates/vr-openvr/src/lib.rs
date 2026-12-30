@@ -21,6 +21,7 @@ pub use input::{
 };
 pub use openvr_capi::VR_OVERLAY_APP_KEY;
 pub use overlay::{
-    CONTENT_OVERLAY_COUNT, LASER_DOT_SLOT_INDEX, LASER_SLOT_INDEX, OVERLAY_SLOT_COUNT,
+    CONTENT_OVERLAY_COUNT, LASER_DOT_SLOT_INDEX, LASER_LEFT_DOT_SLOT_INDEX, LASER_LEFT_SLOT_INDEX,
+    LASER_RIGHT_DOT_SLOT_INDEX, LASER_RIGHT_SLOT_INDEX, LASER_SLOT_INDEX, OVERLAY_SLOT_COUNT,
     OverlayManager, content_overlay_ids, is_premultiplied_overlay, overlay_slot_index,
 };

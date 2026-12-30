@@ -1,16 +1,19 @@
+mod accessors;
+mod file_serde;
 pub mod io;
 mod poller;
 mod state;
 
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::AtomicU64;
 use std::sync::{Arc, Condvar, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
-use arc_swap::{ArcSwap, Guard};
+use arc_swap::ArcSwap;
 use domain::AppConfig;
 
+pub use self::file_serde::{atomic_write_config_with_blocked, load_config_with_blocked};
 pub use self::io::{
     ConfigLoadError, atomic_write_config, backup_config_path_for, file_mtime, load_config_file,
     retry_io_op,
@@ -57,7 +60,9 @@ impl ConfigWatcher {
     ) -> Self {
         let path = config_path.into();
         let themes_path = themes_path.into();
-        let (initial_cfg, initial_mtime, initial_disk_invalid) = poller::load_or_init(&path);
+        let (initial_cfg, initial_blocked, initial_mtime, initial_disk_invalid) =
+            poller::load_or_init(&path);
+        let initial_blocked: Arc<[String]> = Arc::from(initial_blocked);
         let (initial_catalog, initial_themes_mtime) = ThemeCatalog::load_or_init(&themes_path);
         let initial_palette = initial_catalog.resolve(&initial_cfg.ui);
         let initial_bundle = RuntimeBundle {
@@ -65,6 +70,8 @@ impl ConfigWatcher {
             palette: initial_palette,
             theme_names: initial_catalog.theme_names(),
             theme_generation: 0,
+            blocked_apps: Arc::clone(&initial_blocked),
+            notifications_generation: 0,
         };
         let store = Arc::new(ArcSwap::from_pointee(initial_cfg));
         let bundle_store = Arc::new(ArcSwap::from_pointee(initial_bundle));
@@ -72,6 +79,7 @@ impl ConfigWatcher {
             state: Mutex::new(state::ControlState {
                 stop: false,
                 pending_save: None,
+                blocked_apps: initial_blocked,
             }),
             wake: Condvar::new(),
             catalog: Mutex::new(initial_catalog),
@@ -107,9 +115,7 @@ impl ConfigWatcher {
             }) {
             Ok(handle) => Some(handle),
             Err(err) => {
-                eprintln!(
-                    "[config] failed to spawn config-poller thread ({err}); hot-reload disabled"
-                );
+                log::error!("[config] config-poller spawn failed ({err}); hot-reload disabled");
                 None
             }
         };
@@ -122,60 +128,6 @@ impl ConfigWatcher {
             control,
             worker: handle,
         }
-    }
-
-    /// Returns a lock-free guard to the current validated [`AppConfig`] (0 allocations).
-    #[must_use]
-    pub fn load(&self) -> Guard<Arc<AppConfig>> {
-        self.store.load()
-    }
-
-    /// Returns a lock-free guard to the resolved [`RuntimeBundle`].
-    #[must_use]
-    pub fn load_bundle(&self) -> Guard<Arc<RuntimeBundle>> {
-        self.bundle_store.load()
-    }
-
-    /// Returns a shared reference to the underlying [`ArcSwap<AppConfig>`].
-    #[must_use]
-    pub fn store(&self) -> &Arc<ArcSwap<AppConfig>> {
-        &self.store
-    }
-
-    /// Returns the watched `config.toml` path.
-    #[must_use]
-    pub fn path(&self) -> &Path {
-        &self.path
-    }
-
-    /// Returns the watched `themes.toml` path.
-    #[must_use]
-    pub fn themes_path(&self) -> &Path {
-        &self.themes_path
-    }
-
-    /// Immediately updates in-memory config and runtime bundle, then schedules
-    /// an asynchronous atomic write-back on the background poller thread.
-    pub fn request_save(&self, cfg: AppConfig) {
-        state::publish_requested_save(cfg, &self.store, &self.bundle_store, &self.control);
-    }
-
-    /// Returns the number of successful external config hot-reloads performed so far.
-    #[must_use]
-    pub fn reload_count(&self) -> u64 {
-        self.control.reload_count.load(Ordering::Acquire)
-    }
-
-    /// Returns the number of completed atomic write-backs performed so far.
-    #[must_use]
-    pub fn save_count(&self) -> u64 {
-        self.control.save_count.load(Ordering::Acquire)
-    }
-
-    /// Returns the number of successful external theme hot-reloads performed so far.
-    #[must_use]
-    pub fn theme_reload_count(&self) -> u64 {
-        self.control.theme_reload_count.load(Ordering::Acquire)
     }
 }
 
@@ -192,8 +144,10 @@ impl Drop for ConfigWatcher {
             guard.stop = true;
             self.control.wake.notify_all();
         }
-        if let Some(handle) = self.worker.take() {
-            let _ = handle.join();
+        if let Some(handle) = self.worker.take()
+            && handle.join().is_err()
+        {
+            log::warn!("[config] config-poller thread panicked during shutdown");
         }
     }
 }

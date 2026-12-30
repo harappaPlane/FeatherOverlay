@@ -1,30 +1,50 @@
 mod bar_drag;
+mod bar_radial;
 pub mod bar_step;
 mod click;
 mod gather;
 pub mod grab;
+mod grab_scale;
+mod grab_scale_apply;
 mod grab_step;
 mod hand_switch;
 mod helpers;
+mod hit_classify;
 mod interaction;
 mod interaction_choice;
 pub mod keyboard;
+mod keyboard_locks;
 mod keyboard_mods;
+mod keyboard_release;
+mod keyboard_step;
+mod keyboard_types;
 mod lifecycle;
 mod mode;
 pub mod pointer;
 mod pointer_scroll;
+mod priority;
+mod radial_closed;
+mod radial_geom;
+mod radial_open;
 mod raycast;
 mod sync;
 mod tick;
+mod tick_modal;
 mod visibility;
 mod window_actions;
 mod windows;
 mod wrist_actions;
+mod wrist_drag_scroll;
 mod wrist_grab;
+mod wrist_hit_step;
 mod wrist_interact;
+mod wrist_raycast;
+mod wrist_satellite_emit;
+mod wrist_satellite_interact;
+mod wrist_satellites;
+mod wrist_scroll;
 mod wrist_step;
-
+mod wrist_toast_interact;
 use glam::{Affine3A, Vec3};
 
 use crate::config::AppConfig;
@@ -35,10 +55,10 @@ use crate::types::{
 };
 use crate::wrist::WristState;
 
+pub use self::grab_scale::GrabScaleState;
 pub use self::keyboard::KeyboardState;
 pub use self::mode::{DesktopWindowState, InteractionMode};
 pub use self::pointer::PointerState;
-
 /// Pure deterministic core state updated once per frame via [`AppState::tick`].
 #[derive(Debug, Clone, PartialEq)]
 pub struct AppState {
@@ -61,19 +81,24 @@ pub struct AppState {
     prev_actions_sampled: [bool; 2],
     trigger_rearm: [bool; 2],
     grab_rearm: [bool; 2],
+    pub(super) grab_scale_rearm: bool,
     pub pointer: PointerState,
     pub keyboard: KeyboardState,
     pub wrist: WristState,
     pub pointer_filters: [PointerFilter; 2],
     pub filtered_rays: [Option<(Vec3, Vec3)>; 2],
     last_high_priority: bool,
-    last_laser_visible: bool,
+    high_priority_hands: [bool; 2],
+    last_laser_visible: [bool; 2],
 }
 
 impl AppState {
     /// Creates a new [`AppState`] starting with zero desktop windows (XSOverlay-style idle start).
     #[must_use]
     pub fn new(config: AppConfig, monitor_layout: MonitorLayout) -> Self {
+        let mut wrist = WristState::default();
+        wrist.media_open = config.wrist.media_player_visible;
+        wrist.media_dirty = wrist.media_open;
         Self {
             config,
             last_external_config: config,
@@ -94,13 +119,15 @@ impl AppState {
             prev_actions_sampled: [true, true],
             trigger_rearm: [false; 2],
             grab_rearm: [false; 2],
+            grab_scale_rearm: false,
             pointer: PointerState::default(),
             keyboard: KeyboardState::default(),
-            wrist: WristState::default(),
+            wrist,
             pointer_filters: [PointerFilter::default(); 2],
             filtered_rays: [None; 2],
             last_high_priority: false,
-            last_laser_visible: false,
+            high_priority_hands: [false; 2],
+            last_laser_visible: [false; 2],
         }
     }
 

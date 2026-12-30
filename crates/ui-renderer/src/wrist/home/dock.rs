@@ -10,6 +10,7 @@ fn dock_icon(action: WristButtonAction) -> IconId {
         WristButtonAction::ToggleDesktop => IconId::Monitor,
         WristButtonAction::ToggleKeyboard => IconId::Keyboard,
         WristButtonAction::ResetPose => IconId::Recenter,
+        WristButtonAction::ToggleMediaPlayer => IconId::Music,
         WristButtonAction::ToggleQuickSettings => IconId::Settings,
         _ => IconId::Plus,
     }
@@ -34,11 +35,12 @@ pub(in super::super) fn draw_dock_button(
         } else {
             palette.surface_hover
         };
-        surface.draw_circle(cx, cy, 30.0, fill);
+        surface.draw_circle(cx, cy, 28.0, fill);
     }
     let active = match def.action {
         WristButtonAction::ToggleDesktop => snap.desktop_visible,
         WristButtonAction::ToggleKeyboard => snap.keyboard_visible,
+        WristButtonAction::ToggleMediaPlayer => snap.media_player_visible,
         _ => false,
     };
     let color = if active {
@@ -78,6 +80,9 @@ pub(in super::super) fn dock_visual_changed(
         WristButtonAction::AddWindow => prev.can_add_window != cur.can_add_window,
         WristButtonAction::ToggleDesktop => prev.desktop_visible != cur.desktop_visible,
         WristButtonAction::ToggleKeyboard => prev.keyboard_visible != cur.keyboard_visible,
+        WristButtonAction::ToggleMediaPlayer => {
+            prev.media_player_visible != cur.media_player_visible
+        }
         _ => false,
     }
 }

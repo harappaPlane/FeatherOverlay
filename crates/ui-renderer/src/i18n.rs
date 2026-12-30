@@ -35,10 +35,18 @@ pub struct UiStrings {
     pub device_left_hand: String,
     pub device_right_hand: String,
     pub low_battery_suffix: String,
+    pub not_playing: String,
+    pub waiting_for_media: String,
+    pub clear_all: String,
     pub weekdays: [String; 7],
     pub bar_monitor: String,
     pub bar_fps: String,
     pub bar_opacity: String,
+    pub low_battery_title: String,
+    pub low_battery_subtitle: String,
+    pub time_now: String,
+    pub time_min_suffix: String,
+    pub time_hour_suffix: String,
 }
 
 impl UiStrings {
@@ -68,9 +76,17 @@ impl UiStrings {
             self.device_left_hand.as_str(),
             self.device_right_hand.as_str(),
             self.low_battery_suffix.as_str(),
+            self.not_playing.as_str(),
+            self.waiting_for_media.as_str(),
+            self.clear_all.as_str(),
             self.bar_monitor.as_str(),
             self.bar_fps.as_str(),
             self.bar_opacity.as_str(),
+            self.low_battery_title.as_str(),
+            self.low_battery_subtitle.as_str(),
+            self.time_now.as_str(),
+            self.time_min_suffix.as_str(),
+            self.time_hour_suffix.as_str(),
         ];
         texts.extend(self.weekdays.iter().map(String::as_str));
         texts

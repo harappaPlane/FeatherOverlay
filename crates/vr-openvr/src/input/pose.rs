@@ -89,17 +89,28 @@ pub fn extract_raw_poses(
     )
 }
 
-/// Polls HMD and both controller raw (`/pose/raw`) poses in a single OpenVR call.
+/// Returns the minimum pose array length needed to cover HMD plus valid controller indices.
 #[must_use]
-pub fn poll_device_poses(
-    ctx: &VrContext,
-) -> (Option<Affine3A>, Option<Affine3A>, Option<Affine3A>) {
+pub fn required_pose_array_len(left_idx: u32, right_idx: u32) -> usize {
+    let valid = |idx: u32| {
+        if (idx as usize) < K_UN_MAX_TRACKED_DEVICE_COUNT {
+            idx as usize
+        } else {
+            0
+        }
+    };
+    (K_UN_TRACKED_DEVICE_INDEX_HMD as usize)
+        .max(valid(left_idx))
+        .max(valid(right_idx))
+        + 1
+}
+
+/// Queries the current OpenVR device indices assigned to left and right controller roles.
+#[must_use]
+pub fn query_controller_indices(ctx: &VrContext) -> (u32, u32) {
     // SAFETY: `system_fn` is valid for the lifetime of `ctx`.
     let sys = unsafe { &*ctx.system_fn() };
-    let Some(get_poses) = sys.GetDeviceToAbsoluteTrackingPose else {
-        return (None, None, None);
-    };
-    let (left_idx, right_idx) = match sys.GetTrackedDeviceIndexForControllerRole {
+    match sys.GetTrackedDeviceIndexForControllerRole {
         Some(get_idx) => {
             // SAFETY: function pointers from `VR_IVRSystem_FnTable` are valid for `ctx`.
             let left = unsafe { get_idx(TRACKED_CONTROLLER_ROLE_LEFT_HAND) };
@@ -110,17 +121,41 @@ pub fn poll_device_poses(
             K_UN_TRACKED_DEVICE_INDEX_INVALID,
             K_UN_TRACKED_DEVICE_INDEX_INVALID,
         ),
-    };
+    }
+}
 
+/// Polls HMD and controller raw (`/pose/raw`) poses using cached controller device indices,
+/// trimming the OpenVR pose query count to the highest required index + 1.
+#[must_use]
+pub fn poll_device_poses_with_indices(
+    ctx: &VrContext,
+    left_idx: u32,
+    right_idx: u32,
+) -> (Option<Affine3A>, Option<Affine3A>, Option<Affine3A>) {
+    // SAFETY: `system_fn` is valid for the lifetime of `ctx`.
+    let sys = unsafe { &*ctx.system_fn() };
+    let Some(get_poses) = sys.GetDeviceToAbsoluteTrackingPose else {
+        return (None, None, None);
+    };
+    let count = required_pose_array_len(left_idx, right_idx);
     let mut poses = [TrackedDevicePose_t::default(); K_UN_MAX_TRACKED_DEVICE_COUNT];
-    // SAFETY: `poses` is a valid contiguous buffer of `K_UN_MAX_TRACKED_DEVICE_COUNT` entries.
+    // SAFETY: `count <= K_UN_MAX_TRACKED_DEVICE_COUNT` matches `poses` capacity.
     unsafe {
         get_poses(
             TRACKING_UNIVERSE_STANDING,
             0.0,
             poses.as_mut_ptr(),
-            poses.len() as u32,
+            count as u32,
         );
     }
-    extract_raw_poses(&poses, left_idx, right_idx)
+    extract_raw_poses(&poses[..count], left_idx, right_idx)
+}
+
+/// Polls HMD and both controller raw (`/pose/raw`) poses in a single OpenVR call.
+#[must_use]
+pub fn poll_device_poses(
+    ctx: &VrContext,
+) -> (Option<Affine3A>, Option<Affine3A>, Option<Affine3A>) {
+    let (left_idx, right_idx) = query_controller_indices(ctx);
+    poll_device_poses_with_indices(ctx, left_idx, right_idx)
 }

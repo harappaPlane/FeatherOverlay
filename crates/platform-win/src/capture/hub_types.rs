@@ -15,6 +15,12 @@ const _: () = assert!(MAX_HUB_WINDOWS <= 8);
 pub trait HubSession {
     /// Returns `true` if the underlying monitor capture item has closed (disconnected).
     fn is_monitor_closed(&self) -> bool;
+
+    /// Returns `true` if an asynchronous session failed to start (triggers periodic retry
+    /// via `has_active_session_for == false` without firing per-tick `has_closed_monitor` storms).
+    fn is_start_failed(&self) -> bool {
+        false
+    }
 }
 
 /// Abstraction over a lock-free single-consumer triple-buffer slot store.

@@ -37,7 +37,7 @@ impl WgcCapturer {
         self.d3d = match D3dContext::new_on_adapter(self.preferred_adapter) {
             Ok(d3d) => d3d,
             Err(err) if self.preferred_adapter.is_some() => {
-                eprintln!(
+                log::warn!(
                     "[d3d] preferred adapter recreation failed ({err}); using default adapter"
                 );
                 D3dContext::new()?

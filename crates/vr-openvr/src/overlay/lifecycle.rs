@@ -8,17 +8,27 @@ use crate::overlay::laser::init_laser_overlays;
 use crate::overlay::{OverlayManager, raw};
 
 /// Total number of managed OpenVR overlay slots:
-/// `Desktop(0..8)` + `DesktopBar(0..8)` + `Keyboard` + `Wrist` + `Laser` + `LaserDot`.
-pub const OVERLAY_SLOT_COUNT: usize = MAX_DESKTOP_WINDOWS * 2 + 4;
-/// Number of non-laser content overlay slots (`Desktop(0..8)`, `DesktopBar(0..8)`, `Keyboard`, `Wrist`).
-pub const CONTENT_OVERLAY_COUNT: usize = MAX_DESKTOP_WINDOWS * 2 + 2;
-/// Slot index of the laser beam overlay inside [`OverlayManager`].
-pub const LASER_SLOT_INDEX: usize = MAX_DESKTOP_WINDOWS * 2 + 2;
-/// Slot index of the laser hit-point dot overlay inside [`OverlayManager`].
-pub const LASER_DOT_SLOT_INDEX: usize = MAX_DESKTOP_WINDOWS * 2 + 3;
+/// `Desktop(0..8)` + `DesktopBar(0..8)` + `Keyboard` + `Wrist` + 3 wrist satellites
+/// + Left `(Laser, LaserDot)` + Right `(Laser, LaserDot)`.
+pub const OVERLAY_SLOT_COUNT: usize = MAX_DESKTOP_WINDOWS * 2 + 9;
+/// Number of non-laser content overlay slots (`Desktop(0..8)`, `DesktopBar(0..8)`,
+/// `Keyboard`, `Wrist`, `WristMedia`, `WristBattery`, `WristToast`).
+pub const CONTENT_OVERLAY_COUNT: usize = MAX_DESKTOP_WINDOWS * 2 + 5;
+/// Slot index of the left-hand laser beam overlay inside [`OverlayManager`].
+pub const LASER_LEFT_SLOT_INDEX: usize = MAX_DESKTOP_WINDOWS * 2 + 5;
+/// Slot index of the left-hand laser hit-point dot overlay inside [`OverlayManager`].
+pub const LASER_LEFT_DOT_SLOT_INDEX: usize = MAX_DESKTOP_WINDOWS * 2 + 6;
+/// Slot index of the right-hand laser beam overlay inside [`OverlayManager`].
+pub const LASER_RIGHT_SLOT_INDEX: usize = MAX_DESKTOP_WINDOWS * 2 + 7;
+/// Slot index of the right-hand laser hit-point dot overlay inside [`OverlayManager`].
+pub const LASER_RIGHT_DOT_SLOT_INDEX: usize = MAX_DESKTOP_WINDOWS * 2 + 8;
+/// Slot index alias for the left-hand laser beam overlay.
+pub const LASER_SLOT_INDEX: usize = LASER_LEFT_SLOT_INDEX;
+/// Slot index alias for the left-hand laser hit-point dot overlay.
+pub const LASER_DOT_SLOT_INDEX: usize = LASER_LEFT_DOT_SLOT_INDEX;
 
 const _: () = assert!(MAX_DESKTOP_WINDOWS == 8);
-const _: () = assert!(OVERLAY_SLOT_COUNT == 20);
+const _: () = assert!(OVERLAY_SLOT_COUNT == 25);
 
 const OVERLAY_SPECS: [(&CStr, &CStr, u32); OVERLAY_SLOT_COUNT] = [
     (c"vr_overlay.desktop.0", c"VR Overlay Desktop 0", 0),
@@ -39,11 +49,24 @@ const OVERLAY_SPECS: [(&CStr, &CStr, u32); OVERLAY_SLOT_COUNT] = [
     (c"vr_overlay.desktop_bar.7", c"VR Overlay Desktop Bar 7", 15),
     (c"vr_overlay.keyboard", c"VR Overlay Keyboard", 16),
     (c"vr_overlay.wrist", c"VR Overlay Wrist", 17),
-    (c"vr_overlay.laser", c"VR Overlay Laser", 18),
-    (c"vr_overlay.laser_dot", c"VR Overlay Laser Dot", 19),
+    (c"vr_overlay.wrist_media", c"VR Overlay Wrist Media", 18),
+    (c"vr_overlay.wrist_battery", c"VR Overlay Wrist Battery", 19),
+    (c"vr_overlay.wrist_toast", c"VR Overlay Wrist Toast", 20),
+    (c"vr_overlay.laser.left", c"VR Overlay Laser Left", 21),
+    (
+        c"vr_overlay.laser_dot.left",
+        c"VR Overlay Laser Dot Left",
+        22,
+    ),
+    (c"vr_overlay.laser.right", c"VR Overlay Laser Right", 23),
+    (
+        c"vr_overlay.laser_dot.right",
+        c"VR Overlay Laser Dot Right",
+        24,
+    ),
 ];
 
-/// Maps a logical [`OverlayId`] to its handle array index (`0..18`), returning `None`
+/// Maps a logical [`OverlayId`] to its handle array index (`0..21`), returning `None`
 /// when `WindowId >= MAX_DESKTOP_WINDOWS`.
 #[must_use]
 pub const fn overlay_slot_index(id: OverlayId) -> Option<usize> {
@@ -66,22 +89,30 @@ pub const fn overlay_slot_index(id: OverlayId) -> Option<usize> {
         }
         OverlayId::Keyboard => Some(MAX_DESKTOP_WINDOWS * 2),
         OverlayId::Wrist => Some(MAX_DESKTOP_WINDOWS * 2 + 1),
+        OverlayId::WristMedia => Some(MAX_DESKTOP_WINDOWS * 2 + 2),
+        OverlayId::WristBattery => Some(MAX_DESKTOP_WINDOWS * 2 + 3),
+        OverlayId::WristToast => Some(MAX_DESKTOP_WINDOWS * 2 + 4),
     }
 }
 
 /// Returns `true` for UI overlays rendered in premultiplied alpha (`DesktopBar(0..8)`,
-/// `Keyboard`, `Wrist`) that require `VR_OVERLAY_FLAG_IS_PREMULTIPLIED = true`.
+/// `Keyboard`, `Wrist`, `WristMedia`, `WristBattery`, `WristToast`) that require
+/// `VR_OVERLAY_FLAG_IS_PREMULTIPLIED = true`.
 #[must_use]
 pub const fn is_premultiplied_overlay(id: OverlayId) -> bool {
     match id {
         OverlayId::DesktopBar(wid) => (wid as usize) < MAX_DESKTOP_WINDOWS,
-        OverlayId::Keyboard | OverlayId::Wrist => true,
+        OverlayId::Keyboard
+        | OverlayId::Wrist
+        | OverlayId::WristMedia
+        | OverlayId::WristBattery
+        | OverlayId::WristToast => true,
         OverlayId::Desktop(_) => false,
     }
 }
 
-/// Returns all 18 logical content overlay IDs (`Desktop(0..8)`, `DesktopBar(0..8)`,
-/// `Keyboard`, `Wrist`).
+/// Returns all 21 logical content overlay IDs (`Desktop(0..8)`, `DesktopBar(0..8)`,
+/// `Keyboard`, `Wrist`, `WristMedia`, `WristBattery`, `WristToast`).
 #[must_use]
 pub const fn content_overlay_ids() -> [OverlayId; CONTENT_OVERLAY_COUNT] {
     [
@@ -103,17 +134,24 @@ pub const fn content_overlay_ids() -> [OverlayId; CONTENT_OVERLAY_COUNT] {
         OverlayId::DesktopBar(7),
         OverlayId::Keyboard,
         OverlayId::Wrist,
+        OverlayId::WristMedia,
+        OverlayId::WristBattery,
+        OverlayId::WristToast,
     ]
 }
 
 impl OverlayManager {
-    /// Creates all 20 flat overlays (`Desktop(0..8)`, `DesktopBar(0..8)`, `Keyboard`, `Wrist`,
-    /// `Laser`, `LaserDot`) in hidden state and configures premultiplied flags and laser textures.
+    /// Creates all 25 flat overlays (`Desktop(0..8)`, `DesktopBar(0..8)`, `Keyboard`, `Wrist`,
+    /// `WristMedia`, `WristBattery`, `WristToast`, Left/Right `Laser` and `LaserDot`) in hidden
+    /// state and configures premultiplied flags and laser textures.
     pub fn new(ctx: std::sync::Arc<crate::context::VrContext>) -> VrResult<Self> {
         let mut mgr = Self {
             ctx,
             handles: [INVALID_OVERLAY_HANDLE; OVERLAY_SLOT_COUNT],
-            laser_vis: std::cell::Cell::new(crate::overlay::laser::LaserVisibilityCache::default()),
+            laser_vis: [
+                std::cell::Cell::new(crate::overlay::laser::LaserVisibilityCache::default()),
+                std::cell::Cell::new(crate::overlay::laser::LaserVisibilityCache::default()),
+            ],
         };
         let overlay_fn = mgr.ctx.overlay_fn();
         for (i, &(key, name, sort_order)) in OVERLAY_SPECS.iter().enumerate() {
@@ -123,7 +161,8 @@ impl OverlayManager {
             unsafe { raw::set_sort_order(overlay_fn, handle, sort_order)? };
         }
 
-        // DesktopBar(0..8), Keyboard, and Wrist textures are rendered by `tiny-skia` in premultiplied alpha.
+        // DesktopBar(0..8), Keyboard, Wrist, and Wrist satellites are rendered by `tiny-skia`
+        // in premultiplied alpha.
         for id in content_overlay_ids() {
             if is_premultiplied_overlay(id) {
                 let handle = mgr.try_handle(id)?;
@@ -133,9 +172,16 @@ impl OverlayManager {
             }
         }
 
-        // Upload fixed 2-split beam texture (`2 x 4000`, cropped `2 x 2000` -> `4mm x 4.0m`) and hit dot.
-        unsafe {
-            init_laser_overlays(overlay_fn, mgr.laser_handle(), mgr.laser_dot_handle())?;
+        // Upload fixed 2-split beam texture (`2 x 4000`, cropped `2 x 2000` -> `4mm x 4.0m`) and
+        // hit dot for both hands with identical theme color and opacity.
+        for hand in [domain::Hand::Left, domain::Hand::Right] {
+            unsafe {
+                init_laser_overlays(
+                    overlay_fn,
+                    mgr.laser_handle_for_hand(hand),
+                    mgr.laser_dot_handle_for_hand(hand),
+                )?;
+            }
         }
         Ok(mgr)
     }

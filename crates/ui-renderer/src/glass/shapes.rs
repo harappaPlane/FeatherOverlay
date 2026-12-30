@@ -1,8 +1,32 @@
 use domain::{Rgba8, ThemePalette};
-use tiny_skia::{FillRule, LineCap, LineJoin, Paint, PathBuilder, Stroke, Transform};
+use tiny_skia::{FillRule, LineCap, LineJoin, Paint, Path, PathBuilder, Pixmap, Stroke, Transform};
 
 use super::{GlassSurface, RectF, rounded_rect_path, to_color};
 use crate::{FontCache, FontRole, IconId};
+
+fn paint_path(pixmap: &mut Pixmap, path: &Path, fill: Option<Rgba8>, stroke: Option<(Rgba8, f32)>) {
+    let mut paint = Paint {
+        anti_alias: true,
+        ..Paint::default()
+    };
+    if let Some(color) = fill {
+        paint.set_color(to_color(color));
+        pixmap.fill_path(path, &paint, FillRule::Winding, Transform::identity(), None);
+    }
+    if let Some((color, width)) = stroke
+        && width.is_finite()
+        && width > 0.0
+    {
+        paint.set_color(to_color(color));
+        let stroke = Stroke {
+            width,
+            line_cap: LineCap::Round,
+            line_join: LineJoin::Round,
+            ..Stroke::default()
+        };
+        pixmap.stroke_path(path, &paint, &stroke, Transform::identity(), None);
+    }
+}
 
 impl GlassSurface {
     /// Draws a filled rounded rectangle with optional stroke into the work buffer.
@@ -22,32 +46,27 @@ impl GlassSurface {
         let Some(path) = rounded_rect_path(sk_rect, radius.max(0.0)) else {
             return;
         };
-        let mut paint = Paint {
-            anti_alias: true,
-            ..Paint::default()
-        };
-        paint.set_color(to_color(fill));
-        self.work.fill_path(
-            &path,
-            &paint,
-            FillRule::Winding,
-            Transform::identity(),
-            None,
-        );
-        if let Some((color, width)) = stroke
-            && width.is_finite()
-            && width > 0.0
-        {
-            paint.set_color(to_color(color));
-            let stroke = Stroke {
-                width,
-                line_cap: LineCap::Round,
-                line_join: LineJoin::Round,
-                ..Stroke::default()
-            };
-            self.work
-                .stroke_path(&path, &paint, &stroke, Transform::identity(), None);
-        }
+        paint_path(&mut self.work, &path, Some(fill), stroke);
+    }
+
+    /// Paints `path` with optional fill and stroke into the work buffer.
+    pub fn draw_path_fill_stroke(
+        &mut self,
+        path: &Path,
+        fill: Option<Rgba8>,
+        stroke: Option<(Rgba8, f32)>,
+    ) {
+        paint_path(&mut self.work, path, fill, stroke);
+    }
+
+    /// Paints `path` with optional fill and stroke into the cached base buffer.
+    pub fn draw_base_path_fill_stroke(
+        &mut self,
+        path: &Path,
+        fill: Option<Rgba8>,
+        stroke: Option<(Rgba8, f32)>,
+    ) {
+        paint_path(&mut self.base, path, fill, stroke);
     }
 
     /// Draws a filled pill (fully rounded capsule).
@@ -106,18 +125,7 @@ impl GlassSurface {
         let mut pb = PathBuilder::new();
         pb.push_circle(cx, cy, radius);
         if let Some(path) = pb.finish() {
-            let mut paint = Paint {
-                anti_alias: true,
-                ..Paint::default()
-            };
-            paint.set_color(to_color(fill));
-            self.work.fill_path(
-                &path,
-                &paint,
-                FillRule::Winding,
-                Transform::identity(),
-                None,
-            );
+            paint_path(&mut self.work, &path, Some(fill), None);
         }
     }
 

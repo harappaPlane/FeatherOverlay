@@ -7,23 +7,25 @@ impl AppState {
     /// Returns `true` when the active hand is mid-interaction and must not lose focus.
     #[must_use]
     pub(super) const fn active_hand_busy(&self) -> bool {
-        matches!(
-            self.mode,
-            InteractionMode::Grabbing { .. }
-                | InteractionMode::ClickingOrDragging { .. }
-                | InteractionMode::BarInteracting {
-                    dragging_opacity: true,
-                    ..
-                }
-                | InteractionMode::BarInteracting {
-                    pressed: Some(_),
-                    ..
-                }
-                | InteractionMode::WristInteracting {
-                    pressed_btn: Some(_),
-                    ..
-                }
-        )
+        self.wrist.scroll_drag.is_some()
+            || matches!(
+                self.mode,
+                InteractionMode::Grabbing { .. }
+                    | InteractionMode::ClickingOrDragging { .. }
+                    | InteractionMode::BarInteracting {
+                        dragging_opacity: true,
+                        ..
+                    }
+                    | InteractionMode::BarInteracting {
+                        pressed: Some(_),
+                        ..
+                    }
+                    | InteractionMode::WristInteracting {
+                        pressed_btn: Some(_),
+                        ..
+                    }
+                    | InteractionMode::MonitorRadial { .. }
+            )
     }
 
     /// True only on a sampled grab transition from up to down without pending rearm.
@@ -57,7 +59,11 @@ impl AppState {
                 }
             } else {
                 if ctrl.actions_sampled {
-                    if !cur_trigger_down[idx] {
+                    if !ctrl.trigger_value.is_finite() {
+                        if self.prev_trigger_down[idx] {
+                            self.trigger_rearm[idx] = true;
+                        }
+                    } else if !cur_trigger_down[idx] {
                         self.trigger_rearm[idx] = false;
                     }
                     if !ctrl.grab_pressed {

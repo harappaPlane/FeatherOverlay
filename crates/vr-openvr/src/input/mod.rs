@@ -3,6 +3,7 @@ mod active_sets;
 mod adapter;
 mod haptic;
 pub mod pose;
+mod sample;
 
 use std::cell::Cell;
 use std::ffi::CStr;
@@ -12,7 +13,8 @@ pub use self::active_sets::{
     ScopedActionSetDevices, ScopedActionSetHandles, build_active_action_sets,
     build_active_action_sets_scoped,
 };
-pub use self::adapter::{PollInputScope, sample_hand_from_table};
+pub use self::adapter::PollInputScope;
+pub use self::sample::sample_hand_from_table;
 use crate::error::{VrError, VrResult};
 pub use crate::input::actions::{
     ACT_HAPTIC, ACTION_SET_OVERLAY_GRAB_DEPTH, ACTION_SET_OVERLAY_SCROLL, read_analog,
@@ -41,11 +43,20 @@ pub fn validate_manifest_path(manifest_path: &Path) -> VrResult<()> {
     Ok(())
 }
 
+fn is_valid_hmd_pose(p: Affine3A) -> bool {
+    if !p.is_finite() {
+        return false;
+    }
+    let det = p.matrix3.determinant();
+    let up_sq = p.matrix3.y_axis.length_squared();
+    det.is_finite() && det > 1e-6 && up_sq.is_finite() && up_sq > 1e-6
+}
+
 /// Resolves a raw HMD pose, holding the last valid pose through transient tracking loss.
 #[must_use]
 pub fn resolve_hmd_pose(raw: Option<Affine3A>, last_valid: &mut Affine3A) -> Affine3A {
     match raw {
-        Some(p) if p.is_finite() => {
+        Some(p) if is_valid_hmd_pose(p) => {
             *last_valid = p;
             p
         }
@@ -82,4 +93,6 @@ pub struct VrInputAdapter {
     grab_depth: VRActionHandle_t,
     haptic: VRActionHandle_t,
     last_hmd_pose: Cell<Affine3A>,
+    cached_controller_indices: Cell<(u32, u32)>,
+    last_role_refresh_ms: Cell<Option<u64>>,
 }

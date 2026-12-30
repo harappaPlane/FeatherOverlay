@@ -1,7 +1,7 @@
 use domain::{
     DOCK_BUTTONS, DeviceBattery, MAX_TRACKED_DEVICES, QUICK_SETTINGS_ROW_COUNT, ThemePalette,
-    WRIST_CLOCK_DIRTY_RECT, WRIST_HOME_BATTERY_DIRTY_RECT, WRIST_TOAST_RECT, WristButtonAction,
-    WristView, battery_detail_row_rect, button_px_rect,
+    WRIST_CLOCK_DIRTY_RECT, WRIST_HOME_BATTERY_DIRTY_RECT, WristButtonAction, WristView,
+    button_px_rect,
 };
 
 use crate::{DirtyRect, FontCache, GlassSurface};
@@ -25,16 +25,9 @@ pub(super) fn apply_partial(
     palette: &ThemePalette,
     fonts: &mut FontCache,
 ) -> DirtyRect {
-    let mut dirty = DirtyRect::default();
-    if prev.active_toast != cur.active_toast {
-        let r = DirtyRect::from_tuple(WRIST_TOAST_RECT);
-        surface.restore_rect_from_base(r);
-        home::draw_toast(surface, cur, palette, fonts);
-        dirty = dirty.union(r);
-    }
+    let dirty = DirtyRect::default();
     match cur.view {
         WristView::Home => apply_home(surface, prev, cur, palette, fonts, dirty),
-        WristView::BatteryDetail => apply_detail(surface, prev, cur, palette, fonts, dirty),
         WristView::QuickSettings => apply_quick(surface, prev, cur, palette, fonts, dirty),
     }
 }
@@ -44,6 +37,9 @@ fn any_other_present(batteries: &[DeviceBattery; MAX_TRACKED_DEVICES]) -> bool {
 }
 
 fn home_battery_changed(prev: &WristRenderSnapshot, cur: &WristRenderSnapshot) -> bool {
+    if prev.battery_detail_open != cur.battery_detail_open {
+        return true;
+    }
     if text::battery_changed(prev.batteries[0], cur.batteries[0]) {
         return true;
     }
@@ -77,27 +73,6 @@ fn apply_home(
             let r = DirtyRect::from_tuple(button_px_rect(def));
             surface.restore_rect_from_base(r);
             home::draw_dock_button(surface, cur, palette, def);
-            dirty = dirty.union(r);
-        }
-    }
-    dirty
-}
-
-fn apply_detail(
-    surface: &mut GlassSurface,
-    prev: &WristRenderSnapshot,
-    cur: &WristRenderSnapshot,
-    palette: &ThemePalette,
-    fonts: &mut FontCache,
-    mut dirty: DirtyRect,
-) -> DirtyRect {
-    for slot in 0..MAX_TRACKED_DEVICES {
-        if text::battery_changed(prev.batteries[slot], cur.batteries[slot])
-            && let Some(rect) = battery_detail_row_rect(slot)
-        {
-            let r = DirtyRect::from_tuple(rect);
-            surface.restore_rect_from_base(r);
-            views::draw_battery_row(surface, cur, palette, fonts, slot);
             dirty = dirty.union(r);
         }
     }

@@ -8,7 +8,8 @@ use domain::{
 };
 use glam::{Affine3A, Vec2, Vec3};
 
-use super::bar_sim::{bar_sample, delete_button_uv, fps_chip_uv, settings_button_uv};
+use super::bar_sim::{bar_button_uv_for, bar_sample, fps_chip_uv};
+use super::zero_alloc_radial::run_radial_scenario;
 use super::zero_alloc_sim::{Fired, tick_at};
 use super::{aim_at_wrist_button, ray_missing_all};
 
@@ -87,7 +88,7 @@ pub(super) fn run_multi_window_scenarios(
     assert_eq!(r.state.window_count(), MAX_DESKTOP_WINDOWS);
     assert!(!r.state.can_add_window());
 
-    // 2. 8-window batch hide & show (INITIAL_COMMAND_CAPACITY=192, 0 realloc).
+    // 2. 8-window batch hide & show (INITIAL_COMMAND_CAPACITY=224, 0 realloc).
     r.tap_wrist(WristButtonAction::ToggleDesktop);
     assert_eq!(r.state.visible_window_count(), 0);
     r.tap_wrist(WristButtonAction::ToggleDesktop);
@@ -118,7 +119,7 @@ pub(super) fn run_multi_window_scenarios(
     r.step(click0);
 
     // 4. Popover on window 0: FPS 60 + opacity slider drag + release SaveConfigAsync.
-    let settings_uv = settings_button_uv();
+    let settings_uv = bar_button_uv_for(domain::DesktopBarAction::ToggleSettings, 2);
     r.click_bar(0, settings_uv);
     assert!(r.state.is_settings_open(0));
     r.click_bar(0, fps_chip_uv(1));
@@ -153,7 +154,7 @@ pub(super) fn run_multi_window_scenarios(
     r.click_bar(0, settings_uv);
 
     // 5. Delete windows 7..1 down to window 0 only.
-    let del_uv = delete_button_uv();
+    let del_uv = bar_button_uv_for(domain::DesktopBarAction::DeleteWindow, 2);
     for wid in (1..MAX_DESKTOP_WINDOWS as u8).rev() {
         r.click_bar(wid, del_uv);
         if r.cmds.contains(&DetachWindow { window_id: wid }) {
@@ -161,6 +162,15 @@ pub(super) fn run_multi_window_scenarios(
         }
     }
     assert_eq!(r.state.window_count(), 1);
+    run_radial_scenario(
+        r.cfg,
+        r.state,
+        r.cmds,
+        r.left,
+        r.now_ms,
+        fired,
+        &mut r.ticks,
+    );
     assert!(
         r.ticks <= 2_000,
         "pack5 phase exceeded 2000 ticks: {}",

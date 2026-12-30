@@ -13,13 +13,14 @@ pub(super) fn submit_desktop_textures(
     res: &mut RuntimeResources,
     monitors: &mut MonitorSnapshot,
     state: &mut AppState,
-) {
+) -> u8 {
     if state.visible_window_count() == 0 {
-        return;
+        return 0;
     }
 
     let updates = res.capture_hub.poll_updates();
     let mut submitted_mask = 0u8;
+    let mut submitted_count = 0u8;
     let mut any_resized = false;
 
     for upd in updates.into_iter().flatten() {
@@ -42,6 +43,7 @@ pub(super) fn submit_desktop_textures(
             }
             if submit_for_window(res, id, upd.texture.clone()) {
                 submitted_mask |= 1u8 << wid;
+                submitted_count = submitted_count.saturating_add(1);
             }
         }
     }
@@ -58,13 +60,16 @@ pub(super) fn submit_desktop_textures(
             if detect_window_resize(None, monitors, state, id, tex.size()) {
                 any_resized = true;
             }
-            let _ = submit_for_window(res, id, tex);
+            if submit_for_window(res, id, tex) {
+                submitted_count = submitted_count.saturating_add(1);
+            }
         }
     }
 
     if any_resized {
         recovery::sync_monitors_on_resize(monitors, state, res);
     }
+    submitted_count
 }
 
 fn detect_window_resize(
@@ -94,8 +99,10 @@ fn submit_for_window(
             true
         }
         Err(err) => {
-            eprintln!("[overlay] submit_d3d11_texture({overlay_id:?}) failed: {err}");
-            let _ = res.overlays.clear_texture(overlay_id);
+            log::error!("[overlay] submit_d3d11_texture({overlay_id:?}) failed: {err}");
+            if let Err(clear_err) = res.overlays.clear_texture(overlay_id) {
+                log::warn!("[overlay] clear_texture({overlay_id:?}) failed: {clear_err}");
+            }
             res.last_desktop_texs[wid] = None;
             false
         }

@@ -1,34 +1,37 @@
 use std::cell::Cell;
 use std::path::Path;
 
-use glam::{Affine3A, Vec2};
+use glam::Affine3A;
 
 use crate::context::{VrContext, path_to_cstring};
 use crate::error::{VrError, VrResult};
 use crate::input::actions::{
     ACT_GRAB, ACT_GRAB_DEPTH, ACT_HAPTIC, ACT_POSE_HAND, ACT_RIGHT_CLICK_MOD, ACT_SCROLL,
     ACT_TOGGLE_OVERLAY, ACT_TRIGGER, SOURCE_LEFT_HAND, SOURCE_RIGHT_HAND, get_action,
-    get_action_set, get_input_source, read_analog, read_analog_state, read_digital,
-    read_digital_state, read_pose,
+    get_action_set, get_input_source,
 };
-use crate::input::pose::poll_device_poses;
+use crate::input::pose::{poll_device_poses_with_indices, query_controller_indices};
 use crate::input::{
     ACTION_SET_GLOBAL, ACTION_SET_OVERLAY_ACTIVE, ACTION_SET_OVERLAY_GRAB_DEPTH,
     ACTION_SET_OVERLAY_SCROLL, HandActionHandles, ScopedActionSetDevices, ScopedActionSetHandles,
     build_active_action_sets_scoped,
 };
 use crate::openvr_capi::{
-    INVALID_INPUT_VALUE_HANDLE, VR_INPUT_ERROR_NONE, VR_IVRInput_FnTable, VRActiveActionSet_t,
-    VRInputValueHandle_t,
+    INVALID_INPUT_VALUE_HANDLE, K_UN_TRACKED_DEVICE_INDEX_INVALID, VR_INPUT_ERROR_NONE,
+    VR_IVRInput_FnTable, VRActiveActionSet_t, VRInputValueHandle_t,
 };
 use domain::{ControllerSample, DeviceBattery, FrameInput, Hand, MAX_TRACKED_DEVICES};
 
 use super::VrInputAdapter;
+use super::sample::sample_hand_from_table;
+
+const CONTROLLER_ROLE_REFRESH_MS: u64 = 500;
 
 /// Per-tick hand scoping and SteamVR input-suppression policy.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct PollInputScope {
     pub active_hand: Option<Hand>,
+    pub high_priority_hands: [bool; 2],
     pub scroll_hand: Option<Hand>,
     pub grab_depth_hand: Option<Hand>,
     pub block_vr_input: bool,
@@ -72,6 +75,11 @@ impl VrInputAdapter {
             grab_depth: get_action(input, ACT_GRAB_DEPTH)?,
             haptic: get_action(input, ACT_HAPTIC)?,
             last_hmd_pose: Cell::new(Affine3A::IDENTITY),
+            cached_controller_indices: Cell::new((
+                K_UN_TRACKED_DEVICE_INDEX_INVALID,
+                K_UN_TRACKED_DEVICE_INDEX_INVALID,
+            )),
+            last_role_refresh_ms: Cell::new(None),
         })
     }
 
@@ -104,12 +112,17 @@ impl VrInputAdapter {
             overlay_scroll: self.set_overlay_scroll,
             overlay_grab_depth: self.set_overlay_grab_depth,
         };
-        let passive = match scope.active_hand {
-            Some(h) => device_for(Some(h.other())),
-            None => Some(INVALID_INPUT_VALUE_HANDLE),
+        let hp_left = scope.high_priority_hands[0] || scope.active_hand == Some(Hand::Left);
+        let hp_right = scope.high_priority_hands[1] || scope.active_hand == Some(Hand::Right);
+        let (active, active_secondary, passive) = match (hp_left, hp_right) {
+            (true, true) => (Some(self.left_source), Some(self.right_source), None),
+            (true, false) => (Some(self.left_source), None, Some(self.right_source)),
+            (false, true) => (Some(self.right_source), None, Some(self.left_source)),
+            (false, false) => (None, None, Some(INVALID_INPUT_VALUE_HANDLE)),
         };
         let devices = ScopedActionSetDevices {
-            active: device_for(scope.active_hand),
+            active,
+            active_secondary,
             passive,
             scroll: device_for(scope.scroll_hand),
             grab_depth: device_for(scope.grab_depth_hand),
@@ -131,7 +144,18 @@ impl VrInputAdapter {
             });
         }
 
-        let (hmd_raw, left_raw, right_raw) = poll_device_poses(ctx);
+        if self
+            .last_role_refresh_ms
+            .get()
+            .is_none_or(|last| now_ms.saturating_sub(last) >= CONTROLLER_ROLE_REFRESH_MS)
+        {
+            self.cached_controller_indices
+                .set(query_controller_indices(ctx));
+            self.last_role_refresh_ms.set(Some(now_ms));
+        }
+        let (left_idx, right_idx) = self.cached_controller_indices.get();
+        let (hmd_raw, left_raw, right_raw) =
+            poll_device_poses_with_indices(ctx, left_idx, right_idx);
         let mut last_hmd_pose = self.last_hmd_pose.get();
         let hmd_pose = crate::input::resolve_hmd_pose(hmd_raw, &mut last_hmd_pose);
         self.last_hmd_pose.set(last_hmd_pose);
@@ -146,6 +170,9 @@ impl VrInputAdapter {
             right,
             batteries,
             incoming_toast: None,
+            removed_os_toast_id: None,
+            media: domain::MediaTickState::default(),
+            keyboard_locks: domain::KeyboardLockStates::default(),
         })
     }
 
@@ -167,48 +194,5 @@ impl VrInputAdapter {
             toggle_overlay: self.toggle_overlay,
         };
         sample_hand_from_table(input, handles, source, hand, scope, raw_pose)
-    }
-}
-
-/// Samples a single hand's controller state directly from a raw `IVRInput` function table.
-pub fn sample_hand_from_table(
-    input: &VR_IVRInput_FnTable,
-    handles: HandActionHandles,
-    source: VRInputValueHandle_t,
-    hand: Hand,
-    scope: PollInputScope,
-    raw_pose: Option<Affine3A>,
-) -> ControllerSample {
-    let (valid, pose) = match read_pose(input, handles.pose_hand, source) {
-        Some(p) => (true, p),
-        None => (false, Affine3A::IDENTITY),
-    };
-    let (trig_active, trig_data) = read_analog_state(input, handles.trigger, source);
-    let trigger_value = trig_data.x.clamp(0.0, 1.0);
-    let right_click_mod = read_digital(input, handles.right_click_mod, source);
-    let (grab_active, grab_pressed) = read_digital_state(input, handles.grab, source);
-    let actions_sampled = valid && (trig_active || grab_active);
-    let stick = if scope.grab_depth_hand == Some(hand) {
-        let s = read_analog(input, handles.grab_depth, source);
-        Vec2::new(s.x, s.y)
-    } else if scope.scroll_hand == Some(hand) {
-        let s = read_analog(input, handles.scroll, source);
-        Vec2::new(s.x, s.y)
-    } else {
-        Vec2::ZERO
-    };
-    ControllerSample {
-        valid,
-        pose,
-        raw_pose,
-        trigger_value,
-        right_click_mod,
-        grab_pressed,
-        actions_sampled,
-        stick,
-        toggle_overlay: read_digital(input, handles.toggle_overlay, source),
-        toggle_keyboard: false,
-        switch_monitor: false,
-        reset_overlay_pose: false,
     }
 }

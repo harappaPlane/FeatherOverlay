@@ -64,9 +64,11 @@ pub(super) fn recover_device(
     state: &mut AppState,
     res: &mut RuntimeResources,
 ) {
-    eprintln!("[d3d] device lost detected; recovering after 500ms backoff");
+    log::warn!("[d3d] device lost detected; recovering after 500ms backoff");
     res.executor.release_all_inputs();
-    let _ = res.overlays.clear_all_textures();
+    if let Err(err) = res.overlays.clear_all_textures() {
+        log::warn!("[overlay] clear_all_textures during device recovery failed: {err}");
+    }
     res.last_desktop_texs = [const { None }; MAX_DESKTOP_WINDOWS];
     res.executor.release_ui_textures();
     thread::sleep(DEVICE_LOST_BACKOFF);
@@ -74,7 +76,7 @@ pub(super) fn recover_device(
     res.capture_hub
         .set_preferred_adapter(res.vr_ctx.dxgi_adapter_index());
     if let Err(err) = res.capture_hub.recreate_d3d_device() {
-        eprintln!("[d3d] recreate_d3d_device failed: {err}");
+        log::error!("[d3d] recreate_d3d_device failed: {err}");
         return;
     }
     for wid in 0..MAX_DESKTOP_WINDOWS {
@@ -83,17 +85,21 @@ pub(super) fn recover_device(
             && let Ok(target) = monitors.hmonitor_at(win.monitor_idx)
             && let Err(err) = res.capture_hub.attach_window(id, target, win.fps)
         {
-            eprintln!("[d3d] attach_window({id}) after recovery failed: {err}");
+            log::error!("[d3d] attach_window({id}) after recovery failed: {err}");
         }
     }
+    res.executor.sync_keyboard_modifiers_for_state(state);
     if let Err(err) = res
         .executor
         .rebuild_ui_textures(res.capture_hub.d3d(), &res.overlays)
     {
-        eprintln!("[d3d] rebuild_ui_textures failed: {err}");
+        log::error!("[d3d] rebuild_ui_textures failed: {err}");
     }
     let laser = res.executor.active_palette().laser;
     res.executor.set_laser_color(&res.overlays, laser);
     state.wrist.dirty = true;
+    state.wrist.media_dirty = true;
+    state.wrist.battery_dirty = true;
+    state.wrist.toast_dirty = true;
     mark_all_bars_dirty(state);
 }

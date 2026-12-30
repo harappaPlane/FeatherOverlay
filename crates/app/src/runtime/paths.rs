@@ -78,6 +78,7 @@ pub fn resolve_runtime_path(raw: &Path, for_read: bool) -> PathBuf {
 fn normalize_path(path: PathBuf) -> PathBuf {
     match fs::canonicalize(&path) {
         Ok(canonical) => strip_verbatim_prefix(canonical),
+        // The path may not exist yet; fall back to the lexical path.
         Err(_) => strip_verbatim_prefix(path),
     }
 }

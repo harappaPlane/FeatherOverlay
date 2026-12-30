@@ -1,4 +1,5 @@
 pub mod laser;
+mod laser_ops;
 mod laser_tex;
 mod laser_visibility;
 mod lifecycle;
@@ -9,7 +10,7 @@ use std::cell::Cell;
 use std::ffi::c_void;
 use std::sync::Arc;
 
-use domain::{DeviceRole, LaserVisual, OverlayId, Rgba8};
+use domain::{DeviceRole, OverlayId};
 use glam::Affine3A;
 
 use crate::context::VrContext;
@@ -19,11 +20,12 @@ use crate::overlay::laser::LaserVisibilityCache;
 use crate::overlay::texture::{clear_overlay_texture, submit_d3d11_texture};
 
 pub use lifecycle::{
-    CONTENT_OVERLAY_COUNT, LASER_DOT_SLOT_INDEX, LASER_SLOT_INDEX, OVERLAY_SLOT_COUNT,
+    CONTENT_OVERLAY_COUNT, LASER_DOT_SLOT_INDEX, LASER_LEFT_DOT_SLOT_INDEX, LASER_LEFT_SLOT_INDEX,
+    LASER_RIGHT_DOT_SLOT_INDEX, LASER_RIGHT_SLOT_INDEX, LASER_SLOT_INDEX, OVERLAY_SLOT_COUNT,
     content_overlay_ids, is_premultiplied_overlay, overlay_slot_index,
 };
 
-/// Manages the lifecycle, transforms, visibility, and textures of up to 20 flat OpenVR overlays.
+/// Manages the lifecycle, transforms, visibility, and textures of up to 25 flat OpenVR overlays.
 ///
 /// Holds an [`Arc<VrContext>`] so [`OverlayManager::drop`] always destroys all overlays
 /// before [`VrContext::drop`] invokes `VR_ShutdownInternal` and unloads `openvr_api.dll`.
@@ -31,7 +33,7 @@ pub use lifecycle::{
 pub struct OverlayManager {
     ctx: Arc<VrContext>,
     handles: [VROverlayHandle_t; OVERLAY_SLOT_COUNT],
-    laser_vis: Cell<LaserVisibilityCache>,
+    laser_vis: [Cell<LaserVisibilityCache>; 2],
 }
 
 impl OverlayManager {
@@ -51,18 +53,6 @@ impl OverlayManager {
             Some(idx) => self.handles[idx],
             None => INVALID_OVERLAY_HANDLE,
         }
-    }
-
-    /// Returns the OpenVR handle for the laser beam overlay.
-    #[must_use]
-    pub const fn laser_handle(&self) -> VROverlayHandle_t {
-        self.handles[LASER_SLOT_INDEX]
-    }
-
-    /// Returns the OpenVR handle for the laser hit-point indicator dot overlay.
-    #[must_use]
-    pub const fn laser_dot_handle(&self) -> VROverlayHandle_t {
-        self.handles[LASER_DOT_SLOT_INDEX]
     }
 
     /// Shows or hides an overlay.
@@ -135,8 +125,8 @@ impl OverlayManager {
         unsafe { clear_overlay_texture(self.ctx.overlay_fn(), handle) }
     }
 
-    /// Clears bound textures on all 18 content overlays (`Desktop(0..8)`, `DesktopBar(0..8)`,
-    /// `Keyboard`, `Wrist`) for safe shutdown or reset.
+    /// Clears bound textures on all 21 content overlays (`Desktop(0..8)`, `DesktopBar(0..8)`,
+    /// `Keyboard`, `Wrist`, `WristMedia`, `WristBattery`, `WristToast`) for safe shutdown or reset.
     pub fn clear_all_textures(&self) -> VrResult<()> {
         let mut first_err = None;
         for id in content_overlay_ids() {
@@ -150,39 +140,5 @@ impl OverlayManager {
             Some(err) => Err(err),
             None => Ok(()),
         }
-    }
-
-    /// Replaces both laser beam and hit-dot overlay textures with `color` via `SetOverlayRaw`.
-    pub fn set_laser_color(&self, color: Rgba8) -> VrResult<()> {
-        unsafe {
-            crate::overlay::laser::set_laser_color_textures(
-                self.ctx.overlay_fn(),
-                self.laser_handle(),
-                self.laser_dot_handle(),
-                color,
-            )
-        }
-    }
-
-    /// Updates the rigid laser beam quad and hit indicator dot from [`LaserVisual`].
-    pub fn update_laser(&self, visual: &LaserVisual) -> VrResult<()> {
-        self.update_laser_with_beam(visual, true)
-    }
-
-    /// Updates the laser overlays, optionally suppressing the beam quad (`show_beam = false`).
-    pub fn update_laser_with_beam(&self, visual: &LaserVisual, show_beam: bool) -> VrResult<()> {
-        let mut cache = self.laser_vis.get();
-        let result = unsafe {
-            crate::overlay::laser_visibility::apply_laser_visual_cached_opts(
-                self.ctx.overlay_fn(),
-                self.laser_handle(),
-                self.laser_dot_handle(),
-                visual,
-                show_beam,
-                &mut cache,
-            )
-        };
-        self.laser_vis.set(cache);
-        result
     }
 }

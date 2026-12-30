@@ -1,146 +1,224 @@
 use glam::Vec2;
 
-use crate::commands::{AppCommand, CommandBuffer};
+use crate::commands::CommandBuffer;
 use crate::keyboard_layout::{KeyDef, KeyKind, KeyboardLayout};
-use crate::types::{KeyVisualState, KeyboardLayoutKind};
+use crate::types::{Hand, KeyVisualState, KeyboardLayoutKind, KeyboardLockStates};
+
+use super::helpers::hand_idx;
+pub use super::keyboard_types::{ModifierSlot, PressedKey, StickyState};
+pub(super) use super::keyboard_types::{emit_key, emit_redraw};
 
 const ALT_SCANCODE: u16 = 0x38;
 const HANKAKU_SCANCODE: u16 = 0x29;
+const L_CTRL_SCANCODE: u16 = 0x1D;
+const C_SCANCODE: u16 = 0x2E;
+const V_SCANCODE: u16 = 0x2F;
 
-/// Sticky state of a keyboard modifier key.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum StickyState {
-    #[default]
-    Off,
-    OneShot,
-    Locked,
-}
-
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct ModifierSlot {
-    pub state: StickyState,
-    pub active: Option<(u8, u16, bool)>,
-}
-
-/// VR keyboard hover, active key, and Sticky modifier state machine.
+/// VR keyboard per-hand hover, 2-key rollover, OS lock, and Sticky/chorded modifier state machine.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct KeyboardState {
-    pub hovered_key: Option<u8>,
-    pub pressed_key: Option<(u8, u16, bool, KeyKind)>,
+    pub hovered_keys: [Option<u8>; 2],
+    pub pressed_keys: [Option<PressedKey>; 2],
     pub shift: ModifierSlot,
     pub ctrl: ModifierSlot,
     pub alt: ModifierSlot,
     pub win: ModifierSlot,
-}
-
-pub(super) fn emit_key(scancode: u16, extended: bool, pressed: bool, out: &mut CommandBuffer) {
-    out.push(AppCommand::KeyScanCode {
-        scancode,
-        extended,
-        pressed,
-    });
-}
-
-pub(super) fn emit_redraw(key_idx: u8, state: KeyVisualState, out: &mut CommandBuffer) {
-    out.push(AppCommand::RedrawKeyboardKey { key_idx, state });
+    pub os_locks: KeyboardLockStates,
 }
 
 impl KeyboardState {
-    /// Returns the visual state of `key_idx` for differential keycap rendering.
-    #[must_use]
-    pub fn key_visual_state(&self, key_idx: u8) -> KeyVisualState {
-        if let Some((idx, _, _, kind)) = self.pressed_key
-            && idx == key_idx
-            && !matches!(kind, KeyKind::Modifier(_))
-        {
-            return KeyVisualState::Pressed;
-        }
-        for slot in [self.shift, self.ctrl, self.alt, self.win] {
-            if let Some((idx, _, _)) = slot.active
-                && idx == key_idx
-            {
-                return match slot.state {
-                    StickyState::OneShot => KeyVisualState::OneShot,
-                    StickyState::Locked => KeyVisualState::Locked,
-                    StickyState::Off => KeyVisualState::Normal,
-                };
-            }
-        }
-        if self.hovered_key == Some(key_idx) {
-            KeyVisualState::Hovered
-        } else {
-            KeyVisualState::Normal
-        }
+    pub(super) fn is_held_scancode_on_other_hand(
+        &self,
+        hand: Hand,
+        scancode: u16,
+        extended: bool,
+        layout_kind: KeyboardLayoutKind,
+    ) -> bool {
+        self.pressed_keys[hand_idx(hand.other())].is_some_and(|pk| {
+            let is_held = matches!(pk.kind, KeyKind::Normal | KeyKind::Lock(_))
+                || (matches!(pk.kind, KeyKind::ImeToggle)
+                    && layout_kind == KeyboardLayoutKind::Jis);
+            is_held && pk.scancode == scancode && pk.extended == extended
+        })
     }
 
-    /// Updates hovered keycap highlight when pointing at the keyboard overlay.
-    pub fn update_hover(
+    fn other_hand_holds_kind(&self, hand: Hand, kind: KeyKind) -> bool {
+        self.pressed_keys[hand_idx(hand.other())].is_some_and(|pk| pk.kind == kind)
+    }
+
+    /// Updates hovered keycap highlight for `hand` when pointing at the keyboard overlay.
+    pub fn update_hover_for_hand(
         &mut self,
+        hand: Hand,
         layout: KeyboardLayout,
         uv: Option<Vec2>,
         out: &mut CommandBuffer,
     ) {
         let next = uv.and_then(|p| layout.hit_test(p)).map(|(idx, _)| idx);
-        if next == self.hovered_key {
+        let hi = hand_idx(hand);
+        let prev = self.hovered_keys[hi];
+        if next == prev {
             return;
         }
-        let prev = self.hovered_key;
-        self.hovered_key = next;
-        if let Some(idx) = prev {
-            emit_redraw(idx, self.key_visual_state(idx), out);
+        let prev_vis = prev.map(|idx| self.key_visual_state_in_layout(layout, idx));
+        let next_vis = next.map(|idx| self.key_visual_state_in_layout(layout, idx));
+        self.hovered_keys[hi] = next;
+        if let (Some(idx), Some(before)) = (prev, prev_vis) {
+            let after = self.key_visual_state_in_layout(layout, idx);
+            if after != before {
+                emit_redraw(idx, after, out);
+            }
         }
-        if let Some(idx) = next {
-            emit_redraw(idx, self.key_visual_state(idx), out);
+        if let (Some(idx), Some(before)) = (next, next_vis) {
+            let after = self.key_visual_state_in_layout(layout, idx);
+            if after != before {
+                emit_redraw(idx, after, out);
+            }
         }
     }
 
-    /// Handles trigger press on a keycap (`Normal`, `Modifier`, or `ImeToggle`).
-    pub fn press_key(
+    /// Handles trigger press on a keycap for `hand`.
+    pub fn press_key_for_hand(
         &mut self,
+        hand: Hand,
         key: &KeyDef,
         layout_kind: KeyboardLayoutKind,
         out: &mut CommandBuffer,
     ) {
+        let hi = hand_idx(hand);
+        if self.pressed_keys[hi].is_some() {
+            self.release_key_for_hand(hand, layout_kind, out);
+        }
+        let pressed = PressedKey {
+            key_idx: key.id,
+            scancode: key.scancode,
+            extended: key.extended,
+            kind: key.kind,
+        };
         match key.kind {
             KeyKind::Modifier(mod_key) => {
-                self.toggle_modifier(mod_key, key, out);
-                self.pressed_key = Some((key.id, key.scancode, key.extended, key.kind));
+                self.toggle_modifier_for_hand(hand, mod_key, key, out);
+                self.pressed_keys[hi] = Some(pressed);
             }
             KeyKind::ImeToggle if layout_kind == KeyboardLayoutKind::Us => {
-                let wrap_alt = self.alt.state == StickyState::Off;
-                if wrap_alt {
-                    emit_key(ALT_SCANCODE, false, true, out);
+                self.mark_held_modifiers_chord_used();
+                if !self.other_hand_holds_kind(hand, KeyKind::ImeToggle) {
+                    let wrap_alt = self.alt.state == StickyState::Off;
+                    if wrap_alt {
+                        emit_key(ALT_SCANCODE, false, true, out);
+                    }
+                    emit_key(HANKAKU_SCANCODE, false, true, out);
+                    emit_key(HANKAKU_SCANCODE, false, false, out);
+                    if wrap_alt {
+                        emit_key(ALT_SCANCODE, false, false, out);
+                    }
                 }
-                emit_key(HANKAKU_SCANCODE, false, true, out);
-                emit_key(HANKAKU_SCANCODE, false, false, out);
-                if wrap_alt {
-                    emit_key(ALT_SCANCODE, false, false, out);
-                }
-                self.pressed_key = Some((key.id, key.scancode, key.extended, key.kind));
-                emit_redraw(key.id, KeyVisualState::Pressed, out);
+                self.set_pressed_and_redraw(hi, pressed, out);
             }
-            KeyKind::Normal | KeyKind::ImeToggle => {
-                emit_key(key.scancode, key.extended, true, out);
-                self.pressed_key = Some((key.id, key.scancode, key.extended, key.kind));
-                emit_redraw(key.id, KeyVisualState::Pressed, out);
+            KeyKind::ShortcutCopy | KeyKind::ShortcutPaste => {
+                self.mark_held_modifiers_chord_used();
+                if !self.other_hand_holds_kind(hand, key.kind) {
+                    let target_sc = if matches!(key.kind, KeyKind::ShortcutCopy) {
+                        C_SCANCODE
+                    } else {
+                        V_SCANCODE
+                    };
+                    let wrap_ctrl = self.ctrl.state == StickyState::Off;
+                    if wrap_ctrl {
+                        emit_key(L_CTRL_SCANCODE, false, true, out);
+                    }
+                    emit_key(target_sc, false, true, out);
+                    emit_key(target_sc, false, false, out);
+                    if wrap_ctrl {
+                        emit_key(L_CTRL_SCANCODE, false, false, out);
+                    }
+                }
+                self.set_pressed_and_redraw(hi, pressed, out);
+            }
+            KeyKind::CloseKeyboard => {}
+            KeyKind::Normal | KeyKind::Lock(_) | KeyKind::ImeToggle => {
+                self.mark_held_modifiers_chord_used();
+                if !self.is_held_scancode_on_other_hand(
+                    hand,
+                    key.scancode,
+                    key.extended,
+                    layout_kind,
+                ) {
+                    emit_key(key.scancode, key.extended, true, out);
+                }
+                self.set_pressed_and_redraw(hi, pressed, out);
             }
         }
     }
 
-    /// Releases an active pressed key (if any) and auto-releases `OneShot` modifiers.
-    pub fn release_active_key(&mut self, layout_kind: KeyboardLayoutKind, out: &mut CommandBuffer) {
-        let Some((idx, scancode, extended, kind)) = self.pressed_key.take() else {
+    fn set_pressed_and_redraw(&mut self, hi: usize, pressed: PressedKey, out: &mut CommandBuffer) {
+        let prev_vis = self.key_visual_state(pressed.key_idx);
+        self.pressed_keys[hi] = Some(pressed);
+        if prev_vis != KeyVisualState::Pressed {
+            emit_redraw(pressed.key_idx, KeyVisualState::Pressed, out);
+        }
+    }
+
+    /// Releases the key held by `hand` (if any) and auto-releases unheld `OneShot` modifiers.
+    pub fn release_key_for_hand(
+        &mut self,
+        hand: Hand,
+        layout_kind: KeyboardLayoutKind,
+        out: &mut CommandBuffer,
+    ) {
+        self.release_key_for_hand_inner(hand, layout_kind, None, out);
+    }
+
+    /// Releases the key held by `hand` using `layout` metadata to preserve OS lock indicators.
+    pub fn release_key_for_hand_in_layout(
+        &mut self,
+        hand: Hand,
+        layout: KeyboardLayout,
+        out: &mut CommandBuffer,
+    ) {
+        self.release_key_for_hand_inner(hand, layout.kind, Some(layout), out);
+    }
+
+    fn release_key_for_hand_inner(
+        &mut self,
+        hand: Hand,
+        layout_kind: KeyboardLayoutKind,
+        layout: Option<KeyboardLayout>,
+        out: &mut CommandBuffer,
+    ) {
+        let Some(pk) = self.pressed_keys[hand_idx(hand)].take() else {
             return;
         };
-        match kind {
-            KeyKind::Modifier(_) => emit_redraw(idx, self.key_visual_state(idx), out),
+        let visual_for = |state: &Self, idx: u8| match layout {
+            Some(l) => state.key_visual_state_in_layout(l, idx),
+            None => state.key_visual_state(idx),
+        };
+        match pk.kind {
+            KeyKind::Modifier(mod_key) => {
+                let other_holds = self.pressed_keys[hand_idx(hand.other())]
+                    .is_some_and(|pk| pk.kind == KeyKind::Modifier(mod_key));
+                if let Some(rel_idx) = self.finish_modifier_hold(hand, mod_key, other_holds, out)
+                    && rel_idx != pk.key_idx
+                {
+                    emit_redraw(rel_idx, visual_for(self, rel_idx), out);
+                }
+                emit_redraw(pk.key_idx, visual_for(self, pk.key_idx), out);
+            }
             KeyKind::ImeToggle if layout_kind == KeyboardLayoutKind::Us => {
-                emit_redraw(idx, self.key_visual_state(idx), out);
+                emit_redraw(pk.key_idx, visual_for(self, pk.key_idx), out);
                 self.release_oneshot_modifiers(out);
             }
-            KeyKind::Normal | KeyKind::ImeToggle => {
-                emit_key(scancode, extended, false, out);
-                emit_redraw(idx, self.key_visual_state(idx), out);
+            KeyKind::ShortcutCopy | KeyKind::ShortcutPaste => {
+                emit_redraw(pk.key_idx, visual_for(self, pk.key_idx), out);
+                self.release_oneshot_modifiers(out);
+            }
+            KeyKind::CloseKeyboard => {}
+            KeyKind::Normal | KeyKind::Lock(_) | KeyKind::ImeToggle => {
+                if !self.is_held_scancode_on_other_hand(hand, pk.scancode, pk.extended, layout_kind)
+                {
+                    emit_key(pk.scancode, pk.extended, false, out);
+                }
+                emit_redraw(pk.key_idx, visual_for(self, pk.key_idx), out);
                 self.release_oneshot_modifiers(out);
             }
         }

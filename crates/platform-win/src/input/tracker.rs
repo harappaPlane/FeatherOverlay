@@ -45,8 +45,10 @@ impl InputTracker {
     pub fn record_key_scancode(&mut self, scancode: u16, extended: bool, pressed: bool) {
         let entry = (scancode, extended);
         if pressed {
-            if !self.pressed_keys.contains(&entry) {
-                let _ = self.pressed_keys.try_push(entry);
+            if !self.pressed_keys.contains(&entry) && self.pressed_keys.try_push(entry).is_err() {
+                log::warn!(
+                    "[input] tracker key capacity exceeded; dropping key ({scancode}, {extended})"
+                );
             }
         } else if let Some(pos) = self.pressed_keys.iter().position(|k| *k == entry) {
             self.pressed_keys.swap_remove(pos);
@@ -102,14 +104,21 @@ impl InputTracker {
     /// Pushes release (`UP`) `INPUT` events for all currently pressed mouse buttons
     /// and keys into `batch` without clearing tracker state.
     pub fn collect_release_inputs(&self, batch: &mut InputBatch) {
-        if (self.mouse_mask & LEFT_BTN_MASK) != 0 {
-            let _ = batch.push_mouse_button(MouseBtn::Left, false);
+        if (self.mouse_mask & LEFT_BTN_MASK) != 0 && !batch.push_mouse_button(MouseBtn::Left, false)
+        {
+            log::warn!("[input] release batch full; dropped Left button release");
         }
-        if (self.mouse_mask & RIGHT_BTN_MASK) != 0 {
-            let _ = batch.push_mouse_button(MouseBtn::Right, false);
+        if (self.mouse_mask & RIGHT_BTN_MASK) != 0
+            && !batch.push_mouse_button(MouseBtn::Right, false)
+        {
+            log::warn!("[input] release batch full; dropped Right button release");
         }
         for &(scancode, extended) in &self.pressed_keys {
-            let _ = batch.push_key_scancode(scancode, extended, false);
+            if !batch.push_key_scancode(scancode, extended, false) {
+                log::warn!(
+                    "[input] release batch full; dropped key ({scancode}, {extended}) release"
+                );
+            }
         }
     }
 

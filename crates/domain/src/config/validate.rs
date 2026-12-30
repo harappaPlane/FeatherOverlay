@@ -7,9 +7,10 @@ pub(super) fn validate_config(cfg: &AppConfig) -> Result<(), ConfigError> {
     let k = &cfg.keyboard;
     let u = &cfg.ui;
     let w = &cfg.wrist;
+    let n = &cfg.notifications;
 
     check_f32(&[
-        ("display.diagonal_meters", d.diagonal_meters, 0.3, 5.0),
+        ("display.diagonal_meters", d.diagonal_meters, 0.2, 10.0),
         ("display.opacity", d.opacity, 0.1, 1.0),
         (
             "input.trigger_press_threshold",
@@ -26,16 +27,18 @@ pub(super) fn validate_config(cfg: &AppConfig) -> Result<(), ConfigError> {
         ("input.scroll_sensitivity", i.scroll_sensitivity, 0.1, 10.0),
         ("input.stick_deadzone", i.stick_deadzone, 0.05, 0.5),
         ("input.grab_depth_speed", i.grab_depth_speed, 0.2, 5.0),
+        ("input.grab_scale_speed", i.grab_scale_speed, 0.5, 5.0),
         ("input.grab_min_distance", i.grab_min_distance, 0.2, 1.0),
         ("input.grab_max_distance", i.grab_max_distance, 1.0, 10.0),
         ("input.grab_smoothing", i.grab_smoothing, 0.0, 0.95),
         ("input.pointer_smoothing", i.pointer_smoothing, 0.0, 0.95),
         ("input.haptics_intensity", i.haptics_intensity, 0.0, 1.0),
-        ("keyboard.width_meters", k.width_meters, 0.3, 2.0),
+        ("keyboard.width_meters", k.width_meters, 0.2, 3.0),
         ("keyboard.tilt_degrees", k.tilt_degrees, 0.0, 60.0),
+        ("keyboard.haptics_intensity", k.haptics_intensity, 0.0, 1.0),
         ("ui.panel_opacity", u.panel_opacity, 0.3, 1.0),
         ("ui.border_strength", u.border_strength, 0.0, 2.0),
-        ("wrist.width_meters", w.width_meters, 0.06, 0.25),
+        ("wrist.width_meters", w.width_meters, 0.05, 0.40),
         ("wrist.offset_x", w.offset_x, -1.0, 1.0),
         ("wrist.offset_y", w.offset_y, -1.0, 1.0),
         ("wrist.offset_z", w.offset_z, -1.0, 1.0),
@@ -44,6 +47,12 @@ pub(super) fn validate_config(cfg: &AppConfig) -> Result<(), ConfigError> {
         ("wrist.rotation_z_deg", w.rotation_z_deg, -180.0, 180.0),
         ("wrist.show_angle_deg", w.show_angle_deg, 20.0, 80.0),
         ("wrist.hide_angle_deg", w.hide_angle_deg, 25.0, 90.0),
+        (
+            "notifications.haptics_intensity",
+            n.haptics_intensity,
+            0.0,
+            1.0,
+        ),
     ])?;
     check_u64(&[
         ("performance.input_fps", p.input_fps as u64, 30, 240),
@@ -60,6 +69,13 @@ pub(super) fn validate_config(cfg: &AppConfig) -> Result<(), ConfigError> {
             i.double_click_snap_radius_px as u64,
             0,
             50,
+        ),
+        ("input.radial_hold_ms", i.radial_hold_ms, 100, 1000),
+        (
+            "input.radial_deadzone_px",
+            i.radial_deadzone_px as u64,
+            20,
+            120,
         ),
         ("wrist.battery_poll_sec", w.battery_poll_sec, 5, 60),
     ])?;

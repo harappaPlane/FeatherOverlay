@@ -19,6 +19,8 @@ pub struct ScopedActionSetHandles {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct ScopedActionSetDevices {
     pub active: Option<VRInputValueHandle_t>,
+    /// Optional second high-priority hand for simultaneous dual-hand overlay interaction.
+    pub active_secondary: Option<VRInputValueHandle_t>,
     /// Opposite/unscoped hand(s) sampled at global priority without blocking VR input.
     pub passive: Option<VRInputValueHandle_t>,
     pub scroll: Option<VRInputValueHandle_t>,
@@ -58,7 +60,7 @@ pub fn build_active_action_sets(
 pub fn build_active_action_sets_scoped(
     handles: ScopedActionSetHandles,
     devices: ScopedActionSetDevices,
-) -> ArrayVec<VRActiveActionSet_t, 5> {
+) -> ArrayVec<VRActiveActionSet_t, 6> {
     let mut sets = ArrayVec::new();
     sets.push(global_entry(handles.global));
     let overlay_priority = if devices.block_vr_input {
@@ -74,9 +76,18 @@ pub fn build_active_action_sets_scoped(
         ));
     }
     if let Some(device) = devices
-        .passive
+        .active_secondary
         .filter(|device| Some(*device) != devices.active)
     {
+        sets.push(overlay_entry(
+            handles.overlay_active,
+            device,
+            overlay_priority,
+        ));
+    }
+    if let Some(device) = devices.passive.filter(|device| {
+        Some(*device) != devices.active && Some(*device) != devices.active_secondary
+    }) {
         sets.push(overlay_entry(
             handles.overlay_active,
             device,

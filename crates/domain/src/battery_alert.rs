@@ -11,15 +11,15 @@ pub const fn device_role_for_slot(slot: usize) -> Option<DeviceRole> {
         0 => Some(DeviceRole::Hmd),
         1 => Some(DeviceRole::LeftController),
         2 => Some(DeviceRole::RightController),
-        3..=7 => Some(DeviceRole::Tracker((slot - 3) as u8)),
+        3..=15 => Some(DeviceRole::Tracker((slot - 3) as u8)),
         _ => None,
     }
 }
 
-/// Hysteresis tracker for low-battery wrist toast notifications (max 8 slots).
+/// Hysteresis tracker for low-battery wrist toast notifications (max 16 slots).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct BatteryAlertTracker {
-    notified_mask: u8,
+    notified_mask: u16,
 }
 
 fn low_battery_level(battery: DeviceBattery) -> Option<f32> {
@@ -41,16 +41,16 @@ impl BatteryAlertTracker {
     }
 
     #[must_use]
-    pub const fn notified_mask(&self) -> u8 {
+    pub const fn notified_mask(&self) -> u16 {
         self.notified_mask
     }
 
     #[must_use]
     pub const fn is_notified(&self, slot: usize) -> bool {
-        slot < MAX_TRACKED_DEVICES && (self.notified_mask & (1u8 << slot)) != 0
+        slot < MAX_TRACKED_DEVICES && (self.notified_mask & (1u16 << slot)) != 0
     }
 
-    /// Evaluates all 8 battery slots and returns newly triggered low-battery toasts.
+    /// Evaluates all 16 battery slots and returns newly triggered low-battery toasts.
     pub fn evaluate_all(
         &mut self,
         batteries: &[DeviceBattery; MAX_TRACKED_DEVICES],
@@ -58,7 +58,7 @@ impl BatteryAlertTracker {
         let mut toasts = ArrayVec::new();
         let mut mask = self.notified_mask;
         for (slot, &battery) in batteries.iter().enumerate() {
-            let bit = 1u8 << slot;
+            let bit = 1u16 << slot;
             let Some(level) = low_battery_level(battery) else {
                 mask &= !bit;
                 continue;
@@ -84,7 +84,7 @@ impl BatteryAlertTracker {
         let mut first = None;
         let mut mask = self.notified_mask;
         for (slot, &battery) in batteries.iter().enumerate() {
-            let bit = 1u8 << slot;
+            let bit = 1u16 << slot;
             let Some(level) = low_battery_level(battery) else {
                 mask &= !bit;
                 continue;

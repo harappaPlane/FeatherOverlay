@@ -8,7 +8,7 @@ use crate::types::{
 
 use super::lifecycle::{emit_pose, emit_width};
 use super::windows::size_for_monitor;
-use super::{AppState, InteractionMode};
+use super::{AppState, InteractionMode, bar_radial};
 
 impl AppState {
     pub(super) fn clear_mode_for_window(&mut self, id: WindowId, out: &mut CommandBuffer) {
@@ -36,6 +36,7 @@ impl AppState {
             }
             _ => {}
         }
+        bar_radial::cancel_if_active(self, id, out);
     }
 
     pub(super) fn toggle_window_lock(&mut self, window_id: WindowId, out: &mut CommandBuffer) {
@@ -49,6 +50,7 @@ impl AppState {
             if self.popover == DesktopBarPopover::WindowSettings(window_id) {
                 self.popover = DesktopBarPopover::None;
             }
+            bar_radial::cancel_if_active(self, window_id, out);
             match self.mode {
                 InteractionMode::ClickingOrDragging {
                     target: OverlayId::Desktop(wid),
@@ -101,7 +103,7 @@ impl AppState {
         self.clear_mode_for_window(window_id, out);
         let count = self.monitor_layout.monitors.len();
         let next_idx = if count == 0 { 0 } else { index.min(count - 1) };
-        let diag = self.config.display.diagonal_meters;
+        let diag = self.effective_window_diagonal(window_id);
         let new_size = size_for_monitor(&self.monitor_layout, next_idx, diag);
         let Some(win) = self.window_mut(window_id) else {
             return;

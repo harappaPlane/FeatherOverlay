@@ -64,7 +64,7 @@ impl ThemeCatalog {
             let mtime = match atomic_write_text(path, DEFAULT_THEMES_TEMPLATE) {
                 Ok(mtime) => mtime,
                 Err(err) => {
-                    eprintln!(
+                    log::warn!(
                         "[theme] initial default themes.toml write failed ({err}); using built-in themes"
                     );
                     return (Self::builtin(), None);
@@ -73,7 +73,7 @@ impl ThemeCatalog {
             return match parse_themes_toml(DEFAULT_THEMES_TEMPLATE) {
                 Ok(catalog) => (catalog, mtime),
                 Err(err) => {
-                    eprintln!(
+                    log::error!(
                         "[theme] default themes template parse failed ({err}); using built-in themes"
                     );
                     (Self::builtin(), mtime)
@@ -84,7 +84,7 @@ impl ThemeCatalog {
         match load_themes_file(path) {
             Ok(catalog) => (catalog, mtime),
             Err(err) => {
-                eprintln!("[theme] initial themes load failed ({err}); using built-in themes");
+                log::warn!("[theme] initial themes load failed ({err}); using built-in themes");
                 (Self::builtin(), mtime)
             }
         }

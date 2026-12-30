@@ -1,25 +1,26 @@
 mod dispatch;
+mod execute;
+mod haptics;
+mod log_helpers;
+mod satellites;
+
+pub use haptics::haptic_pulse;
 
 use domain::{
-    AppCommand, AppState, KeyboardLayoutKind, KeyboardSize, MAX_DESKTOP_WINDOWS, Rgba8,
-    ThemePalette, WallClockKey, WindowId,
+    AppState, KeyboardLayoutKind, KeyboardSize, MAX_DESKTOP_WINDOWS, Rgba8, ThemePalette, WindowId,
 };
-use platform_win::{
-    CapturedTexture, D3dContext, MonitorCaptureHub, MonitorSnapshot, PlatformResult, WinInputSender,
-};
+use platform_win::{AsyncWinInputSender, D3dContext, PlatformResult};
 use ui_renderer::DesktopBarRenderSnapshot;
-use vr_openvr::{OverlayManager, VrContext, VrInputAdapter};
+use vr_openvr::OverlayManager;
 
-use crate::config_watcher::ConfigWatcher;
 use crate::ui_bridge::UiBridge;
 
-use self::dispatch::DispatchCtx;
 pub use crate::ui_bridge::{subregion_byte_offset, subregion_row_pitch};
 
-/// Concrete imperative-shell dispatcher translating [`AppCommand`] slices directly
-/// to `platform-win`, `vr-openvr`, `ui-renderer`, and `ConfigWatcher`.
+/// Concrete imperative-shell dispatcher translating [`AppCommand`](domain::AppCommand) slices
+/// directly to `platform-win`, `vr-openvr`, `ui-renderer`, and `ConfigWatcher`.
 pub struct CommandExecutor {
-    input_sender: WinInputSender,
+    input_sender: AsyncWinInputSender,
     ui_bridge: UiBridge,
 }
 
@@ -37,11 +38,11 @@ impl CommandExecutor {
             UiBridge::with_keyboard(initial_palette, initial_generation, layout, size);
         ui_bridge.init_textures(d3d, overlays)?;
         if let Err(err) = overlays.set_laser_color(initial_palette.laser) {
-            eprintln!("[overlay] initial set_laser_color failed: {err}");
+            log::warn!("[overlay] initial set_laser_color failed: {err}");
         }
 
         Ok(Self {
-            input_sender: WinInputSender::new(),
+            input_sender: AsyncWinInputSender::new(),
             ui_bridge,
         })
     }
@@ -60,8 +61,17 @@ impl CommandExecutor {
     /// Updates laser beam and dot colors to match `color`.
     pub fn set_laser_color(&self, overlays: &OverlayManager, color: Rgba8) {
         if let Err(err) = overlays.set_laser_color(color) {
-            eprintln!("[overlay] set_laser_color failed: {err}");
+            log::warn!("[overlay] set_laser_color failed: {err}");
         }
+    }
+
+    /// Syncs cached visual modifier and OS lock state for the keyboard renderer.
+    pub fn sync_keyboard_modifiers_for_state(&mut self, state: &AppState) {
+        self.ui_bridge.sync_keyboard_modifiers(
+            state.keyboard.is_shift_active(),
+            state.keyboard.os_locks.caps_lock,
+            state.keyboard.os_locks,
+        );
     }
 
     /// Re-renders and uploads the virtual keyboard for the active theme palette.
@@ -91,12 +101,14 @@ impl CommandExecutor {
 
     /// Drops retired UI textures whose 3-frame deferred release window has elapsed.
     pub fn recycle_delayed_releases(&mut self, frame_index: u64) {
-        let _ = self.ui_bridge.recycle_delayed_releases(frame_index);
+        self.ui_bridge.recycle_delayed_releases(frame_index);
     }
 
     /// Releases any held mouse buttons or keyboard scancodes immediately.
     pub fn release_all_inputs(&mut self) {
-        let _ = self.input_sender.release_all_stuck_inputs();
+        if let Err(err) = self.input_sender.release_all_stuck_inputs() {
+            log::error!("[input] release_all_stuck_inputs failed: {err}");
+        }
     }
 
     /// Releases keyboard, wrist, and desktop bar D3D11 textures (must run before recreating the D3D11 device).
@@ -117,40 +129,5 @@ impl CommandExecutor {
         overlays: &OverlayManager,
     ) -> PlatformResult<()> {
         self.ui_bridge.rebuild_textures(d3d, overlays)
-    }
-
-    /// Dispatches all commands emitted by a single `AppState::tick`, batching
-    /// Win32 mouse/keyboard inputs into one atomic `SendInput` call at tick end.
-    #[allow(clippy::too_many_arguments)]
-    pub fn execute(
-        &mut self,
-        commands: &[AppCommand],
-        state: &AppState,
-        capture_hub: &mut MonitorCaptureHub,
-        overlays: &OverlayManager,
-        monitors: &MonitorSnapshot,
-        config_watcher: &ConfigWatcher,
-        last_desktop_texs: &mut [Option<CapturedTexture>; MAX_DESKTOP_WINDOWS],
-        clock_key: WallClockKey,
-        frame_index: u64,
-        vr_input: &VrInputAdapter,
-        vr_ctx: &VrContext,
-    ) {
-        let mut ctx = DispatchCtx {
-            state,
-            capture_hub,
-            overlays,
-            monitors,
-            config_watcher,
-            last_desktop_texs,
-            clock_key,
-            frame_index,
-            vr_input,
-            vr_ctx,
-        };
-        for &cmd in commands {
-            self.dispatch_one(cmd, &mut ctx);
-        }
-        let _ = self.input_sender.flush_batch();
     }
 }

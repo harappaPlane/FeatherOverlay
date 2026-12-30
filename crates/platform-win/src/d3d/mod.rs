@@ -96,8 +96,14 @@ impl D3dContext {
             .map_err(|err| PlatformError::d3d("QueryInterface<ID3D11Multithread>", err))?;
         // SAFETY: Enabling multithread protection on a freshly created D3D11 device
         // is required before sharing its immediate context across WGC and main threads.
-        unsafe {
-            let _ = multithread.SetMultithreadProtected(true);
+        // `SetMultithreadProtected` returns the PREVIOUS state (false on a fresh device).
+        // SAFETY: `SetMultithreadProtected` returns the previous state (false on a fresh device).
+        let _previous_protected = unsafe { multithread.SetMultithreadProtected(true) };
+        // SAFETY: `GetMultithreadProtected` is a read-only query on a valid interface.
+        if !unsafe { multithread.GetMultithreadProtected() }.as_bool() {
+            log::warn!(
+                "[d3d] ID3D11Multithread::GetMultithreadProtected returned false after enable"
+            );
         }
 
         let dxgi_device: IDXGIDevice = device

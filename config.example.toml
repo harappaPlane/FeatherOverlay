@@ -2,7 +2,7 @@
 
 [display]
 initial_monitor = 0              # 0 = primary monitor (out-of-range falls back to 0)
-diagonal_meters = 1.38           # Diagonal size in meters [0.3 ..= 5.0]
+diagonal_meters = 1.38           # Diagonal size in meters [0.2 ..= 10.0]
 opacity = 1.0                    # Overlay opacity [0.1 ..= 1.0]
 show_laser_beam = false          # Show laser beam quad (hit-point dot remains visible)
 
@@ -22,6 +22,7 @@ grab_depth_speed = 1.2           # Grab depth adjustment speed (m/s) [0.2 ..= 5.
 grab_min_distance = 0.3          # Minimum grab distance (m) [0.2 ..= 1.0]
 grab_max_distance = 4.0          # Maximum grab distance (m) [1.0 ..= 10.0]
 grab_smoothing = 0.65            # Grab pose smoothing [0.0 ..= 0.95] (0 = raw 1:1)
+grab_scale_speed = 2.0           # Grab + trigger push/pull scale speed [0.5 ..= 5.0]
 pointer_smoothing = 0.70         # Laser pointer One-Euro smoothing [0.0 ..= 0.95] (0 = off)
 haptics_enabled = true           # Enable controller haptic feedback on hover/click/key press
 haptics_intensity = 0.60         # Haptic amplitude multiplier [0.0 ..= 1.0]
@@ -30,8 +31,9 @@ block_vr_input = false           # Block VR app input on hovered/grabbed hand (s
 [keyboard]
 layout = "jis"                   # "jis" | "us"
 size = "compact"                 # "minimum" | "compact" | "full-size"
-width_meters = 0.8               # Keyboard width (m) [0.3 ..= 2.0]
+width_meters = 0.8               # Keyboard width (m) [0.2 ..= 3.0]
 tilt_degrees = 25.0              # Upward tilt angle (deg) [0.0 ..= 60.0]
+haptics_intensity = 0.60         # Keyboard key hover/press haptic multiplier [0.0 ..= 1.0] (0.0 = off)
 
 [ui]
 theme = "charcoal"               # Theme name from themes.toml (fallback: "charcoal")
@@ -43,7 +45,7 @@ border_strength = 1.0            # Border alpha multiplier [0.0 ..= 2.0] (0.0 = 
 [wrist]
 enabled = true                   # Enable wrist watch UI
 hand = "left"                    # "left" | "right"
-width_meters = 0.12              # Wrist overlay width (m) [0.06 ..= 0.25]
+width_meters = 0.12              # Wrist overlay width (m) [0.05 ..= 0.40]
 offset_x = 0.0                   # Controller-local X offset (m)
 offset_y = 0.04                  # Controller-local Y offset (m)
 offset_z = 0.06                  # Controller-local Z offset (m)
@@ -53,3 +55,9 @@ rotation_z_deg = 0.0             # Local Z rotation (deg)
 show_angle_deg = 50.0            # Gaze angle threshold to show (deg) [20.0 ..= 80.0]
 hide_angle_deg = 65.0            # Gaze angle threshold to hide (deg) [show_angle + 5.0 ..= 90.0]
 battery_poll_sec = 15            # Device battery poll interval (sec) [5 ..= 60]
+media_player_visible = false     # Show wrist media player capsule above clock
+
+[notifications]
+enabled = true                   # Receive Windows toast notifications (uses UserNotificationListener; allow in Windows Privacy > Notifications)
+haptics_intensity = 0.40         # Wrist controller haptic pulse on new Windows notification [0.0 ..= 1.0] (0.0 = off)
+blocked_apps = []                # Case-insensitive substring filter for app names or AUMIDs to ignore

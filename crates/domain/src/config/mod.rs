@@ -1,9 +1,11 @@
+mod notification;
 mod ui;
 mod validate;
 
 use core::fmt;
 use serde::{Deserialize, Serialize};
 
+pub use self::notification::NotificationConfig;
 pub use self::ui::{Language, ThemeName, UiConfig, default_theme_name};
 use crate::types::{Hand, KeyboardLayoutKind, KeyboardSize};
 
@@ -76,6 +78,7 @@ pub struct InputConfig {
     pub scroll_sensitivity: f32,
     pub stick_deadzone: f32,
     pub grab_depth_speed: f32,
+    pub grab_scale_speed: f32,
     pub grab_min_distance: f32,
     pub grab_max_distance: f32,
     pub grab_smoothing: f32,
@@ -83,6 +86,8 @@ pub struct InputConfig {
     pub haptics_enabled: bool,
     pub haptics_intensity: f32,
     pub block_vr_input: bool,
+    pub radial_hold_ms: u64,
+    pub radial_deadzone_px: u32,
 }
 
 impl Default for InputConfig {
@@ -95,6 +100,7 @@ impl Default for InputConfig {
             scroll_sensitivity: 1.0,
             stick_deadzone: 0.15,
             grab_depth_speed: 1.2,
+            grab_scale_speed: 2.0,
             grab_min_distance: 0.3,
             grab_max_distance: 4.0,
             grab_smoothing: 0.65,
@@ -102,6 +108,8 @@ impl Default for InputConfig {
             haptics_enabled: true,
             haptics_intensity: 0.60,
             block_vr_input: false,
+            radial_hold_ms: 280,
+            radial_deadzone_px: 56,
         }
     }
 }
@@ -114,6 +122,7 @@ pub struct KeyboardConfig {
     pub size: KeyboardSize,
     pub width_meters: f32,
     pub tilt_degrees: f32,
+    pub haptics_intensity: f32,
 }
 
 impl Default for KeyboardConfig {
@@ -123,6 +132,7 @@ impl Default for KeyboardConfig {
             size: KeyboardSize::Compact,
             width_meters: 0.8,
             tilt_degrees: 25.0,
+            haptics_intensity: 0.60,
         }
     }
 }
@@ -143,6 +153,7 @@ pub struct WristConfig {
     pub show_angle_deg: f32,
     pub hide_angle_deg: f32,
     pub battery_poll_sec: u64,
+    pub media_player_visible: bool,
 }
 
 impl Default for WristConfig {
@@ -160,6 +171,7 @@ impl Default for WristConfig {
             show_angle_deg: 50.0,
             hide_angle_deg: 65.0,
             battery_poll_sec: 15,
+            media_player_visible: false,
         }
     }
 }
@@ -174,6 +186,7 @@ pub struct AppConfig {
     pub keyboard: KeyboardConfig,
     pub ui: UiConfig,
     pub wrist: WristConfig,
+    pub notifications: NotificationConfig,
 }
 
 impl AppConfig {

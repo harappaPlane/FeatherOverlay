@@ -4,7 +4,7 @@ use crate::state::AppState;
 pub use crate::types::INITIAL_COMMAND_CAPACITY;
 use crate::types::{
     DeviceRole, Hand, HapticKind, KeyVisualState, KeyboardLayoutKind, KeyboardSize, LaserVisual,
-    MouseBtn, OverlayId, WindowId,
+    MediaControlCmd, MouseBtn, OverlayId, WindowId,
 };
 
 /// Pre-allocated reusable command buffer cleared each tick to guarantee 0 allocations.
@@ -53,8 +53,8 @@ pub enum AppCommand {
     },
     /// Sets an overlay's alpha opacity (`0.1..=1.0`).
     SetOverlayAlpha { target: OverlayId, alpha: f32 },
-    /// Updates the laser billboard pose, UV crop, and hit dot.
-    UpdateLaser(LaserVisual),
+    /// Updates a hand's laser billboard pose, UV crop, and hit dot.
+    UpdateLaser { hand: Hand, visual: LaserVisual },
     /// Enables or disables the high-priority OpenVR action set.
     SetHighPriorityActionSet { active: bool },
     /// Attaches or rebinds a desktop window to a monitor with its requested capture FPS.
@@ -69,6 +69,8 @@ pub enum AppCommand {
     SetWindowFps { window_id: WindowId, fps: u32 },
     /// Requests differential redraw of a single key on the VR keyboard texture.
     RedrawKeyboardKey { key_idx: u8, state: KeyVisualState },
+    /// Requests a full redraw of the VR keyboard texture (shift/lock state refresh).
+    RedrawKeyboardFull,
     /// Requests rebuilding the keyboard base texture for a new layout and size preset.
     SetKeyboardLayout {
         kind: KeyboardLayoutKind,
@@ -76,6 +78,14 @@ pub enum AppCommand {
     },
     /// Requests differential redraw of the wrist watch UI texture.
     RedrawWristUi,
+    /// Requests redraw of the top wrist media satellite texture.
+    RedrawWristMedia,
+    /// Requests redraw of the right wrist battery satellite texture.
+    RedrawWristBattery,
+    /// Requests redraw of the left wrist toast satellite texture.
+    RedrawWristToast,
+    /// Forwards a media transport command to the media backend.
+    MediaControl(MediaControlCmd),
     /// Requests redraw of a specific desktop window's control bar UI texture.
     RedrawDesktopBar(WindowId),
     /// Requests asynchronous atomic write-back of `config.toml`.
@@ -84,6 +94,8 @@ pub enum AppCommand {
     CycleTheme,
     /// Triggers an OpenVR haptic vibration pulse on the given hand.
     TriggerHaptic { hand: Hand, kind: HapticKind },
+    /// Dismisses a Windows OS notification by its listener id.
+    DismissOsNotification { os_id: u32 },
 }
 
 /// Pushes a haptic command when haptics are enabled with positive intensity.
@@ -92,5 +104,31 @@ pub fn emit_haptic(state: &AppState, hand: Hand, kind: HapticKind, out: &mut Com
     if input.haptics_enabled && input.haptics_intensity.is_finite() && input.haptics_intensity > 0.0
     {
         out.push(AppCommand::TriggerHaptic { hand, kind });
+    }
+}
+
+/// Pushes a keyboard haptic command when global haptics and keyboard intensity are enabled.
+pub fn emit_keyboard_haptic(
+    state: &AppState,
+    hand: Hand,
+    kind: HapticKind,
+    out: &mut CommandBuffer,
+) {
+    let input = &state.config.input;
+    let intensity = state.config.keyboard.haptics_intensity;
+    if input.haptics_enabled && intensity.is_finite() && intensity > 0.0 {
+        out.push(AppCommand::TriggerHaptic { hand, kind });
+    }
+}
+
+/// Pushes a notification haptic pulse when haptics and notification intensity are enabled.
+pub fn emit_notification_haptic(state: &AppState, hand: Hand, out: &mut CommandBuffer) {
+    let input = &state.config.input;
+    let intensity = state.config.notifications.haptics_intensity;
+    if input.haptics_enabled && intensity.is_finite() && intensity > 0.0 {
+        out.push(AppCommand::TriggerHaptic {
+            hand,
+            kind: HapticKind::Notification,
+        });
     }
 }
