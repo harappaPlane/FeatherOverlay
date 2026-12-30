@@ -11,12 +11,17 @@ pub(super) enum HandClosestHit {
     Wrist(RayHit),
     Bar(WindowId, RayHit),
     Desktop(WindowId, RayHit),
+    Settings(RayHit),
 }
 
 impl HandClosestHit {
     pub(super) const fn hit(self) -> RayHit {
         match self {
-            Self::Keyboard(h) | Self::Wrist(h) | Self::Bar(_, h) | Self::Desktop(_, h) => h,
+            Self::Keyboard(h)
+            | Self::Wrist(h)
+            | Self::Bar(_, h)
+            | Self::Desktop(_, h)
+            | Self::Settings(h) => h,
         }
     }
 
@@ -47,6 +52,7 @@ pub(super) fn is_hit_valid(state: &AppState, hand: Hand, ch: HandClosestHit) -> 
                 })
         }
         HandClosestHit::Wrist(_) => state.wrist.visible && hand == state.config.wrist.hand.other(),
+        HandClosestHit::Settings(_) => state.settings.visible,
     }
 }
 
@@ -73,6 +79,16 @@ pub(super) fn non_keyboard_busy_hands(state: &AppState) -> [bool; 2] {
             hand,
             pressed_btn: Some(_),
             ..
+        }
+        | InteractionMode::SettingsInteracting {
+            hand,
+            pressed: Some(_),
+            ..
+        }
+        | InteractionMode::SettingsInteracting {
+            hand,
+            dragging_slider: Some(_),
+            ..
         } => busy[hand_idx(hand)] = true,
         _ => {}
     }
@@ -96,32 +112,35 @@ pub(super) fn closest_hit_for_hand(
         }
     };
 
-    if state.desktop_visible {
-        if let Some((wid, bar_hit)) = state.raycast_desktop_bar_opaque(hand, ctrl) {
-            consider(
-                &mut best,
-                HandClosestHit::Bar(wid, bar_hit),
-                bar_hit.distance,
-            );
-        }
-        if let Some((target, ov_hit)) = state.raycast_best(hand, ctrl) {
-            match target {
-                OverlayId::Keyboard => {
-                    consider(&mut best, HandClosestHit::Keyboard(ov_hit), ov_hit.distance);
-                }
-                OverlayId::Desktop(wid) => {
-                    let bar_same =
-                        matches!(best, Some((HandClosestHit::Bar(bwid, _), _)) if bwid == wid);
-                    if !bar_same {
-                        consider(
-                            &mut best,
-                            HandClosestHit::Desktop(wid, ov_hit),
-                            ov_hit.distance,
-                        );
-                    }
-                }
-                _ => {}
+    if state.desktop_visible
+        && let Some((wid, bar_hit)) = state.raycast_desktop_bar_opaque(hand, ctrl)
+    {
+        consider(
+            &mut best,
+            HandClosestHit::Bar(wid, bar_hit),
+            bar_hit.distance,
+        );
+    }
+    if let Some((target, ov_hit)) = state.raycast_best(hand, ctrl) {
+        match target {
+            OverlayId::Keyboard if state.desktop_visible => {
+                consider(&mut best, HandClosestHit::Keyboard(ov_hit), ov_hit.distance);
             }
+            OverlayId::Desktop(wid) => {
+                let bar_same =
+                    matches!(best, Some((HandClosestHit::Bar(bwid, _), _)) if bwid == wid);
+                if !bar_same {
+                    consider(
+                        &mut best,
+                        HandClosestHit::Desktop(wid, ov_hit),
+                        ov_hit.distance,
+                    );
+                }
+            }
+            OverlayId::Settings => {
+                consider(&mut best, HandClosestHit::Settings(ov_hit), ov_hit.distance);
+            }
+            _ => {}
         }
     }
     if let Some((wh, _, w_hit)) = wrist_hit

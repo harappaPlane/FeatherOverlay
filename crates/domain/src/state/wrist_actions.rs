@@ -1,12 +1,11 @@
 use glam::Affine3A;
 
 use crate::commands::{AppCommand, CommandBuffer, emit_haptic};
-use crate::types::{Hand, HapticKind, OverlayId, WristButtonAction};
-use crate::wrist;
+use crate::types::{Hand, HapticKind, WristButtonAction};
 
 use super::AppState;
 
-/// Executes the confirmed wrist launcher or quick-settings button action.
+/// Executes the confirmed wrist launcher button action.
 pub(super) fn execute_wrist_action(
     state: &mut AppState,
     hand: Hand,
@@ -41,50 +40,9 @@ pub(super) fn execute_wrist_action(
             state.wrist.media_dirty = true;
             out.push(AppCommand::SaveConfigAsync);
         }
-        WristButtonAction::ToggleQuickSettings => state.wrist.toggle_quick_settings(),
+        WristButtonAction::ToggleSettings => state.toggle_settings(hmd_pose, out),
         WristButtonAction::ToggleBatteryDetail => {
             state.wrist.toggle_battery_detail();
-        }
-        WristButtonAction::CycleTheme => {
-            state.wrist.dirty = true;
-            out.push(AppCommand::CycleTheme);
-        }
-        _ => {
-            let prev_layout = state.config.keyboard.layout;
-            if wrist::apply_quick_setting(action, &mut state.config) {
-                state.wrist.dirty = true;
-                out.push(AppCommand::SaveConfigAsync);
-                match action {
-                    WristButtonAction::AdjustDiagonal(_) => {
-                        state.recompute_all_window_sizes(out);
-                        state.sync_keyboard_pose(out);
-                    }
-                    WristButtonAction::ToggleKeyboardLayout
-                    | WristButtonAction::CycleKeyboardSize => {
-                        state.keyboard.release_all_silent(prev_layout, out);
-                        out.push(AppCommand::SetKeyboardLayout {
-                            kind: state.config.keyboard.layout,
-                            size: state.config.keyboard.size,
-                        });
-                        if state.keyboard_visible {
-                            out.push(AppCommand::SetOverlayWidth {
-                                target: OverlayId::Keyboard,
-                                width_meters: state.effective_keyboard_width(),
-                            });
-                        }
-                        state.sync_keyboard_pose(out);
-                    }
-                    WristButtonAction::ToggleLanguage => {
-                        for win in state.windows.iter_mut().flatten() {
-                            win.bar.dirty = true;
-                        }
-                        state.wrist.media_dirty = true;
-                        state.wrist.battery_dirty = true;
-                        state.wrist.toast_dirty = true;
-                    }
-                    _ => {}
-                }
-            }
         }
     }
 }

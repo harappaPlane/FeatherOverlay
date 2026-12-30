@@ -1,27 +1,21 @@
 use glam::Vec2;
 
-use crate::types::{WristButtonAction, WristView};
+use crate::types::WristButtonAction;
 use WristButtonAction::{
-    AddWindow, AdjustDiagonal, CycleKeyboardSize, CycleTheme, ResetPose, ToggleBatteryDetail,
-    ToggleBlockVrInput, ToggleDesktop, ToggleKeyboard, ToggleKeyboardLayout, ToggleLanguage,
-    ToggleMediaPlayer, ToggleQuickSettings, ToggleReduceTransparency, ToggleWristHand,
+    AddWindow, ResetPose, ToggleBatteryDetail, ToggleDesktop, ToggleKeyboard, ToggleMediaPlayer,
+    ToggleSettings,
 };
 
 pub const WRIST_TEX_WIDTH: u32 = 512;
-pub const WRIST_TEX_HEIGHT: u32 = 544;
-pub const WRIST_ASPECT_RATIO: f32 = WRIST_TEX_WIDTH as f32 / WRIST_TEX_HEIGHT as f32;
+pub const WRIST_TEX_HEIGHT: u32 = 424;
+pub const WRIST_ASPECT_RATIO: f32 = 512.0 / 424.0;
 
 pub const WRIST_UPPER_PLATE_RECT: (u32, u32, u32, u32) = (0, 0, 512, 300);
 pub const WRIST_GAP_Y_RANGE: (u32, u32) = (300, 320);
 pub const WRIST_DOCK_PLATE_RECT: (u32, u32, u32, u32) = (0, 320, 512, 104);
-pub const WRIST_EXPANDED_PLATE_RECT: (u32, u32, u32, u32) = (0, 0, 512, 528);
 pub const WRIST_CLOCK_DIRTY_RECT: (u32, u32, u32, u32) = (16, 8, 480, 200);
-pub const WRIST_HOME_BATTERY_HIT_RECT: (u32, u32, u32, u32) = (408, 228, 88, 60);
-pub const WRIST_HOME_BATTERY_DIRTY_RECT: (u32, u32, u32, u32) = (404, 224, 96, 64);
-pub const QUICK_SETTINGS_ROW_COUNT: usize = 7;
-pub const QUICK_SETTINGS_ROW_Y_START: u32 = 78;
-pub const QUICK_SETTINGS_ROW_STRIDE: u32 = 62;
-pub const QUICK_SETTINGS_ROW_HEIGHT: u32 = 52;
+pub const WRIST_HOME_BATTERY_HIT_RECT: (u32, u32, u32, u32) = (392, 232, 104, 56);
+pub const WRIST_HOME_BATTERY_DIRTY_RECT: (u32, u32, u32, u32) = (388, 228, 112, 64);
 
 /// Button region on the wrist watch UI in both pixels and normalized UV `[0, 1]^2`.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -66,7 +60,7 @@ pub const DOCK_BUTTONS: &[WristButtonDef] = &[
     btn_px(ToggleKeyboard, "Keyboard", 179, 332, 72, 80),
     btn_px(ResetPose, "Reset", 261, 332, 72, 80),
     btn_px(ToggleMediaPlayer, "Media", 343, 332, 72, 80),
-    btn_px(ToggleQuickSettings, "Settings", 425, 332, 72, 80),
+    btn_px(ToggleSettings, "Settings", 425, 332, 72, 80),
 ];
 
 pub const HOME_BUTTONS: &[WristButtonDef] = &[
@@ -76,36 +70,8 @@ pub const HOME_BUTTONS: &[WristButtonDef] = &[
     DOCK_BUTTONS[3],
     DOCK_BUTTONS[4],
     DOCK_BUTTONS[5],
-    btn_px(ToggleBatteryDetail, "Battery", 408, 228, 88, 60),
+    btn_px(ToggleBatteryDetail, "Battery", 392, 232, 104, 56),
 ];
-
-pub const QUICK_SETTINGS_BUTTONS: &[WristButtonDef] = &[
-    btn_px(ToggleQuickSettings, "戻る", 16, 10, 140, 60),
-    btn_px(CycleTheme, "テーマ", 240, 78, 252, 52),
-    btn_px(
-        ToggleReduceTransparency,
-        "透明度を下げる",
-        340,
-        140,
-        152,
-        52,
-    ),
-    btn_px(AdjustDiagonal(-1), "-", 240, 202, 72, 52),
-    btn_px(AdjustDiagonal(1), "+", 420, 202, 72, 52),
-    btn_px(ToggleKeyboardLayout, "JIS/US", 240, 264, 116, 52),
-    btn_px(CycleKeyboardSize, "サイズ", 368, 264, 124, 52),
-    btn_px(ToggleWristHand, "装着腕", 340, 326, 152, 52),
-    btn_px(ToggleBlockVrInput, "VR入力ブロック", 340, 388, 152, 52),
-    btn_px(ToggleLanguage, "言語", 340, 450, 152, 52),
-];
-
-#[must_use]
-pub const fn wrist_buttons_for_view(view: WristView) -> &'static [WristButtonDef] {
-    match view {
-        WristView::Home => HOME_BUTTONS,
-        WristView::QuickSettings => QUICK_SETTINGS_BUTTONS,
-    }
-}
 
 #[must_use]
 pub const fn button_px_rect(def: &WristButtonDef) -> (u32, u32, u32, u32) {
@@ -113,7 +79,7 @@ pub const fn button_px_rect(def: &WristButtonDef) -> (u32, u32, u32, u32) {
 }
 
 #[must_use]
-pub fn is_wrist_opaque_uv(uv: Vec2, view: WristView) -> bool {
+pub fn is_wrist_opaque_uv(uv: Vec2) -> bool {
     if !uv.x.is_finite()
         || !uv.y.is_finite()
         || !(0.0..=1.0).contains(&uv.x)
@@ -122,18 +88,15 @@ pub fn is_wrist_opaque_uv(uv: Vec2, view: WristView) -> bool {
         return false;
     }
     let py = uv.y * WRIST_TEX_HEIGHT as f32;
-    match view {
-        WristView::Home => (0.0..=300.0).contains(&py) || (320.0..=424.0).contains(&py),
-        WristView::QuickSettings => (0.0..=528.0).contains(&py),
-    }
+    (0.0..=300.0).contains(&py) || (320.0..=424.0).contains(&py)
 }
 
 #[must_use]
-pub fn hit_test_wrist(uv: Vec2, view: WristView) -> Option<WristButtonAction> {
-    if !is_wrist_opaque_uv(uv, view) {
+pub fn hit_test_wrist(uv: Vec2) -> Option<WristButtonAction> {
+    if !is_wrist_opaque_uv(uv) {
         return None;
     }
-    wrist_buttons_for_view(view)
+    HOME_BUTTONS
         .iter()
         .find(|d| uv.x >= d.u_min && uv.x <= d.u_max && uv.y >= d.v_min && uv.y <= d.v_max)
         .map(|d| d.action)

@@ -24,6 +24,7 @@ impl AppState {
                 self.focused_window = Some(id);
                 self.window(id).map_or(glam::Affine3A::IDENTITY, |w| w.pose)
             }
+            OverlayId::Settings => self.settings.pose,
             _ => glam::Affine3A::IDENTITY,
         };
         let a = begin_grab(ctrl.pose, pose, target, &self.config.input);
@@ -78,26 +79,32 @@ impl AppState {
             );
             return;
         }
+        let trigger_down = cur_trigger_down[hand_idx(hand)];
         let target_valid = match target {
             OverlayId::Desktop(id) => {
                 self.desktop_visible && self.window(id).is_some_and(|w| !w.locked)
             }
             OverlayId::Keyboard => self.is_desktop_visible() && self.keyboard_visible,
+            OverlayId::Settings => self.settings.visible,
             _ => false,
         };
-        if !ctrl.valid || !ctrl.actions_sampled || !ctrl.grab_pressed || !target_valid {
+        let button_held = if target == OverlayId::Settings {
+            ctrl.grab_pressed || trigger_down
+        } else {
+            ctrl.grab_pressed
+        };
+        if !ctrl.valid || !ctrl.actions_sampled || !button_held || !target_valid {
             self.grab_scale_rearm = false;
             if target == OverlayId::Keyboard && scale.is_some_and(|s| s.dirty) {
                 out.push(AppCommand::SaveConfigAsync);
             }
-            self.mode = if self.is_desktop_visible() {
+            self.mode = if self.is_desktop_visible() || self.settings.visible {
                 InteractionMode::Idle
             } else {
                 InteractionMode::Hidden
             };
             return;
         }
-        let trigger_down = cur_trigger_down[hand_idx(hand)];
         if self.grab_scale_rearm && !trigger_down {
             self.grab_scale_rearm = false;
         }
@@ -122,6 +129,7 @@ impl AppState {
             let overlay_pose = match target {
                 OverlayId::Keyboard => Some(self.keyboard_pose),
                 OverlayId::Desktop(id) => self.window(id).map(|w| w.pose),
+                OverlayId::Settings => Some(self.settings.pose),
                 _ => None,
             };
             if pose_usable(ctrl.pose)
@@ -188,6 +196,9 @@ impl AppState {
                 if self.focused_window == Some(id) {
                     self.sync_keyboard_pose(out);
                 }
+            }
+            OverlayId::Settings => {
+                self.settings.pose = new_pose;
             }
             _ => {}
         }

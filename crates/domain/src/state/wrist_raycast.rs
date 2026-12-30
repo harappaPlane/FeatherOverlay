@@ -36,7 +36,7 @@ pub(super) fn raycast_wrist_surfaces(
 
     let wrist_h = width / WRIST_ASPECT_RATIO;
     let wrist_hit = math::ray_intersect_overlay(origin, dir, wrist_world, width, wrist_h);
-    let wrist_ok = wrist_hit.is_some_and(|h| is_wrist_opaque_uv(h.uv, state.wrist.view));
+    let wrist_ok = wrist_hit.is_some_and(|h| is_wrist_opaque_uv(h.uv));
     consider(&mut best, OverlayId::Wrist, wrist_hit, wrist_ok);
 
     for idx in 0..3 {

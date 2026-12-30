@@ -156,6 +156,7 @@ pub(super) fn finalize_lasers_and_high_priority(
             | InteractionMode::Grabbing { hand: mh, .. }
             | InteractionMode::WristInteracting { hand: mh, .. }
             | InteractionMode::BarInteracting { hand: mh, .. }
+            | InteractionMode::SettingsInteracting { hand: mh, .. }
             | InteractionMode::MonitorRadial { hand: mh, .. } if mh == hand
         );
         hp[hi] = lasers[hi].visible

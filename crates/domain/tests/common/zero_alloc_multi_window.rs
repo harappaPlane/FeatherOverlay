@@ -4,7 +4,7 @@ use domain::AppCommand::{
 use domain::{
     AppConfig, AppState, CommandBuffer, ControllerSample, DESKTOP_BAR_TEX_HEIGHT,
     DESKTOP_BAR_TEX_WIDTH, MAX_DESKTOP_WINDOWS, OPACITY_SLIDER_HIT_PX, OverlayId, WallClockKey,
-    WristButtonAction, WristView,
+    WristButtonAction,
 };
 use glam::{Affine3A, Vec2, Vec3};
 
@@ -40,7 +40,7 @@ impl Runner<'_> {
     }
 
     fn tap_wrist(&mut self, action: WristButtonAction) {
-        let mut c = aim_at_wrist_button(self.wrist_world, self.cfg, action, WristView::Home);
+        let mut c = aim_at_wrist_button(self.wrist_world, self.cfg, action);
         c.trigger_value = 0.9;
         self.step(c);
         c.trigger_value = 0.0;

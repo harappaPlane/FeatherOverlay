@@ -112,7 +112,7 @@ impl AppState {
                     }
                 }
                 if !wrist_active {
-                    if !self.is_desktop_visible() {
+                    if !self.is_desktop_visible() && !self.settings.visible {
                         self.mode = InteractionMode::Hidden;
                     } else if let Some((h, laser)) =
                         self.step_idle_or_hover(input, trigger_rising, kb_active, out)
@@ -127,6 +127,8 @@ impl AppState {
             wrist_step::clear_wrist_interaction(self);
         }
         wrist_step::flush_wrist_redraw(self, out);
+        self.clear_settings_interaction();
+        self.flush_settings_redraw(out);
         bar_step::clear_bar_interaction(self);
         bar_step::flush_bar_redraw(self, out);
         let hp_hands = keyboard_step::finalize_lasers_and_high_priority(

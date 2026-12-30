@@ -5,7 +5,7 @@ use common::{
     wrist_cfg_zero_offset, wrist_frame, wrist_left_facing_hmd,
 };
 use domain::wrist::wrist_world_transform;
-use domain::{AppCommand, AppState, OverlayId, WristButtonAction, WristView, new_command_buffer};
+use domain::{AppCommand, AppState, OverlayId, WristButtonAction, new_command_buffer};
 use glam::Vec2;
 
 #[test]
@@ -15,8 +15,8 @@ fn wrist_leave_clears_hover_and_press_and_redraws() {
     let mut cmds = new_command_buffer();
     let left = wrist_left_facing_hmd();
     let wrist_world = wrist_world_transform(left.pose, &cfg.wrist);
-    let btn = WristButtonAction::ToggleQuickSettings;
-    let aim_btn = aim_at_wrist_button(wrist_world, &cfg, btn, WristView::Home);
+    let btn = WristButtonAction::ToggleSettings;
+    let aim_btn = aim_at_wrist_button(wrist_world, &cfg, btn);
 
     // Hover button then stabilize so RedrawWristUi is quiet
     state.tick(&wrist_frame(100, left, aim_btn), &cfg, &mut cmds);
@@ -53,7 +53,7 @@ fn wrist_leave_clears_hover_and_press_and_redraws() {
     state.tick(&wrist_frame(240, left, held), &cfg, &mut cmds);
     assert_eq!(state.wrist.pressed_btn, None);
     state.tick(&wrist_frame(260, left, aim_btn), &cfg, &mut cmds);
-    assert_eq!(state.wrist.view, WristView::Home);
+    assert!(!state.settings.visible);
 }
 
 #[test]
@@ -133,9 +133,9 @@ fn wrist_margin_slide_onto_button_does_not_fire_until_repull() {
     assert_eq!(state.wrist.hovered_btn, None);
     assert_eq!(state.wrist.pressed_btn, None);
 
-    // Slide onto ToggleQuickSettings while holding trigger, then release -> no action
-    let btn = WristButtonAction::ToggleQuickSettings;
-    let mut on_btn = aim_at_wrist_button(wrist_world, &cfg, btn, WristView::Home);
+    // Slide onto ToggleSettings while holding trigger, then release -> no action
+    let btn = WristButtonAction::ToggleSettings;
+    let mut on_btn = aim_at_wrist_button(wrist_world, &cfg, btn);
     on_btn.trigger_value = 0.9;
     state.tick(&wrist_frame(120, left, on_btn), &cfg, &mut cmds);
     assert_eq!(state.wrist.hovered_btn, Some(btn));
@@ -143,10 +143,10 @@ fn wrist_margin_slide_onto_button_does_not_fire_until_repull() {
 
     on_btn.trigger_value = 0.0;
     state.tick(&wrist_frame(140, left, on_btn), &cfg, &mut cmds);
-    assert_eq!(state.wrist.view, WristView::Home);
+    assert!(!state.settings.visible);
 
     // Fresh press & release on button fires action normally
     let mut t = 140_u64;
     tap_wrist_button(&mut state, &cfg, left, btn, &mut t, &mut cmds);
-    assert_eq!(state.wrist.view, WristView::QuickSettings);
+    assert!(state.settings.visible);
 }

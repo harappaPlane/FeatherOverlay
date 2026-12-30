@@ -1,9 +1,7 @@
 use crate::common;
 use crate::grab_scale_test_support::{base_cfg, setup_desktop_single};
-use domain::wrist::apply_quick_setting;
-use domain::{
-    AppCommand, AppConfig, ConfigError, InputConfig, WristButtonAction, new_command_buffer,
-};
+use domain::settings::{SettingId, apply_setting_slider};
+use domain::{AppCommand, AppConfig, ConfigError, InputConfig, new_command_buffer};
 
 #[test]
 fn grab_scale_defaults_and_widened_validation_bounds() {
@@ -70,38 +68,31 @@ fn grab_scale_defaults_and_widened_validation_bounds() {
 }
 
 #[test]
-fn wrist_adjust_diagonal_clamps_to_widened_range() {
+fn settings_diagonal_slider_clamps_to_widened_range() {
     let mut cfg = AppConfig::default();
     cfg.display.diagonal_meters = 0.25;
-    assert!(apply_quick_setting(
-        WristButtonAction::AdjustDiagonal(-1),
-        &mut cfg
-    ));
+    let flags = apply_setting_slider(SettingId::DisplayDiagonalMeters, 0.0, &mut cfg);
+    assert!(flags.changed);
     assert_eq!(cfg.display.diagonal_meters, 0.2);
-    assert!(!apply_quick_setting(
-        WristButtonAction::AdjustDiagonal(-1),
-        &mut cfg
-    ));
+    let flags = apply_setting_slider(SettingId::DisplayDiagonalMeters, 0.0, &mut cfg);
+    assert!(!flags.changed);
     assert_eq!(cfg.display.diagonal_meters, 0.2);
 
     cfg.display.diagonal_meters = 9.95;
-    assert!(apply_quick_setting(
-        WristButtonAction::AdjustDiagonal(1),
-        &mut cfg
-    ));
+    let flags = apply_setting_slider(SettingId::DisplayDiagonalMeters, 1.0, &mut cfg);
+    assert!(flags.changed);
     assert_eq!(cfg.display.diagonal_meters, 10.0);
-    assert!(!apply_quick_setting(
-        WristButtonAction::AdjustDiagonal(1),
-        &mut cfg
-    ));
+    let flags = apply_setting_slider(SettingId::DisplayDiagonalMeters, 1.0, &mut cfg);
+    assert!(!flags.changed);
     assert_eq!(cfg.display.diagonal_meters, 10.0);
 
-    cfg.display.diagonal_meters = f32::NAN;
-    assert!(!apply_quick_setting(
-        WristButtonAction::AdjustDiagonal(1),
-        &mut cfg
-    ));
-    assert!(cfg.display.diagonal_meters.is_nan());
+    let flags = apply_setting_slider(SettingId::DisplayDiagonalMeters, -1.0, &mut cfg);
+    assert!(flags.changed);
+    assert_eq!(cfg.display.diagonal_meters, 0.2);
+    let flags = apply_setting_slider(SettingId::DisplayDiagonalMeters, 2.0, &mut cfg);
+    assert!(flags.changed);
+    assert_eq!(cfg.display.diagonal_meters, 10.0);
+    assert!(cfg.validate().is_ok());
 }
 
 #[test]

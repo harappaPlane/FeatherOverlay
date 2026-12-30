@@ -5,6 +5,7 @@ use domain::{
 use super::zero_alloc_base::run_base;
 use super::zero_alloc_grab_scale::run_grab_scale_scenarios;
 use super::zero_alloc_multi_window::run_multi_window_scenarios;
+use super::zero_alloc_settings::run_settings_scenarios;
 use super::zero_alloc_wrist::run_wrist_scenarios;
 
 #[derive(Default, Debug)]
@@ -36,6 +37,13 @@ pub struct Fired {
     pub grab_scale_desktop: usize,
     pub grab_scale_keyboard: usize,
     pub grab_scale_wrist: usize,
+    pub settings_opened: usize,
+    pub settings_closed: usize,
+    pub settings_hovered: usize,
+    pub settings_category_switched: usize,
+    pub settings_slider_dragged: usize,
+    pub settings_toggled: usize,
+    pub settings_theme_selected: usize,
 }
 
 impl Fired {
@@ -68,6 +76,13 @@ impl Fired {
             && self.grab_scale_desktop > 0
             && self.grab_scale_keyboard > 0
             && self.grab_scale_wrist > 0
+            && self.settings_opened > 0
+            && self.settings_closed > 0
+            && self.settings_hovered > 0
+            && self.settings_category_switched > 0
+            && self.settings_slider_dragged > 0
+            && self.settings_toggled > 0
+            && self.settings_theme_selected > 0
     }
 }
 
@@ -131,6 +146,28 @@ pub fn run_simulation(
         &mut now_ms,
         &mut fired,
     );
+    run_settings_scenarios(
+        cfg,
+        state,
+        cmds,
+        wrist_left,
+        wrist_world,
+        &mut now_ms,
+        &mut fired,
+    );
+    let clock = WallClockKey::new(1, 1, 0, 0, 1);
+    while now_ms < 110_000 {
+        tick_at(
+            state,
+            cfg,
+            cmds,
+            wrist_left,
+            super::ray_missing_all(),
+            &mut now_ms,
+            clock,
+            None,
+        );
+    }
     assert_eq!(now_ms, 110_000);
     fired
 }

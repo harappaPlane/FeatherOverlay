@@ -6,8 +6,8 @@ use common::{
 };
 use domain::wrist::wrist_world_transform;
 use domain::{
-    AppCommand, AppState, DeviceBattery, Hand, InteractionMode, KeyboardLayoutKind, KeyboardSize,
-    MAX_TRACKED_DEVICES, OverlayId, WristButtonAction, WristView, new_command_buffer,
+    AppCommand, AppState, DeviceBattery, Hand, InteractionMode, MAX_TRACKED_DEVICES, OverlayId,
+    WristButtonAction, new_command_buffer,
 };
 
 #[test]
@@ -18,12 +18,7 @@ fn wrist_priority_raycast_os_isolation_and_diff_redraws() {
     common::ensure_window_zero(&mut state, &mut cmds);
     let left = wrist_left_facing_hmd();
     let wrist_world = wrist_world_transform(left.pose, &cfg.wrist);
-    let right = aim_at_wrist_button(
-        wrist_world,
-        &cfg,
-        WristButtonAction::ToggleQuickSettings,
-        WristView::Home,
-    );
+    let right = aim_at_wrist_button(wrist_world, &cfg, WristButtonAction::ToggleSettings);
 
     // Wrist raycast beats Desktop behind it and isolates OS mouse commands.
     state.tick(&wrist_frame(100, left, right), &cfg, &mut cmds);
@@ -63,107 +58,42 @@ fn wrist_priority_raycast_os_isolation_and_diff_redraws() {
     state.tick(&battery_frame, &cfg, &mut cmds);
     assert!(cmds.contains(&AppCommand::RedrawWristUi));
 
-    // Open the 7-row QuickSettings view.
+    // Open the floating settings panel from the wrist gear.
     let mut t = 60_040_u64;
-    tap_wrist_button(
+    let open_cmds = tap_wrist_button(
         &mut state,
         &cfg,
         left,
-        WristButtonAction::ToggleQuickSettings,
+        WristButtonAction::ToggleSettings,
         &mut t,
         &mut cmds,
     );
-    assert_eq!(state.wrist.view, WristView::QuickSettings);
+    assert!(state.settings.visible && state.is_settings_panel_visible());
+    assert!(open_cmds.contains(&AppCommand::RedrawSettings));
+    assert!(open_cmds.contains(&AppCommand::SetOverlayVisible {
+        target: OverlayId::Settings,
+        visible: true,
+    }));
 
-    let theme_cmds = tap_wrist_button(
+    let close_cmds = tap_wrist_button(
         &mut state,
         &cfg,
         left,
-        WristButtonAction::CycleTheme,
+        WristButtonAction::ToggleSettings,
         &mut t,
         &mut cmds,
     );
-    assert!(theme_cmds.contains(&AppCommand::CycleTheme));
-
-    let reduce_cmds = tap_wrist_button(
-        &mut state,
-        &cfg,
-        left,
-        WristButtonAction::ToggleReduceTransparency,
-        &mut t,
-        &mut cmds,
-    );
-    assert!(state.effective_config().ui.reduce_transparency);
-    assert!(reduce_cmds.contains(&AppCommand::SaveConfigAsync));
-
-    let before_diag = state.effective_config().display.diagonal_meters;
-    let diag_cmds = tap_wrist_button(
-        &mut state,
-        &cfg,
-        left,
-        WristButtonAction::AdjustDiagonal(1),
-        &mut t,
-        &mut cmds,
-    );
-    assert!((state.effective_config().display.diagonal_meters - (before_diag + 0.1)).abs() < 1e-4);
-    assert!(diag_cmds.iter().any(|x| matches!(
-        x,
-        AppCommand::SetOverlayWidth {
-            target: OverlayId::Desktop(0),
+    assert!(!state.settings.visible);
+    assert!(close_cmds.contains(&AppCommand::SetOverlayVisible {
+        target: OverlayId::Settings,
+        visible: false,
+    }));
+    assert!(matches!(
+        state.mode,
+        InteractionMode::WristInteracting {
+            pressed_btn: None,
+            hovered_btn: Some(WristButtonAction::ToggleSettings),
             ..
         }
-    )));
-    assert!(diag_cmds.contains(&AppCommand::SaveConfigAsync));
-
-    let layout_cmds = tap_wrist_button(
-        &mut state,
-        &cfg,
-        left,
-        WristButtonAction::ToggleKeyboardLayout,
-        &mut t,
-        &mut cmds,
-    );
-    assert_eq!(
-        state.effective_config().keyboard.layout,
-        KeyboardLayoutKind::Us
-    );
-    assert!(layout_cmds.contains(&AppCommand::SetKeyboardLayout {
-        kind: KeyboardLayoutKind::Us,
-        size: state.effective_config().keyboard.size,
-    }));
-    assert!(layout_cmds.contains(&AppCommand::SaveConfigAsync));
-
-    let before_size = state.effective_config().keyboard.size;
-    let size_cmds = tap_wrist_button(
-        &mut state,
-        &cfg,
-        left,
-        WristButtonAction::CycleKeyboardSize,
-        &mut t,
-        &mut cmds,
-    );
-    assert_ne!(state.effective_config().keyboard.size, before_size);
-    assert!(matches!(
-        state.effective_config().keyboard.size,
-        KeyboardSize::Minimum | KeyboardSize::Compact | KeyboardSize::FullSize
-    ));
-    assert!(size_cmds.contains(&AppCommand::SaveConfigAsync));
-    assert!(size_cmds.contains(&AppCommand::SetKeyboardLayout {
-        kind: KeyboardLayoutKind::Us,
-        size: state.effective_config().keyboard.size,
-    }));
-
-    tap_wrist_button(
-        &mut state,
-        &cfg,
-        left,
-        WristButtonAction::ToggleWristHand,
-        &mut t,
-        &mut cmds,
-    );
-    assert_eq!(state.effective_config().wrist.hand, Hand::Right);
-    assert!(!matches!(
-        state.mode,
-        InteractionMode::WristInteracting { .. }
     ));
 }

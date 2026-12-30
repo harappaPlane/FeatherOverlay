@@ -1,9 +1,11 @@
 use crate::common;
+use crate::common::settings_support::{category_center_uv, find_settings_hit, tap_settings};
 
 use common::{
     aim_at_keyboard_key, frame, ray_missing_all, single_monitor, tap_wrist_button,
     wrist_cfg_zero_offset, wrist_frame, wrist_left_facing_hmd,
 };
+use domain::settings::{SettingId, SettingsCategory, SettingsHitTarget};
 use domain::{
     AppCommand, AppConfig, AppState, ControllerSample, KeyboardLayoutKind, KeyboardSize,
     LayoutSpec, OverlayId, WristButtonAction, new_command_buffer,
@@ -88,7 +90,7 @@ fn external_config_size_change_emits_layout_width_and_releases_held_key() {
 }
 
 #[test]
-fn wrist_cycle_keyboard_size_updates_width_and_cycles_all_three_sizes() {
+fn settings_keyboard_size_segments_update_width_and_cover_all_sizes() {
     let mut cfg = wrist_cfg_zero_offset();
     cfg.keyboard.layout = KeyboardLayoutKind::Us;
     cfg.keyboard.size = KeyboardSize::Compact;
@@ -113,23 +115,36 @@ fn wrist_cycle_keyboard_size_updates_width_and_cycles_all_three_sizes() {
         &mut state,
         &cfg,
         left,
-        WristButtonAction::ToggleQuickSettings,
+        WristButtonAction::ToggleSettings,
         &mut t,
         &mut cmds,
     );
+    tap_settings(
+        &mut state,
+        &cfg,
+        left,
+        &mut t,
+        &mut cmds,
+        category_center_uv(SettingsCategory::Keyboard),
+    );
+    assert_eq!(state.settings.active_category, SettingsCategory::Keyboard);
 
-    let mut seen = Vec::new();
-    for _ in 0..3 {
-        let recorded = tap_wrist_button(
-            &mut state,
-            &cfg,
-            left,
-            WristButtonAction::CycleKeyboardSize,
-            &mut t,
-            &mut cmds,
-        );
+    let expected_sizes = [
+        KeyboardSize::FullSize,
+        KeyboardSize::Minimum,
+        KeyboardSize::Compact,
+    ];
+    for (i, idx) in [2_u8, 0, 1].into_iter().enumerate() {
+        let uv = find_settings_hit(
+            &state.settings,
+            &state.config,
+            state.monitor_layout.monitors.len(),
+            |hit| hit == SettingsHitTarget::Segment(SettingId::KeyboardSize, idx),
+        )
+        .expect("keyboard size segment");
+        let recorded = tap_settings(&mut state, &cfg, left, &mut t, &mut cmds, uv);
         let new_size = state.effective_config().keyboard.size;
-        seen.push(new_size);
+        assert_eq!(new_size, expected_sizes[i]);
 
         assert!(recorded.contains(&AppCommand::SaveConfigAsync));
         assert!(recorded.contains(&AppCommand::SetKeyboardLayout {
@@ -146,12 +161,6 @@ fn wrist_cycle_keyboard_size_updates_width_and_cycles_all_three_sizes() {
             } if (*width_meters - expected_w).abs() < 1e-5
         )));
     }
-
-    assert_eq!(seen.len(), 3);
-    assert!(seen.contains(&KeyboardSize::Minimum));
-    assert!(seen.contains(&KeyboardSize::Compact));
-    assert!(seen.contains(&KeyboardSize::FullSize));
-    assert_eq!(seen[2], KeyboardSize::Compact);
 }
 
 #[test]
