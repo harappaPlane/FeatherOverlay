@@ -90,10 +90,17 @@ fn read_app_identity(notif: &UserNotification) -> (String, String, Option<AppDis
         .AppUserModelId()
         .map(|value| value.to_string_lossy())
         .unwrap_or_default();
-    let display = app_info.DisplayInfo().ok();
+    let display = app_info
+        .DisplayInfo()
+        .inspect_err(|err| log::debug!("[notify] AppInfo::DisplayInfo failed: {err}"))
+        .ok();
     let app_name = display
         .as_ref()
-        .and_then(|info| info.DisplayName().ok())
+        .and_then(|info| {
+            info.DisplayName()
+                .inspect_err(|err| log::debug!("[notify] DisplayInfo::DisplayName failed: {err}"))
+                .ok()
+        })
         .map(|value| value.to_string_lossy())
         .unwrap_or_default();
     (app_name, aumid, display)
@@ -107,12 +114,22 @@ fn read_toast_texts(notif: &UserNotification) -> (String, String) {
 }
 
 fn collect_texts(notif: &UserNotification) -> Option<Vec<String>> {
-    let template = KnownNotificationBindings::ToastGeneric().ok()?;
-    let notification = notif.Notification().ok()?;
-    let visual = notification.Visual().ok()?;
-    let binding = visual.GetBinding(&template).ok()?;
-    let elements = binding.GetTextElements().ok()?;
-    let count = elements.Size().ok()?;
+    match collect_texts_inner(notif) {
+        Ok(texts) => Some(texts),
+        Err(err) => {
+            log::debug!("[notify] failed to collect toast text elements: {err}");
+            None
+        }
+    }
+}
+
+fn collect_texts_inner(notif: &UserNotification) -> windows::core::Result<Vec<String>> {
+    let template = KnownNotificationBindings::ToastGeneric()?;
+    let notification = notif.Notification()?;
+    let visual = notification.Visual()?;
+    let binding = visual.GetBinding(&template)?;
+    let elements = binding.GetTextElements()?;
+    let count = elements.Size()?;
     let capacity = usize::try_from(count).unwrap_or(0).min(16);
     let mut texts = Vec::with_capacity(capacity);
     for index in 0..count {
@@ -125,7 +142,7 @@ fn collect_texts(notif: &UserNotification) -> Option<Vec<String>> {
             .unwrap_or_default();
         texts.push(text);
     }
-    Some(texts)
+    Ok(texts)
 }
 
 fn load_icon(
@@ -144,10 +161,16 @@ fn load_icon(
                 Width: NOTIFICATION_ICON_SIZE as f32,
                 Height: NOTIFICATION_ICON_SIZE as f32,
             })
+            .inspect_err(|err| log::debug!("[notify] DisplayInfo::GetLogo failed: {err}"))
             .ok()
         })
         .and_then(|logo_ref| {
-            let stream_ref = logo_ref.cast::<IRandomAccessStreamReference>().ok()?;
+            let stream_ref = logo_ref
+                .cast::<IRandomAccessStreamReference>()
+                .inspect_err(|err| {
+                    log::debug!("[notify] logo stream reference cast failed: {err}");
+                })
+                .ok()?;
             crate::wic::decode_stream_rgba_pm(&stream_ref, NOTIFICATION_ICON_SIZE)
         });
     if !aumid.is_empty() {

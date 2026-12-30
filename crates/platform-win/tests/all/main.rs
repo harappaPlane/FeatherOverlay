@@ -1,9 +1,14 @@
+#[path = "../common/async_input_mock.rs"]
+mod async_input_mock;
 #[path = "../common/hub_mock.rs"]
 mod hub_mock;
 
 mod adapter_dpi_and_release_tests;
+mod async_input_sender_error_recovery;
 mod async_input_sender_tests;
 mod async_wgc_session_tests;
+mod async_worker_panic_drop;
+mod async_worker_panic_liveness;
 mod capture_hub_closed_retry;
 mod capture_hub_lifecycle;
 mod capture_hub_tests;
