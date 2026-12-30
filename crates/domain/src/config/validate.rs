@@ -77,6 +77,8 @@ pub(super) fn validate_config(cfg: &AppConfig) -> Result<(), ConfigError> {
             20,
             120,
         ),
+        ("keyboard.repeat_delay_ms", k.repeat_delay_ms, 100, 2000),
+        ("keyboard.repeat_interval_ms", k.repeat_interval_ms, 20, 500),
         ("wrist.battery_poll_sec", w.battery_poll_sec, 5, 60),
     ])?;
     if i.trigger_release_threshold > i.trigger_press_threshold - 0.05 + 1e-5 {

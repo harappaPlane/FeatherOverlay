@@ -29,6 +29,16 @@ pub struct PressedKey {
     pub kind: KeyKind,
 }
 
+/// Active key-repeat scheduling state for the most recently pressed normal key.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct KeyRepeatState {
+    pub hand: Hand,
+    pub key_idx: u8,
+    pub scancode: u16,
+    pub extended: bool,
+    pub next_repeat_ms: u64,
+}
+
 pub(super) fn emit_key(scancode: u16, extended: bool, pressed: bool, out: &mut CommandBuffer) {
     out.push(AppCommand::KeyScanCode {
         scancode,

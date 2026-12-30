@@ -5,7 +5,7 @@ use crate::keyboard_layout::{KeyDef, KeyKind, KeyboardLayout};
 use crate::types::{Hand, KeyVisualState, KeyboardLayoutKind, KeyboardLockStates};
 
 use super::helpers::hand_idx;
-pub use super::keyboard_types::{ModifierSlot, PressedKey, StickyState};
+pub use super::keyboard_types::{KeyRepeatState, ModifierSlot, PressedKey, StickyState};
 pub(super) use super::keyboard_types::{emit_key, emit_redraw};
 
 const ALT_SCANCODE: u16 = 0x38;
@@ -24,6 +24,7 @@ pub struct KeyboardState {
     pub alt: ModifierSlot,
     pub win: ModifierSlot,
     pub os_locks: KeyboardLockStates,
+    pub repeat: Option<KeyRepeatState>,
 }
 
 impl KeyboardState {
@@ -186,6 +187,7 @@ impl KeyboardState {
         layout: Option<KeyboardLayout>,
         out: &mut CommandBuffer,
     ) {
+        self.clear_repeat_for_hand(hand);
         let Some(pk) = self.pressed_keys[hand_idx(hand)].take() else {
             return;
         };

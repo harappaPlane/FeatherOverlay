@@ -17,6 +17,7 @@ pub fn haptic_pulse(kind: HapticKind, state: &AppState) -> (f32, f32, f32) {
         HapticKind::HoverTick => (0.004, 200.0, 0.10, cfg.input.haptics_intensity),
         HapticKind::KeyboardHoverTick => (0.004, 200.0, 0.10, cfg.keyboard.haptics_intensity),
         HapticKind::KeyPress => (0.040, 160.0, 0.95, cfg.keyboard.haptics_intensity),
+        HapticKind::KeyRepeat => (0.010, 180.0, 0.35, cfg.keyboard.haptics_intensity),
         HapticKind::ButtonConfirm => (0.035, 140.0, 0.85, cfg.input.haptics_intensity),
         HapticKind::Notification => (0.060, 150.0, 1.0, cfg.notifications.haptics_intensity),
     };
