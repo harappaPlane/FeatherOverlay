@@ -130,7 +130,11 @@ pub fn run(opts: CliOptions) -> Result<(), AppError> {
             &mut pending_toasts,
             &mut pending_os_removals,
         );
-        state.sync_settings_counts(bundle.theme_swatches.len(), bundle.blocked_apps.len());
+        let swatch_count = bundle
+            .theme_swatches
+            .len()
+            .min(crate::command_executor::MAX_SETTINGS_SWATCHES);
+        state.sync_settings_counts(swatch_count, bundle.blocked_apps.len());
         let poll = FramePollInput::new(now_ms, dt_secs, batteries);
         let (Some(clock_key), vr_input_ns, domain_ns) = poll_input_and_tick(
             &mut res,

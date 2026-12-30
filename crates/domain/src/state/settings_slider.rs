@@ -23,6 +23,10 @@ impl AppState {
             self.finish_settings_slider(out);
             return LaserVisual::default();
         }
+        if crate::settings::is_setting_disabled(id, &self.config) {
+            self.finish_settings_slider(out);
+            return LaserVisual::default();
+        }
         let released = !ctrl.trigger_value.is_finite()
             || ctrl.trigger_value <= self.config.input.trigger_release_threshold;
         if released {

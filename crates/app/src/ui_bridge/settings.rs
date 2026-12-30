@@ -14,13 +14,16 @@ impl UiBridge {
     }
 
     /// Renders the settings panel with `preview_palette` and uploads the dirty region.
+    ///
+    /// Returns `true` when the texture exists and the render was cached or uploaded,
+    /// and `false` when texture creation or the initial upload failed.
     pub fn render_and_upload_settings(
         &mut self,
         d3d: &D3dContext,
         overlays: &OverlayManager,
         snap: &SettingsSnapshot<'_>,
         preview_palette: ThemePalette,
-    ) {
+    ) -> bool {
         let created = self.settings_texture.is_none();
         if created {
             match d3d.create_bgra8_texture(SETTINGS_TEX_WIDTH, SETTINGS_TEX_HEIGHT, None) {
@@ -33,7 +36,7 @@ impl UiBridge {
                     self.settings_texture = None;
                     self.settings_renderer.invalidate();
                     self.clear_pending_submit(OverlayId::Settings);
-                    return;
+                    return false;
                 }
             }
         }
@@ -48,10 +51,10 @@ impl UiBridge {
         } = self;
         let out = settings_renderer.render(snap, &preview_palette, fonts);
         if out.dirty.is_empty() {
-            return;
+            return true;
         }
         let Some(tex) = settings_texture.as_ref() else {
-            return;
+            return false;
         };
         let mask = if created {
             if let Some(bit) = super::ui_submit_bit(OverlayId::Settings) {
@@ -76,7 +79,15 @@ impl UiBridge {
             }
             settings_texture.take();
             settings_renderer.invalidate();
+            return false;
         }
+        ok
+    }
+
+    /// Returns `true` when the settings panel D3D11 texture is currently allocated.
+    #[must_use]
+    pub fn has_settings_texture(&self) -> bool {
+        self.settings_texture.is_some()
     }
 
     /// Releases the settings D3D11 texture and clears its deferred submit state.

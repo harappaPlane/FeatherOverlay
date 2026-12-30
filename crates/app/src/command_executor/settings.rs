@@ -4,7 +4,7 @@ use ui_renderer::{MonitorTileInfo, SettingsSnapshot, ThemeSwatch};
 use super::CommandExecutor;
 use super::dispatch::DispatchCtx;
 
-const MAX_SETTINGS_SWATCHES: usize = 64;
+pub const MAX_SETTINGS_SWATCHES: usize = 64;
 
 impl CommandExecutor {
     /// Builds the settings snapshot and renders/uploads the settings panel with live preview.
@@ -54,25 +54,33 @@ impl CommandExecutor {
             blocked_apps: bundle.blocked_apps.as_ref(),
             monitors: &monitors[..monitor_count],
         };
-        self.ui_bridge.render_and_upload_settings(
+        if !self.ui_bridge.render_and_upload_settings(
             ctx.capture_hub.d3d(),
             ctx.overlays,
             &snap,
             preview_palette,
-        );
+        ) {
+            log::warn!("[overlay] settings panel render/upload failed; retrying");
+        }
     }
 
     /// Selects a theme by catalog index, publishing and persisting the change asynchronously.
     pub(super) fn select_theme(&mut self, ctx: &mut DispatchCtx<'_>, index: usize) {
-        let _ = ctx
-            .config_watcher
-            .select_theme_by_index(index, *ctx.state.effective_config());
+        let bundle = ctx.config_watcher.load_bundle();
+        let cfg = *ctx.state.effective_config();
+        let next = ctx.config_watcher.select_theme_by_index(index, cfg);
+        if next == cfg && index >= bundle.theme_swatches.len() {
+            log::warn!("[settings] select_theme ignored out-of-range index {index}");
+        }
     }
 
     /// Removes a blocked notification app by index, publishing and persisting the change.
     pub(super) fn unblock_notification_app(&mut self, ctx: &mut DispatchCtx<'_>, index: usize) {
-        let _ = ctx
+        if !ctx
             .config_watcher
-            .unblock_notification_app(index, *ctx.state.effective_config());
+            .unblock_notification_app(index, *ctx.state.effective_config())
+        {
+            log::warn!("[settings] unblock_notification_app ignored out-of-range index {index}");
+        }
     }
 }

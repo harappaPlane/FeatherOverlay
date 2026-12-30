@@ -57,6 +57,24 @@ impl AppState {
         if flags.repeat_clear {
             self.keyboard.clear_repeat();
         }
+        if flags.window_opacity {
+            let alpha = if self.config.display.opacity.is_finite() {
+                self.config.display.opacity.clamp(0.1, 1.0)
+            } else {
+                1.0
+            };
+            let visible = self.desktop_visible;
+            for win in self.windows.iter_mut().flatten() {
+                win.opacity = alpha;
+                win.bar.dirty = true;
+                if visible {
+                    out.push(AppCommand::SetOverlayAlpha {
+                        target: OverlayId::Desktop(win.id),
+                        alpha,
+                    });
+                }
+            }
+        }
         self.settings.dirty = true;
     }
 

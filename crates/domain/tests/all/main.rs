@@ -92,6 +92,7 @@ mod pointer_double_click_snap_tests;
 mod pointer_filter_and_haptics_tests;
 mod settings_clamp_tests;
 mod settings_interaction_tests;
+mod settings_live_preview_tests;
 mod settings_ornament_and_grab_tests;
 mod settings_schema_tests;
 mod state_grab;

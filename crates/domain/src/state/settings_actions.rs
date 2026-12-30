@@ -90,15 +90,19 @@ impl AppState {
                 let prev_layout = self.config.keyboard.layout;
                 let flags = apply_setting_toggle(id, &mut self.config);
                 self.apply_setting_change_flags(flags, prev_layout, out);
-                out.push(AppCommand::SaveConfigAsync);
-                self.settings.dirty = true;
+                if flags.changed {
+                    out.push(AppCommand::SaveConfigAsync);
+                    self.settings.dirty = true;
+                }
             }
             SettingsHitTarget::Segment(id, idx) => {
                 let prev_layout = self.config.keyboard.layout;
                 let flags = apply_setting_segment(id, idx, &mut self.config);
                 self.apply_setting_change_flags(flags, prev_layout, out);
-                out.push(AppCommand::SaveConfigAsync);
-                self.settings.dirty = true;
+                if flags.changed {
+                    out.push(AppCommand::SaveConfigAsync);
+                    self.settings.dirty = true;
+                }
             }
             SettingsHitTarget::Slider(_) => {
                 self.settings.dirty = true;
@@ -111,8 +115,10 @@ impl AppState {
                 let prev_layout = self.config.keyboard.layout;
                 let flags = reset_category(cat, &mut self.config);
                 self.apply_setting_change_flags(flags, prev_layout, out);
-                out.push(AppCommand::SaveConfigAsync);
-                self.settings.dirty = true;
+                if flags.changed {
+                    out.push(AppCommand::SaveConfigAsync);
+                    self.settings.dirty = true;
+                }
             }
             SettingsHitTarget::CloseButton => {
                 self.set_settings_visible(false, input.hmd_pose, out);

@@ -9,8 +9,7 @@ use super::layout::{
     setting_row_rect, theme_grid_metrics,
 };
 use super::schema::{
-    ALL_SETTINGS_CATEGORIES, SettingFooterKind, SettingGroupDef, SettingGroupKind, SettingId,
-    SettingsCategory,
+    SettingFooterKind, SettingGroupDef, SettingGroupKind, SettingId, SettingsCategory,
 };
 use super::schema_groups::category_groups;
 
@@ -153,33 +152,28 @@ fn find_setting_row(
     cfg: &AppConfig,
 ) -> Option<SettingsRect> {
     let mut found = None;
-    for cat in ALL_SETTINGS_CATEGORIES {
-        visit_category_layout(
-            cat,
-            state.theme_count,
-            monitor_count,
-            state.blocked_apps_count,
-            cfg,
-            state.scroll_offset,
-            |_, group, rect| {
-                if found.is_some() {
-                    return;
+    visit_category_layout(
+        state.active_category,
+        state.theme_count,
+        monitor_count,
+        state.blocked_apps_count,
+        cfg,
+        state.scroll_offset,
+        |_, group, rect| {
+            if found.is_some() {
+                return;
+            }
+            if let SettingGroupKind::Settings(ids) = group.kind
+                && let Some(idx) = ids.iter().position(|&item| item == id)
+            {
+                let row = setting_row_rect(rect, idx);
+                let vp = SETTINGS_CONTENT_VIEWPORT;
+                if row.y + row.h > vp.y && row.y < vp.y + vp.h {
+                    found = Some(row);
                 }
-                if let SettingGroupKind::Settings(ids) = group.kind
-                    && let Some(idx) = ids.iter().position(|&item| item == id)
-                {
-                    let row = setting_row_rect(rect, idx);
-                    let vp = SETTINGS_CONTENT_VIEWPORT;
-                    if row.y + row.h > vp.y && row.y < vp.y + vp.h {
-                        found = Some(row);
-                    }
-                }
-            },
-        );
-        if found.is_some() {
-            break;
-        }
-    }
+            }
+        },
+    );
     found
 }
 

@@ -29,12 +29,15 @@ pub(super) fn sync_theme_if_changed(
         state.wrist.battery_dirty = true;
         state.wrist.toast_dirty = true;
         res.executor.sync_keyboard_modifiers_for_state(state);
-        res.executor
-            .redraw_keyboard_for_theme(res.capture_hub.d3d(), &res.overlays);
+        if state.keyboard_visible {
+            res.executor
+                .redraw_keyboard_for_theme(res.capture_hub.d3d(), &res.overlays);
+        }
         res.executor
             .redraw_all_desktop_bars(res.capture_hub.d3d(), &res.overlays, state);
-        state.settings.dirty = true;
-        res.executor.invalidate_settings();
+        if state.settings.visible {
+            state.settings.dirty = true;
+        }
     }
 }
 
@@ -182,6 +185,15 @@ pub(super) fn poll_monitors_and_recover(
                 // Backoff suppresses repeated failures until the next retry window.
             }
         }
+    } else if state.settings.visible
+        && !res.executor.has_settings_texture()
+        && ui_rebuild_backoff.should_attempt(now_ms)
+    {
+        state.settings.dirty = true;
+        if ui_rebuild_backoff.record_failure(now_ms) {
+            log::warn!("[overlay] settings texture missing; retrying creation");
+        }
+        active = true;
     }
     active
 }

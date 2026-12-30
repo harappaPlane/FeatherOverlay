@@ -6,6 +6,7 @@ mod satellites;
 mod settings;
 
 pub use haptics::haptic_pulse;
+pub use settings::MAX_SETTINGS_SWATCHES;
 
 use domain::{
     AppState, KeyboardLayoutKind, KeyboardSize, MAX_DESKTOP_WINDOWS, Rgba8, ThemePalette, WindowId,
@@ -84,6 +85,12 @@ impl CommandExecutor {
     /// Invalidates the settings panel renderer so the next redraw repaints fully.
     pub fn invalidate_settings(&mut self) {
         self.ui_bridge.invalidate_settings();
+    }
+
+    /// Returns `true` when the settings panel D3D11 texture is currently allocated.
+    #[must_use]
+    pub fn has_settings_texture(&self) -> bool {
+        self.ui_bridge.has_settings_texture()
     }
 
     /// Re-renders and uploads desktop control bars for all currently active windows.
