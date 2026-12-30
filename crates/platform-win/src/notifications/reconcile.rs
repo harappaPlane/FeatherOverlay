@@ -85,29 +85,31 @@ pub(crate) struct ReconcileState {
 impl ReconcileState {
     pub(crate) fn seeded(existing: &[UserNotification]) -> Self {
         Self {
-            tracker: NotificationTracker::seeded_ids(
-                existing.iter().filter_map(|item| item.Id().ok()),
-            ),
+            tracker: NotificationTracker::seeded_ids(existing.iter().filter_map(|item| {
+                item.Id()
+                    .inspect_err(|err| log::debug!("[notify] notification Id() failed: {err}"))
+                    .ok()
+            })),
             icon_cache: HashMap::new(),
         }
     }
 }
 
 /// Fetches the current OS toast notification list.
-pub(crate) fn fetch_list(listener: &UserNotificationListener) -> Option<Vec<UserNotification>> {
+pub(crate) fn fetch_list(
+    listener: &UserNotificationListener,
+) -> windows::core::Result<Vec<UserNotification>> {
     let list = listener
-        .GetNotificationsAsync(NotificationKinds::Toast)
-        .ok()?
-        .get()
-        .ok()?;
-    let count = list.Size().ok()?;
+        .GetNotificationsAsync(NotificationKinds::Toast)?
+        .get()?;
+    let count = list.Size()?;
     let mut out = Vec::with_capacity(usize::try_from(count).unwrap_or(0).min(64));
     for index in 0..count {
         if let Ok(notification) = list.GetAt(index) {
             out.push(notification);
         }
     }
-    Some(out)
+    Ok(out)
 }
 
 /// Reconciles current OS notifications against the seeded state and emits deltas.
@@ -119,9 +121,12 @@ pub(crate) fn reconcile(
     events_tx: &Sender<NotificationEvent>,
     stop: &AtomicBool,
 ) {
-    let Some(list) = fetch_list(listener) else {
-        log::debug!("[notify] GetNotificationsAsync failed during reconciliation");
-        return;
+    let list = match fetch_list(listener) {
+        Ok(list) => list,
+        Err(err) => {
+            log::debug!("[notify] GetNotificationsAsync failed during reconciliation: {err}");
+            return;
+        }
     };
     let current_filter = filter.load();
     let mut present_ids: HashSet<u32> = HashSet::with_capacity(list.len());

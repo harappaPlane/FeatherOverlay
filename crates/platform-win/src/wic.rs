@@ -14,65 +14,78 @@ pub(crate) fn decode_stream_rgba_pm(
     stream_ref: &IRandomAccessStreamReference,
     target_size: u32,
 ) -> Option<Vec<u8>> {
+    match decode_stream_rgba_pm_inner(stream_ref, target_size) {
+        Ok(pixels) => pixels,
+        Err(err) => {
+            log::debug!("[wic] stream decode failed: {err}");
+            None
+        }
+    }
+}
+
+fn decode_stream_rgba_pm_inner(
+    stream_ref: &IRandomAccessStreamReference,
+    target_size: u32,
+) -> windows::core::Result<Option<Vec<u8>>> {
     if target_size == 0 || target_size > MAX_WIC_TARGET_SIZE {
-        return None;
+        return Ok(None);
     }
-    let stream = stream_ref.OpenReadAsync().ok()?.get().ok()?;
-    let size = stream.Size().ok()?;
+    let stream = stream_ref.OpenReadAsync()?.get()?;
+    let size = stream.Size()?;
     if size == 0 || size > MAX_WIC_BYTES {
-        return None;
+        return Ok(None);
     }
-    let reader = DataReader::CreateDataReader(&stream).ok()?;
-    let required = u32::try_from(size).ok()?;
-    reader.LoadAsync(required).ok()?.get().ok()?;
-    let mut bytes = vec![0u8; usize::try_from(size).ok()?];
-    reader.ReadBytes(&mut bytes).ok()?;
-    decode_wic(&bytes, target_size)
+    let reader = DataReader::CreateDataReader(&stream)?;
+    let (Ok(required), Ok(byte_count)) = (u32::try_from(size), usize::try_from(size)) else {
+        return Ok(None);
+    };
+    reader.LoadAsync(required)?.get()?;
+    let mut bytes = vec![0u8; byte_count];
+    reader.ReadBytes(&mut bytes)?;
+    let Some(byte_len) = target_size
+        .checked_mul(target_size)
+        .and_then(|px| px.checked_mul(4))
+        .and_then(|len| usize::try_from(len).ok())
+    else {
+        return Ok(None);
+    };
+    decode_wic(&bytes, target_size, byte_len).map(Some)
 }
 
 /// Runs WIC decode -> scale -> `32bppPRGBA` conversion while `bytes` stays alive.
-fn decode_wic(bytes: &[u8], target_size: u32) -> Option<Vec<u8>> {
+fn decode_wic(bytes: &[u8], target_size: u32, byte_len: usize) -> windows::core::Result<Vec<u8>> {
     // SAFETY: all COM pointers are valid WinRT/WIC interfaces owned by locals;
     // `bytes` outlives the WIC stream/decoder borrow for the entire function.
     unsafe {
         let factory: IWICImagingFactory =
-            CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER).ok()?;
-        let wic_stream = factory.CreateStream().ok()?;
-        wic_stream.InitializeFromMemory(bytes).ok()?;
-        let decoder = factory
-            .CreateDecoderFromStream(
-                &wic_stream,
-                std::ptr::null(),
-                WICDecodeMetadataCacheOnDemand,
-            )
-            .ok()?;
-        let frame = decoder.GetFrame(0).ok()?;
-        let scaler: IWICBitmapScaler = factory.CreateBitmapScaler().ok()?;
-        scaler
-            .Initialize(
-                &frame,
-                target_size,
-                target_size,
-                WICBitmapInterpolationModeFant,
-            )
-            .ok()?;
-        let converter: IWICFormatConverter = factory.CreateFormatConverter().ok()?;
-        converter
-            .Initialize(
-                &scaler,
-                &GUID_WICPixelFormat32bppPRGBA,
-                WICBitmapDitherTypeNone,
-                None::<&IWICPalette>,
-                0.0,
-                WICBitmapPaletteTypeCustom,
-            )
-            .ok()?;
+            CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER)?;
+        let wic_stream = factory.CreateStream()?;
+        wic_stream.InitializeFromMemory(bytes)?;
+        let decoder = factory.CreateDecoderFromStream(
+            &wic_stream,
+            std::ptr::null(),
+            WICDecodeMetadataCacheOnDemand,
+        )?;
+        let frame = decoder.GetFrame(0)?;
+        let scaler: IWICBitmapScaler = factory.CreateBitmapScaler()?;
+        scaler.Initialize(
+            &frame,
+            target_size,
+            target_size,
+            WICBitmapInterpolationModeFant,
+        )?;
+        let converter: IWICFormatConverter = factory.CreateFormatConverter()?;
+        converter.Initialize(
+            &scaler,
+            &GUID_WICPixelFormat32bppPRGBA,
+            WICBitmapDitherTypeNone,
+            None::<&IWICPalette>,
+            0.0,
+            WICBitmapPaletteTypeCustom,
+        )?;
         let stride = target_size * 4;
-        let byte_len = usize::try_from(target_size * target_size * 4).ok()?;
         let mut out = vec![0u8; byte_len];
-        converter
-            .CopyPixels(std::ptr::null(), stride, &mut out)
-            .ok()?;
-        Some(out)
+        converter.CopyPixels(std::ptr::null(), stride, &mut out)?;
+        Ok(out)
     }
 }

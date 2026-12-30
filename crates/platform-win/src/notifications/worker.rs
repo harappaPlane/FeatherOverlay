@@ -41,9 +41,12 @@ pub(crate) fn run_worker(
     if !request_access(&listener, &stop, &cmd_rx) {
         return;
     }
-    let Some(existing) = reconcile::fetch_list(&listener) else {
-        log::warn!("[notify] failed to enumerate existing Windows notifications");
-        return;
+    let existing = match reconcile::fetch_list(&listener) {
+        Ok(existing) => existing,
+        Err(err) => {
+            log::warn!("[notify] failed to enumerate existing Windows notifications: {err}");
+            return;
+        }
     };
     let mut state = reconcile::ReconcileState::seeded(&existing);
 
@@ -139,7 +142,10 @@ fn request_access(
                 log::warn!("[notify] RequestAccessAsync ended with status {status:?}");
                 return false;
             }
-            _ => return false,
+            _ => {
+                log::warn!("[notify] RequestAccessAsync ended with unexpected status {status:?}");
+                return false;
+            }
         }
     }
     let access = match op.GetResults() {

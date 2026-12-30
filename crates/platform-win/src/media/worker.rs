@@ -31,12 +31,15 @@ pub(crate) fn run_worker(
     };
     let dirty = Arc::new(AtomicBool::new(true));
     let metadata_dirty = Arc::new(AtomicBool::new(true));
-    let Some(mut monitor) =
-        gsmtc::SessionMonitor::new(Arc::clone(&dirty), Arc::clone(&metadata_dirty))
-    else {
-        idle_until_stopped(&cmd_rx, &stop);
-        return;
-    };
+    let mut monitor =
+        match gsmtc::SessionMonitor::new(Arc::clone(&dirty), Arc::clone(&metadata_dirty)) {
+            Ok(monitor) => monitor,
+            Err(err) => {
+                log::warn!("[media] GSMTC session monitor unavailable: {err}");
+                idle_until_stopped(&cmd_rx, &stop);
+                return;
+            }
+        };
     let mut last_update: Option<SessionUpdate> = None;
     let mut generation = 0u64;
     let mut last_refresh: Option<Instant> = None;

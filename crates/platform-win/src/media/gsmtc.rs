@@ -33,11 +33,11 @@ pub(crate) struct SessionMonitor {
 }
 
 impl SessionMonitor {
-    pub(crate) fn new(dirty: Arc<AtomicBool>, metadata_dirty: Arc<AtomicBool>) -> Option<Self> {
-        let manager = GlobalSystemMediaTransportControlsSessionManager::RequestAsync()
-            .ok()?
-            .get()
-            .ok()?;
+    pub(crate) fn new(
+        dirty: Arc<AtomicBool>,
+        metadata_dirty: Arc<AtomicBool>,
+    ) -> windows::core::Result<Self> {
+        let manager = GlobalSystemMediaTransportControlsSessionManager::RequestAsync()?.get()?;
         let dirty_flag = Arc::clone(&dirty);
         let metadata_flag = Arc::clone(&metadata_dirty);
         let handler = TypedEventHandler::<
@@ -48,8 +48,8 @@ impl SessionMonitor {
             metadata_flag.store(true, Ordering::Release);
             Ok(())
         });
-        let manager_token = manager.CurrentSessionChanged(&handler).ok()?;
-        Some(Self {
+        let manager_token = manager.CurrentSessionChanged(&handler)?;
+        Ok(Self {
             manager,
             manager_token,
             dirty,
@@ -148,7 +148,13 @@ impl SessionMonitor {
 }
 
 fn load_media(session: &GlobalSystemMediaTransportControlsSession) -> Option<MediaCache> {
-    let props = session.TryGetMediaPropertiesAsync().ok()?.get().ok()?;
+    let props = match session.TryGetMediaPropertiesAsync().and_then(|op| op.get()) {
+        Ok(props) => props,
+        Err(err) => {
+            log::debug!("[media] TryGetMediaPropertiesAsync failed: {err}");
+            return None;
+        }
+    };
     let title = props
         .Title()
         .map(|value| value.to_string_lossy())
@@ -179,5 +185,11 @@ impl Drop for SessionMonitor {
 }
 
 fn run_bool(operation: windows::core::Result<IAsyncOperation<bool>>) -> bool {
-    operation.ok().and_then(|op| op.get().ok()).unwrap_or(false)
+    match operation.and_then(|op| op.get()) {
+        Ok(ok) => ok,
+        Err(err) => {
+            log::warn!("[media] GSMTC control command failed: {err}");
+            false
+        }
+    }
 }
