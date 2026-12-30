@@ -2,7 +2,7 @@ use crate::common;
 
 use common::palette_with;
 use common::wrist_support::{changed_in, changed_outside, clock, render_frame, snapshot};
-use domain::{DOCK_BUTTONS, WristButtonAction, WristView, button_px_rect};
+use domain::{DOCK_BUTTONS, WristButtonAction, button_px_rect};
 use ui_renderer::{DirtyRect, FontCache, WristRenderer};
 
 #[test]
@@ -17,7 +17,7 @@ fn wrist_add_button_shows_disabled_visual_at_max_window_limit_with_partial_dirty
 
     for theme in ["charcoal", "paper", "stone", "midnight"] {
         let palette = palette_with(theme, false, 1.0);
-        let mut snap = snapshot(WristView::Home, clock(12, 34));
+        let mut snap = snapshot(clock(12, 34));
         snap.can_add_window = true;
         let (enabled_frame, _) = render_frame(&mut renderer, &snap, &palette, &mut fonts);
 

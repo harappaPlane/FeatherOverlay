@@ -11,8 +11,8 @@ fn dock_icon(action: WristButtonAction) -> IconId {
         WristButtonAction::ToggleKeyboard => IconId::Keyboard,
         WristButtonAction::ResetPose => IconId::Recenter,
         WristButtonAction::ToggleMediaPlayer => IconId::Music,
-        WristButtonAction::ToggleQuickSettings => IconId::Settings,
-        _ => IconId::Plus,
+        WristButtonAction::ToggleSettings => IconId::Settings,
+        WristButtonAction::ToggleBatteryDetail => IconId::Plus,
     }
 }
 
@@ -41,6 +41,7 @@ pub(in super::super) fn draw_dock_button(
         WristButtonAction::ToggleDesktop => snap.desktop_visible,
         WristButtonAction::ToggleKeyboard => snap.keyboard_visible,
         WristButtonAction::ToggleMediaPlayer => snap.media_player_visible,
+        WristButtonAction::ToggleSettings => snap.settings_visible,
         _ => false,
     };
     let color = if active {
@@ -83,6 +84,7 @@ pub(in super::super) fn dock_visual_changed(
         WristButtonAction::ToggleMediaPlayer => {
             prev.media_player_visible != cur.media_player_visible
         }
+        WristButtonAction::ToggleSettings => prev.settings_visible != cur.settings_visible,
         _ => false,
     }
 }

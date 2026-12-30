@@ -1,15 +1,11 @@
 use crate::common;
-use common::foreground_support::{
-    bar_changed_in, bar_snapshot, present_battery, render_bar, render_wrist_fresh,
-};
+use common::foreground_support::{bar_changed_in, bar_snapshot, present_battery, render_bar};
 use common::frame_support::{changed_in as sat_changed_in, rect_has_visible as sat_has_visible};
 use common::palette_with;
-use common::wrist_support::{changed_in, clock, snapshot};
 use domain::{
     AppConfig, AppState, DeviceBattery, DeviceRole, Language, MAX_TRACKED_DEVICES, MonitorLayout,
-    MonitorRect, QUICK_SETTINGS_ROW_COUNT, QUICK_SETTINGS_ROW_HEIGHT, QUICK_SETTINGS_ROW_STRIDE,
-    QUICK_SETTINGS_ROW_Y_START, ThemePalette, WRIST_TOAST_VISIBLE_SLOTS, WristToast,
-    WristToastEntry, WristView, new_command_buffer,
+    MonitorRect, ThemePalette, WRIST_TOAST_VISIBLE_SLOTS, WristToast, WristToastEntry,
+    new_command_buffer,
 };
 use ui_renderer::{
     DesktopBarRenderSnapshot, FontCache, WristBatteryRenderSnapshot, WristBatteryRenderer,
@@ -177,27 +173,4 @@ fn desktop_bar_opacity_foreground_localizes_title_and_reflects_percent() {
         bar_changed_in(&p55, &ja, domain::OPACITY_SLIDER_HIT_PX) > 0,
         "opacity slider must differ between 55 and 100"
     );
-}
-#[test]
-fn quick_settings_back_and_all_row_labels_differ_between_languages() {
-    let palette = palette_with("charcoal", false, 1.0);
-    let mut fonts = FontCache::new();
-    let mut ja = snapshot(WristView::QuickSettings, clock(12, 34));
-    ja.language = Language::Ja;
-    let ja_frame = render_wrist_fresh(&ja, &palette, &mut fonts);
-    let mut en = ja;
-    en.language = Language::En;
-    let en_frame = render_wrist_fresh(&en, &palette, &mut fonts);
-    assert!(
-        changed_in(&ja_frame, &en_frame, (16, 10, 140, 60)) > 0,
-        "back button label must differ between Ja and En"
-    );
-    for row in 0..QUICK_SETTINGS_ROW_COUNT {
-        let y = QUICK_SETTINGS_ROW_Y_START + row as u32 * QUICK_SETTINGS_ROW_STRIDE;
-        let label_rect = (24, y, 210, QUICK_SETTINGS_ROW_HEIGHT);
-        assert!(
-            changed_in(&ja_frame, &en_frame, label_rect) > 0,
-            "quick settings row {row} left label must differ between Ja and En"
-        );
-    }
 }

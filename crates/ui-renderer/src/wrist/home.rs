@@ -36,8 +36,8 @@ pub(super) fn draw_clock(
         FontRole::UiRegular,
         22.0,
         date_text,
-        32.0,
-        36.0,
+        28.0,
+        42.0,
         date_color,
         None,
     );
@@ -45,10 +45,12 @@ pub(super) fn draw_clock(
     let (hh, mm) = text::format_hhmm(snap.clock);
     let digits_px = 92.0;
     let colon_px = 73.6;
+    let colon_margin = 3.0;
     let w_hh = fonts.measure_text(FontRole::ClockLight, digits_px, hh.as_str());
     let w_colon = fonts.measure_text(FontRole::ClockLight, colon_px, ":");
     let w_mm = fonts.measure_text(FontRole::ClockLight, digits_px, mm.as_str());
-    let x0 = 256.0 - (w_hh + w_colon + w_mm) * 0.5;
+    let total = w_hh + colon_margin + w_colon + colon_margin + w_mm;
+    let x0 = 256.0 - total * 0.5;
     let baseline = 178.0;
     let primary = palette.text_primary;
     let shadow = Some(palette.text_shadow);
@@ -67,8 +69,8 @@ pub(super) fn draw_clock(
         FontRole::ClockLight,
         colon_px,
         ":",
-        x0 + w_hh,
-        baseline,
+        x0 + w_hh + colon_margin,
+        baseline - 7.0,
         text::with_alpha(primary, 0.6),
         shadow,
     );
@@ -77,7 +79,7 @@ pub(super) fn draw_clock(
         FontRole::ClockLight,
         digits_px,
         mm.as_str(),
-        x0 + w_hh + w_colon,
+        x0 + w_hh + colon_margin * 2.0 + w_colon,
         baseline,
         primary,
         shadow,
@@ -101,21 +103,23 @@ pub(super) fn draw_hmd_battery(
         } else if hovered {
             palette.surface_hover
         } else {
-            text::with_alpha(palette.accent, 0.22)
+            text::with_alpha(palette.accent, 0.20)
         };
         surface.draw_pill(RectF::new(fx, fy, fw, fh), fill);
     }
     let bat = snap.batteries[0];
     if !bat.present {
         if snap.batteries[1..].iter().any(|b| b.present) {
-            surface.draw_circle(fx + 16.0, fy + 30.0, 6.0, palette.text_secondary);
+            let label = "--%";
+            let text_w = fonts.measure_text(FontRole::UiRegular, 18.0, label);
+            surface.draw_circle(fx + 14.0, fy + fh * 0.5, 5.0, palette.text_secondary);
             surface.draw_text(
                 fonts,
                 FontRole::UiRegular,
                 18.0,
-                "--%",
-                fx + 30.0,
-                fy + 37.0,
+                label,
+                fx + fw - 12.0 - text_w,
+                fy + 34.5,
                 palette.text_secondary,
                 None,
             );
@@ -126,37 +130,27 @@ pub(super) fn draw_hmd_battery(
     let pct = domain::normalize_battery(bat).1;
     let mut buf = StackStr::<8>::new();
     let pct_text = text::format_percent(pct, &mut buf);
+    let text_w = fonts.measure_text(FontRole::UiRegular, 18.0, pct_text);
+    let cy = fy + fh * 0.5;
+    surface.draw_circle(fx + 14.0, cy, 5.0, color);
     if bat.is_charging {
-        surface.draw_circle(fx + 12.0, fy + 30.0, 5.0, color);
         surface.draw_icon(
             IconId::Bolt,
-            fx + 19.0,
-            fy + 23.0,
-            14.0,
+            fx + 21.0,
+            cy - 7.5,
+            15.0,
             1.8,
             palette.charging,
         );
-        surface.draw_text(
-            fonts,
-            FontRole::UiRegular,
-            15.0,
-            pct_text,
-            fx + 34.0,
-            fy + 36.0,
-            palette.text_primary,
-            None,
-        );
-    } else {
-        surface.draw_circle(fx + 16.0, fy + 30.0, 6.0, color);
-        surface.draw_text(
-            fonts,
-            FontRole::UiRegular,
-            18.0,
-            pct_text,
-            fx + 30.0,
-            fy + 37.0,
-            palette.text_primary,
-            None,
-        );
     }
+    surface.draw_text(
+        fonts,
+        FontRole::UiRegular,
+        18.0,
+        pct_text,
+        fx + fw - 12.0 - text_w,
+        fy + 34.5,
+        palette.text_primary,
+        None,
+    );
 }

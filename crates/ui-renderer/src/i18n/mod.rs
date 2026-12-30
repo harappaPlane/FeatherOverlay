@@ -3,8 +3,13 @@ use std::sync::OnceLock;
 use domain::Language;
 use serde::Deserialize;
 
-const JA_JSON: &str = include_str!("../../../assets/locales/ja.json");
-const EN_JSON: &str = include_str!("../../../assets/locales/en.json");
+mod settings;
+mod settings_texts;
+
+pub use settings::SettingsStrings;
+
+const JA_JSON: &str = include_str!("../../../../assets/locales/ja.json");
+const EN_JSON: &str = include_str!("../../../../assets/locales/en.json");
 
 static JA: OnceLock<UiStrings> = OnceLock::new();
 static EN: OnceLock<UiStrings> = OnceLock::new();
@@ -47,6 +52,7 @@ pub struct UiStrings {
     pub time_now: String,
     pub time_min_suffix: String,
     pub time_hour_suffix: String,
+    pub settings: SettingsStrings,
 }
 
 impl UiStrings {
@@ -89,6 +95,7 @@ impl UiStrings {
             self.time_hour_suffix.as_str(),
         ];
         texts.extend(self.weekdays.iter().map(String::as_str));
+        texts.extend(self.settings.all_texts());
         texts
     }
 }

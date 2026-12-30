@@ -18,6 +18,7 @@ mod keyboard_render_tests;
 mod partial_redraw_walk_tests;
 mod render_diff_and_theme_contrast;
 mod render_smoke;
+mod settings_render_tests;
 mod wrist_add_limit_tests;
 mod wrist_and_bar_foreground_tests;
 mod wrist_audit_regressions;

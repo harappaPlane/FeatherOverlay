@@ -29,8 +29,8 @@ unsafe extern "system" fn mock_set_raw(
 }
 
 #[test]
-fn overlay_slot_mapping_covers_25_slots_and_rejects_out_of_range_window_ids() {
-    assert_eq!((OVERLAY_SLOT_COUNT, MAX_DESKTOP_WINDOWS), (25, 8));
+fn overlay_slot_mapping_covers_26_slots_and_rejects_out_of_range_window_ids() {
+    assert_eq!((OVERLAY_SLOT_COUNT, MAX_DESKTOP_WINDOWS), (26, 8));
     let mut seen = [false; OVERLAY_SLOT_COUNT];
     for wid in 0..MAX_DESKTOP_WINDOWS as u8 {
         let dt_idx = overlay_slot_index(OverlayId::Desktop(wid)).expect("Desktop slot");
@@ -45,6 +45,7 @@ fn overlay_slot_mapping_covers_25_slots_and_rejects_out_of_range_window_ids() {
     assert_eq!(overlay_slot_index(OverlayId::WristMedia), Some(18));
     assert_eq!(overlay_slot_index(OverlayId::WristBattery), Some(19));
     assert_eq!(overlay_slot_index(OverlayId::WristToast), Some(20));
+    assert_eq!(overlay_slot_index(OverlayId::Settings), Some(21));
     for bad in [8_u8, 9, 16, 127, u8::MAX] {
         assert_eq!(overlay_slot_index(OverlayId::Desktop(bad)), None);
         assert_eq!(overlay_slot_index(OverlayId::DesktopBar(bad)), None);
@@ -52,7 +53,7 @@ fn overlay_slot_mapping_covers_25_slots_and_rejects_out_of_range_window_ids() {
 }
 
 #[test]
-fn premultiplied_overlay_flags_apply_to_all_desktop_bars_keyboard_and_wrist_only() {
+fn premultiplied_overlay_flags_apply_to_all_desktop_bars_keyboard_wrist_and_settings_only() {
     for wid in 0..MAX_DESKTOP_WINDOWS as u8 {
         assert!(!is_premultiplied_overlay(OverlayId::Desktop(wid)));
         assert!(is_premultiplied_overlay(OverlayId::DesktopBar(wid)));
@@ -62,6 +63,7 @@ fn premultiplied_overlay_flags_apply_to_all_desktop_bars_keyboard_and_wrist_only
     assert!(is_premultiplied_overlay(OverlayId::WristMedia));
     assert!(is_premultiplied_overlay(OverlayId::WristBattery));
     assert!(is_premultiplied_overlay(OverlayId::WristToast));
+    assert!(is_premultiplied_overlay(OverlayId::Settings));
     for bad in [8_u8, 15, u8::MAX] {
         assert!(!is_premultiplied_overlay(OverlayId::Desktop(bad)));
         assert!(!is_premultiplied_overlay(OverlayId::DesktopBar(bad)));
