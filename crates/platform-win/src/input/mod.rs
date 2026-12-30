@@ -1,3 +1,4 @@
+mod async_queue;
 pub mod async_sender;
 pub mod builder;
 pub mod emergency;
@@ -27,6 +28,7 @@ pub use locks::poll_keyboard_lock_states;
 pub struct WinInputSender {
     tracker: InputTracker,
     batch: InputBatch,
+    skip_drop_release: bool,
 }
 
 impl WinInputSender {
@@ -34,6 +36,11 @@ impl WinInputSender {
     #[must_use]
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Controls whether [`Drop`] skips its OS stuck-input release fallback.
+    pub(crate) fn set_skip_drop_release(&mut self, skip: bool) {
+        self.skip_drop_release = skip;
     }
 
     /// Returns a read-only view of the active stuck-input tracker.
@@ -191,6 +198,9 @@ where
 
 impl Drop for WinInputSender {
     fn drop(&mut self) {
+        if self.skip_drop_release {
+            return;
+        }
         if let Err(err) = self.release_all_stuck_inputs() {
             log::error!("[input] failed to release stuck inputs on drop: {err}");
         }

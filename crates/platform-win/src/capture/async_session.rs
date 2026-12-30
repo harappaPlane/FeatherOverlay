@@ -7,9 +7,13 @@ use crate::capture::hub_types::HubSession;
 use crate::error::PlatformResult;
 
 type StarterJob = Box<dyn FnOnce() + Send>;
+struct QueuedJob {
+    run: StarterJob,
+    failed: Arc<AtomicBool>,
+}
 
 struct StarterState {
-    queue: VecDeque<StarterJob>,
+    queue: VecDeque<QueuedJob>,
     in_flight: bool,
     shutdown: bool,
 }
@@ -20,6 +24,28 @@ fn lock_unpoisoned<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 
 fn wait_unpoisoned<'a, T>(cvar: &Condvar, guard: MutexGuard<'a, T>) -> MutexGuard<'a, T> {
     cvar.wait(guard).unwrap_or_else(PoisonError::into_inner)
+}
+type StarterShared = Arc<(Mutex<StarterState>, Condvar)>;
+
+struct WorkerExitGuard<'a> {
+    shared: &'a StarterShared,
+    in_flight_failed: Option<Arc<AtomicBool>>,
+}
+
+impl Drop for WorkerExitGuard<'_> {
+    fn drop(&mut self) {
+        let (lock, cvar) = &**self.shared;
+        let mut state = lock_unpoisoned(lock);
+        if let Some(failed) = self.in_flight_failed.take() {
+            failed.store(true, Ordering::Release);
+        }
+        state.in_flight = false;
+        state.shutdown = true;
+        for pending in state.queue.drain(..) {
+            pending.failed.store(true, Ordering::Release);
+        }
+        cvar.notify_all();
+    }
 }
 
 /// Handle to a capture session initialized asynchronously on [`SessionStarter`].
@@ -99,7 +125,17 @@ impl SessionStarter {
         let handle = thread::Builder::new()
             .name("wgc-session-starter".to_owned())
             .spawn(move || {
-                let _com = crate::com::init_com_mta();
+                let mut exit_guard = WorkerExitGuard {
+                    shared: &worker_shared,
+                    in_flight_failed: None,
+                };
+                let _com = match crate::com::init_com_mta() {
+                    Ok(guard) => guard,
+                    Err(err) => {
+                        log::error!("[wgc] wgc-session-starter COM init failed: {err}");
+                        return;
+                    }
+                };
                 let (lock, cvar) = &*worker_shared;
                 loop {
                     let job = {
@@ -114,7 +150,9 @@ impl SessionStarter {
                             break;
                         }
                     };
-                    job();
+                    exit_guard.in_flight_failed = Some(Arc::clone(&job.failed));
+                    (job.run)();
+                    exit_guard.in_flight_failed = None;
                     let mut state = lock_unpoisoned(lock);
                     state.in_flight = false;
                     if state.queue.is_empty() {
@@ -165,10 +203,14 @@ impl SessionStarter {
             }
         });
 
+        let failed_job = Arc::clone(&failed);
         let (lock, cvar) = &*self.shared;
         let mut state = lock_unpoisoned(lock);
         if !state.shutdown {
-            state.queue.push_back(job);
+            state.queue.push_back(QueuedJob {
+                run: job,
+                failed: failed_job,
+            });
             cvar.notify_one();
         } else {
             failed.store(true, Ordering::Release);
@@ -199,8 +241,10 @@ impl Drop for SessionStarter {
             state.shutdown = true;
             cvar.notify_all();
         }
-        if let Some(handle) = self.worker.take() {
-            let _ = handle.join();
+        if let Some(handle) = self.worker.take()
+            && handle.join().is_err()
+        {
+            log::error!("[wgc] wgc-session-starter worker thread panicked");
         }
     }
 }
