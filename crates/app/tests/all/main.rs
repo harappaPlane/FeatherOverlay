@@ -15,6 +15,7 @@ mod recovery_and_shutdown_tests;
 mod runtime_cli_tests;
 mod runtime_control_and_topology_tests;
 mod runtime_paths_tests;
+mod settings_persistence_and_bridge_tests;
 mod theme_audit_regressions;
 mod theme_cycle_and_recovery_tests;
 mod theme_loader_and_watcher;

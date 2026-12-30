@@ -1,6 +1,6 @@
 use std::time::Instant;
 
-use domain::{BatteryAlertTracker, new_command_buffer};
+use domain::{BatteryAlertTracker, ThemePalette, new_command_buffer};
 use platform_win::init_com_mta;
 use vr_openvr::{BatteryPoller, VrEventAction};
 
@@ -60,10 +60,12 @@ pub fn run(opts: CliOptions) -> Result<(), AppError> {
     let mut input_err_streak: u64 = 0;
     let mut ui_rebuild_backoff = recovery::UiRebuildBackoff::new();
     let mut last_notif_gen: Option<u64> = None;
+    let mut last_theme_gen;
 
     {
         let bundle = config_watcher.load_bundle();
         sync_notification_filter(&res, &bundle, &mut last_notif_gen);
+        last_theme_gen = bundle.theme_generation;
     }
 
     loop {
@@ -94,10 +96,16 @@ pub fn run(opts: CliOptions) -> Result<(), AppError> {
                 break;
             }
         }
+        let preview_palette = if bundle.theme_generation != last_theme_gen {
+            bundle.palette
+        } else {
+            ThemePalette::resolve(&bundle.active_theme_spec, &state.effective_config().ui)
+        };
+        last_theme_gen = bundle.theme_generation;
         sync_theme_if_changed(
             &mut res,
             &mut state,
-            bundle.palette,
+            preview_palette,
             bundle.theme_generation,
         );
         res.capture_hub.recycle_delayed_releases(frame_index);
@@ -122,6 +130,7 @@ pub fn run(opts: CliOptions) -> Result<(), AppError> {
             &mut pending_toasts,
             &mut pending_os_removals,
         );
+        state.sync_settings_counts(bundle.theme_swatches.len(), bundle.blocked_apps.len());
         let poll = FramePollInput::new(now_ms, dt_secs, batteries);
         let (Some(clock_key), vr_input_ns, domain_ns) = poll_input_and_tick(
             &mut res,

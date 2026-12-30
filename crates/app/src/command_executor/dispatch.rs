@@ -183,7 +183,8 @@ impl CommandExecutor {
                 ctx.config_watcher.request_save(cfg);
             }
             AppCommand::CycleTheme => {
-                ctx.config_watcher
+                let _ = ctx
+                    .config_watcher
                     .cycle_theme(*ctx.state.effective_config());
             }
             AppCommand::TriggerHaptic { hand, kind } => {
@@ -191,6 +192,11 @@ impl CommandExecutor {
             }
             AppCommand::DismissOsNotification { os_id } => {
                 ctx.notification_service.dismiss(os_id);
+            }
+            AppCommand::RedrawSettings => self.redraw_settings(ctx),
+            AppCommand::SelectTheme { index } => self.select_theme(ctx, index),
+            AppCommand::UnblockNotificationApp { index } => {
+                self.unblock_notification_app(ctx, index)
             }
         }
     }

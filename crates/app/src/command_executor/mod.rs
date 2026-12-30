@@ -3,6 +3,7 @@ mod execute;
 mod haptics;
 mod log_helpers;
 mod satellites;
+mod settings;
 
 pub use haptics::haptic_pulse;
 
@@ -78,6 +79,11 @@ impl CommandExecutor {
     pub fn redraw_keyboard_for_theme(&mut self, d3d: &D3dContext, overlays: &OverlayManager) {
         self.ui_bridge
             .render_and_upload_keyboard_full(d3d, overlays);
+    }
+
+    /// Invalidates the settings panel renderer so the next redraw repaints fully.
+    pub fn invalidate_settings(&mut self) {
+        self.ui_bridge.invalidate_settings();
     }
 
     /// Re-renders and uploads desktop control bars for all currently active windows.

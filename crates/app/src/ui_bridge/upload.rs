@@ -6,8 +6,8 @@ use windows::Win32::Graphics::Direct3D11::ID3D11Texture2D;
 
 use super::{UiBridge, rgba_pm_to_bgra_region};
 
-/// Fixed deterministic submission order for all 13 CPU-rendered UI overlays.
-pub(super) const UI_SUBMIT_ORDER: [OverlayId; 13] = [
+/// Fixed deterministic submission order for all 14 CPU-rendered UI overlays.
+pub(super) const UI_SUBMIT_ORDER: [OverlayId; 14] = [
     OverlayId::Keyboard,
     OverlayId::Wrist,
     OverlayId::WristMedia,
@@ -21,6 +21,7 @@ pub(super) const UI_SUBMIT_ORDER: [OverlayId; 13] = [
     OverlayId::DesktopBar(5),
     OverlayId::DesktopBar(6),
     OverlayId::DesktopBar(7),
+    OverlayId::Settings,
 ];
 
 /// Returns the unique single-bit mask identifying a UI overlay inside a batched GPU submit.
@@ -33,6 +34,7 @@ pub const fn ui_submit_bit(id: OverlayId) -> Option<u32> {
         OverlayId::WristBattery => 3,
         OverlayId::WristToast => 4,
         OverlayId::DesktopBar(wid) if (wid as usize) < MAX_DESKTOP_WINDOWS => 5 + wid as u32,
+        OverlayId::Settings => 13,
         _ => return None,
     };
     Some(1u32 << shift)
@@ -90,6 +92,7 @@ impl UiBridge {
                 .desktop_bar_textures
                 .get(usize::from(wid))
                 .and_then(Option::as_ref),
+            OverlayId::Settings => self.settings_texture.as_ref(),
             _ => None,
         }
     }
