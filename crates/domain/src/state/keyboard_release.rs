@@ -24,6 +24,7 @@ impl KeyboardState {
         layout_kind: KeyboardLayoutKind,
         out: &mut CommandBuffer,
     ) {
+        self.clear_repeat();
         let was_shift = self.is_shift_active();
         let held_oneshot = [
             self.shift.state == StickyState::OneShot && self.shift.held_by.is_some(),
@@ -72,6 +73,7 @@ impl KeyboardState {
         redraw: bool,
         out: &mut CommandBuffer,
     ) {
+        self.clear_repeat();
         let was_shift = self.is_shift_active();
         let prev_hovered = [self.hovered_keys[0].take(), self.hovered_keys[1].take()];
         let mut redrawn = [None::<u8>; 8];

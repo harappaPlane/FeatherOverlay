@@ -16,6 +16,7 @@ pub mod keyboard;
 mod keyboard_locks;
 mod keyboard_mods;
 mod keyboard_release;
+mod keyboard_repeat;
 mod keyboard_step;
 mod keyboard_types;
 mod lifecycle;

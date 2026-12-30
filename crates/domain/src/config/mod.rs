@@ -123,6 +123,9 @@ pub struct KeyboardConfig {
     pub width_meters: f32,
     pub tilt_degrees: f32,
     pub haptics_intensity: f32,
+    pub repeat_enabled: bool,
+    pub repeat_delay_ms: u64,
+    pub repeat_interval_ms: u64,
 }
 
 impl Default for KeyboardConfig {
@@ -133,6 +136,9 @@ impl Default for KeyboardConfig {
             width_meters: 0.8,
             tilt_degrees: 25.0,
             haptics_intensity: 0.60,
+            repeat_enabled: true,
+            repeat_delay_ms: 400,
+            repeat_interval_ms: 50,
         }
     }
 }

@@ -87,6 +87,7 @@ pub enum HapticKind {
     HoverTick,
     KeyboardHoverTick,
     KeyPress,
+    KeyRepeat,
     ButtonConfirm,
     Notification,
 }

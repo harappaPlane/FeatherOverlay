@@ -106,6 +106,9 @@ impl AppState {
         }
         let prev = self.config;
         self.config = *cfg;
+        if !cfg.keyboard.repeat_enabled {
+            self.keyboard.clear_repeat();
+        }
         if let InteractionMode::Grabbing {
             target,
             scale: Some(_),

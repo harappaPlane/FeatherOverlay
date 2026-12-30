@@ -95,6 +95,9 @@ pub(super) fn step_keyboard_hands(
                     state
                         .keyboard
                         .press_key_for_hand(hand, key_def, layout_kind, out);
+                    state
+                        .keyboard
+                        .arm_repeat(hand, key_def, input.now_ms, &state.config.keyboard);
                     emit_keyboard_haptic(state, hand, HapticKind::KeyPress, out);
                 }
             }
@@ -103,6 +106,18 @@ pub(super) fn step_keyboard_hands(
         let ctrl = state.controller(input, hand);
         let (origin, dir) = state.controller_ray_for(hand, ctrl);
         lasers[hi] = math::compute_laser_visual(origin, dir, hmd_pos, Some(hit));
+    }
+
+    if kb_ready {
+        if let Some(rep_hand) =
+            state
+                .keyboard
+                .tick_repeat(input.now_ms, &state.config.keyboard, out)
+        {
+            emit_keyboard_haptic(state, rep_hand, HapticKind::KeyRepeat, out);
+        }
+    } else {
+        state.keyboard.clear_repeat();
     }
 
     (lasers, kb_active)

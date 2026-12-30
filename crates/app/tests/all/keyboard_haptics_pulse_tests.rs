@@ -1,10 +1,11 @@
 use app::haptic_pulse;
 use domain::{AppConfig, AppState, HapticKind, MonitorLayout};
 
-const ALL_KINDS: [HapticKind; 5] = [
+const ALL_KINDS: [HapticKind; 6] = [
     HapticKind::HoverTick,
     HapticKind::KeyboardHoverTick,
     HapticKind::KeyPress,
+    HapticKind::KeyRepeat,
     HapticKind::ButtonConfirm,
     HapticKind::Notification,
 ];
@@ -39,18 +40,22 @@ fn keyboard_haptics_scale_with_keyboard_intensity_only() {
     let base = state_with(0.10, 0.80, 0.30);
     let hover = amplitude(HapticKind::KeyboardHoverTick, &base);
     let press = amplitude(HapticKind::KeyPress, &base);
+    let repeat = amplitude(HapticKind::KeyRepeat, &base);
     assert!(hover > 0.0, "keyboard hover tick must fire when enabled");
     assert!(press > 0.0, "key press must fire when enabled");
+    assert!(repeat > 0.0, "key repeat must fire when enabled");
 
     // Raising `input.haptics_intensity` must not affect keyboard pulse kinds.
     let input_high = state_with(0.95, 0.80, 0.30);
     assert_eq!(amplitude(HapticKind::KeyboardHoverTick, &input_high), hover);
     assert_eq!(amplitude(HapticKind::KeyPress, &input_high), press);
+    assert_eq!(amplitude(HapticKind::KeyRepeat, &input_high), repeat);
 
-    // Raising `keyboard.haptics_intensity` must increase both keyboard pulses.
+    // Raising `keyboard.haptics_intensity` must increase all keyboard pulses.
     let keyboard_high = state_with(0.10, 1.0, 0.30);
     assert!(amplitude(HapticKind::KeyboardHoverTick, &keyboard_high) > hover);
     assert!(amplitude(HapticKind::KeyPress, &keyboard_high) > press);
+    assert!(amplitude(HapticKind::KeyRepeat, &keyboard_high) > repeat);
 }
 
 #[test]
@@ -58,6 +63,7 @@ fn keyboard_haptics_are_suppressed_at_zero_even_with_input_active() {
     let state = state_with(0.90, 0.0, 0.90);
     assert_eq!(amplitude(HapticKind::KeyboardHoverTick, &state), 0.0);
     assert_eq!(amplitude(HapticKind::KeyPress, &state), 0.0);
+    assert_eq!(amplitude(HapticKind::KeyRepeat, &state), 0.0);
 
     // Other pulse families remain active, confirming only keyboard haptics are muted.
     assert!(amplitude(HapticKind::HoverTick, &state) > 0.0);
