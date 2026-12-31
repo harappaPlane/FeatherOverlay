@@ -46,10 +46,11 @@ pub use math::RayHit;
 pub use monitor::{MonitorLayout, MonitorRect};
 pub use pointer_filter::PointerFilter;
 pub use settings::{
-    ALL_SETTINGS_CATEGORIES, ControlKind, SETTINGS_ASPECT_RATIO, SETTINGS_CARD_PAD_X,
-    SETTINGS_CARD_PAD_Y, SETTINGS_CARD_RADIUS, SETTINGS_CARD_TITLE_HEIGHT, SETTINGS_CLOSE_HIT_RECT,
-    SETTINGS_CLOSE_VISUAL_RECT, SETTINGS_CONTENT_PAD_BOTTOM, SETTINGS_CONTENT_PAD_TOP,
-    SETTINGS_CONTENT_PAD_X, SETTINGS_CONTENT_VIEWPORT, SETTINGS_CONTENT_WIDTH, SETTINGS_CONTENT_X,
+    ALL_SETTINGS_CATEGORIES, ControlKind, SETTINGS_ASPECT_RATIO, SETTINGS_CARD_INNER_WIDTH,
+    SETTINGS_CARD_INNER_X, SETTINGS_CARD_PAD_X, SETTINGS_CARD_PAD_Y, SETTINGS_CARD_RADIUS,
+    SETTINGS_CARD_TITLE_HEIGHT, SETTINGS_CLOSE_HIT_RECT, SETTINGS_CLOSE_VISUAL_RECT,
+    SETTINGS_CONTENT_PAD_BOTTOM, SETTINGS_CONTENT_PAD_TOP, SETTINGS_CONTENT_PAD_X,
+    SETTINGS_CONTENT_VIEWPORT, SETTINGS_CONTENT_WIDTH, SETTINGS_CONTENT_X,
     SETTINGS_DEFAULT_WIDTH_METERS, SETTINGS_FOOTER_HEIGHT, SETTINGS_GAP_Y_RANGE,
     SETTINGS_GRAB_HIT_RECT, SETTINGS_GRAB_VISUAL_RECT, SETTINGS_GROUP_GAP, SETTINGS_HEADER_HEIGHT,
     SETTINGS_MAIN_RADIUS_PX, SETTINGS_MAIN_RECT, SETTINGS_MAX_WIDTH_METERS,
@@ -59,16 +60,17 @@ pub use settings::{
     SETTINGS_SPAWN_DISTANCE_METERS, SETTINGS_TEX_HEIGHT, SETTINGS_TEX_WIDTH,
     SETTINGS_THEME_TILE_HEIGHT, SETTINGS_TILE_GAP, SettingChangeFlags, SettingFooterKind,
     SettingGroupDef, SettingGroupKind, SettingId, SettingsCategory, SettingsHitTarget,
-    SettingsRect, SettingsState, apply_initial_monitor, apply_setting_segment,
-    apply_setting_slider, apply_setting_toggle, blocked_app_unblock_rect, category_content_height,
-    category_groups, category_reset_button_rect, group_card_height, group_footer_visible,
-    group_tiles_top, hit_test_settings, is_setting_disabled, is_settings_opaque_uv,
-    max_scroll_offset, monitor_grid_metrics, monitor_tile_rect, reset_category, segment_group_rect,
-    segment_option_rect, set_grab_max_distance, set_grab_min_distance, set_trigger_press,
-    set_trigger_release, set_wrist_hide_angle, set_wrist_show_angle, setting_control_kind,
-    setting_row_rect, setting_value_ratio, sidebar_category_rect, slider_hit_rect,
-    slider_ratio_from_uv, slider_row_rect_in_viewport, slider_track_rect, switch_rect,
-    theme_grid_metrics, theme_tile_rect, visit_category_layout,
+    SettingsRect, SettingsState, UI_TRIGGER_HYSTERESIS_GAP, UI_TRIGGER_PRESS_MAX,
+    UI_TRIGGER_PRESS_MIN, UI_TRIGGER_RELEASE_MAX, UI_TRIGGER_RELEASE_MIN, apply_initial_monitor,
+    apply_setting_segment, apply_setting_slider, apply_setting_toggle, blocked_app_unblock_rect,
+    category_content_height, category_groups, category_reset_button_rect, group_card_height,
+    group_footer_visible, group_tiles_top, hit_test_settings, is_setting_disabled,
+    is_settings_opaque_uv, max_scroll_offset, monitor_grid_metrics, monitor_tile_rect,
+    reset_category, segment_group_rect, segment_option_rect, set_grab_max_distance,
+    set_grab_min_distance, set_trigger_press, set_trigger_release, set_wrist_hide_angle,
+    set_wrist_show_angle, setting_control_kind, setting_row_rect, setting_value_ratio,
+    sidebar_category_rect, slider_hit_rect, slider_ratio_from_uv, slider_row_rect_in_viewport,
+    slider_track_rect, switch_rect, theme_grid_metrics, theme_tile_rect, visit_category_layout,
 };
 pub use state::{AppState, DesktopWindowState, GrabScaleState, InteractionMode};
 pub use theme::{

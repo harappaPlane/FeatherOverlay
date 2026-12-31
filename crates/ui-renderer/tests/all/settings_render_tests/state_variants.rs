@@ -53,40 +53,6 @@ fn reduce_transparency_disables_panel_opacity_and_adds_footer_note() {
 }
 
 #[test]
-fn wrist_disabled_renders_warning_footer_inside_content() {
-    let palette = palette_with("charcoal", false, 1.0);
-    let mut renderer = SettingsRenderer::new();
-    let mut fonts = FontCache::new();
-    let swatches = builtin_swatches!();
-    let blocked: Vec<String> = Vec::new();
-    let mut state = make_state(SettingsCategory::Wrist, Language::Ja, &monitors(1));
-    let (enabled, _) = render_settings!(
-        &mut renderer,
-        &mut state,
-        &swatches,
-        &blocked,
-        &palette,
-        &mut fonts
-    );
-    let card = group_rect(&state, SettingsCategory::Wrist, 0, 4, 1, 0);
-    let footer = as_u32_rect(footer_rect(card));
-
-    state.config.wrist.enabled = false;
-    let (disabled, _) = render_settings!(
-        &mut renderer,
-        &mut state,
-        &swatches,
-        &blocked,
-        &palette,
-        &mut fonts
-    );
-    assert!(
-        changed_in(&enabled, &disabled, footer) > 0,
-        "warning footer"
-    );
-}
-
-#[test]
 fn keyboard_repeat_disabled_grays_delay_interval_and_interval_text_updates() {
     let palette = palette_with("charcoal", false, 1.0);
     let mut renderer = SettingsRenderer::new();

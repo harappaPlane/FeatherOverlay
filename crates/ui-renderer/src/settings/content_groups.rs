@@ -1,7 +1,7 @@
 use domain::{
-    SETTINGS_CARD_PAD_X, SETTINGS_CARD_PAD_Y, SETTINGS_CARD_RADIUS, SettingFooterKind,
-    SettingGroupDef, SettingGroupKind, SettingId, SettingsRect, ThemePalette, group_footer_visible,
-    group_tiles_top, is_setting_disabled, setting_row_rect,
+    SETTINGS_CARD_PAD_X, SETTINGS_CARD_PAD_Y, SETTINGS_CARD_RADIUS, SettingGroupDef,
+    SettingGroupKind, SettingId, SettingsRect, ThemePalette, group_footer_visible, group_tiles_top,
+    is_setting_disabled, setting_row_rect,
 };
 
 use crate::i18n::UiStrings;
@@ -54,7 +54,7 @@ pub(super) fn draw_group(
     if let Some(footer) = group.footer
         && group_footer_visible(Some(footer), &snap.config)
     {
-        draw_footer(p, fonts, palette, strings, footer, rect);
+        draw_footer(p, fonts, palette, strings, rect);
     }
 }
 
@@ -104,25 +104,15 @@ fn draw_footer(
     fonts: &mut FontCache,
     palette: &ThemePalette,
     strings: &UiStrings,
-    kind: SettingFooterKind,
     rect: SettingsRect,
 ) {
-    let (text, color) = match kind {
-        SettingFooterKind::ReduceTransparencyNote => (
-            &strings.settings.reduce_transparency_note,
-            palette.text_secondary,
-        ),
-        SettingFooterKind::WristDisabledWarning => {
-            (&strings.settings.wrist_disabled_warning, palette.warning)
-        }
-    };
     p.text(
         fonts,
         FontRole::UiRegular,
         12.0,
-        text,
+        &strings.settings.reduce_transparency_note,
         rect.x + 4.0,
         rect.y + rect.h + 18.0,
-        color,
+        palette.text_secondary,
     );
 }

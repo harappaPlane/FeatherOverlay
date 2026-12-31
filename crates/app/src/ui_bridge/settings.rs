@@ -13,6 +13,53 @@ impl UiBridge {
             .render(snap, &palette, &mut self.fonts)
     }
 
+    /// Renders the settings panel and delegates upload handling to `upload`.
+    ///
+    /// Returns `true` when there was nothing to upload or `upload` succeeded.
+    pub fn render_settings_with_uploader<F>(
+        &mut self,
+        snap: &SettingsSnapshot<'_>,
+        preview_palette: ThemePalette,
+        mut upload: F,
+    ) -> bool
+    where
+        F: FnMut(RenderOutput<'_>) -> bool,
+    {
+        let out = self
+            .settings_renderer
+            .render(snap, &preview_palette, &mut self.fonts);
+        if out.dirty.is_empty() && !self.settings_upload_failed {
+            return true;
+        }
+        if upload(out) {
+            self.settings_upload_failed = false;
+            true
+        } else {
+            self.settings_renderer.invalidate();
+            self.settings_upload_failed = true;
+            false
+        }
+    }
+
+    /// Marks the settings upload as failed, forcing a full repaint on the next attempt.
+    pub fn mark_settings_upload_failed(&mut self) {
+        self.settings_upload_failed = true;
+        self.settings_renderer.invalidate();
+        self.clear_pending_submit(OverlayId::Settings);
+    }
+
+    /// Returns `true` when the latest settings render/upload attempt failed.
+    #[must_use]
+    pub const fn settings_upload_failed(&self) -> bool {
+        self.settings_upload_failed
+    }
+
+    /// Returns `true` when the settings texture is missing or a previous upload failed.
+    #[must_use]
+    pub fn settings_needs_retry(&self) -> bool {
+        self.settings_texture.is_none() || self.settings_upload_failed
+    }
+
     /// Renders the settings panel with `preview_palette` and uploads the dirty region.
     ///
     /// Returns `true` when the texture exists and the render was cached or uploaded,
@@ -34,8 +81,7 @@ impl UiBridge {
                 Err(err) => {
                     log::error!("[overlay] create_bgra8_texture(Settings) failed: {err}");
                     self.settings_texture = None;
-                    self.settings_renderer.invalidate();
-                    self.clear_pending_submit(OverlayId::Settings);
+                    self.mark_settings_upload_failed();
                     return false;
                 }
             }
@@ -45,13 +91,18 @@ impl UiBridge {
             fonts,
             settings_renderer,
             settings_texture,
+            settings_upload_failed,
             defer_gpu_submit,
             pending_submit_mask,
             ..
         } = self;
         let out = settings_renderer.render(snap, &preview_palette, fonts);
         if out.dirty.is_empty() {
-            return true;
+            if !*settings_upload_failed {
+                return true;
+            }
+            settings_renderer.invalidate();
+            return false;
         }
         let Some(tex) = settings_texture.as_ref() else {
             return false;
@@ -62,7 +113,7 @@ impl UiBridge {
             }
             None
         } else {
-            defer_gpu_submit.then_some(pending_submit_mask)
+            defer_gpu_submit.then(|| &mut *pending_submit_mask)
         };
         let ok = Self::upload_output(
             scratch_bgra,
@@ -73,15 +124,22 @@ impl UiBridge {
             out,
             mask,
         );
-        if created && !ok {
-            if let Err(err) = overlays.clear_texture(OverlayId::Settings) {
-                log::warn!("[overlay] clear_texture(Settings) failed: {err}");
+        if !ok {
+            if let Some(bit) = super::ui_submit_bit(OverlayId::Settings) {
+                *pending_submit_mask &= !bit;
             }
-            settings_texture.take();
             settings_renderer.invalidate();
+            *settings_upload_failed = true;
+            if created {
+                if let Err(err) = overlays.clear_texture(OverlayId::Settings) {
+                    log::warn!("[overlay] clear_texture(Settings) failed: {err}");
+                }
+                settings_texture.take();
+            }
             return false;
         }
-        ok
+        *settings_upload_failed = false;
+        true
     }
 
     /// Returns `true` when the settings panel D3D11 texture is currently allocated.
@@ -93,6 +151,7 @@ impl UiBridge {
     /// Releases the settings D3D11 texture and clears its deferred submit state.
     pub(super) fn release_settings_texture(&mut self) {
         self.settings_texture = None;
+        self.settings_upload_failed = false;
         self.settings_renderer.invalidate();
         self.clear_pending_submit(OverlayId::Settings);
     }

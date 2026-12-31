@@ -93,7 +93,6 @@ pub(super) fn setting_label(id: SettingId, s: &SettingsStrings) -> &str {
         KeyboardRepeatEnabled => &s.setting_keyboard_repeat_enabled,
         KeyboardRepeatDelayMs => &s.setting_keyboard_repeat_delay_ms,
         KeyboardRepeatIntervalMs => &s.setting_keyboard_repeat_interval_ms,
-        WristEnabled => &s.setting_wrist_enabled,
         WristHand => &s.setting_wrist_hand,
         WristWidthMeters => &s.setting_wrist_width_meters,
         WristMediaPlayerVisible => &s.setting_wrist_media_player_visible,

@@ -60,7 +60,9 @@ impl CommandExecutor {
             &snap,
             preview_palette,
         ) {
-            log::warn!("[overlay] settings panel render/upload failed; retrying");
+            log::warn!(
+                "[overlay] settings panel render/upload failed; retry scheduled via backoff"
+            );
         }
     }
 

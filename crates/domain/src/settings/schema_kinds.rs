@@ -1,6 +1,9 @@
 use crate::config::{AppConfig, Language};
 use crate::types::{Hand, KeyboardLayoutKind, KeyboardSize as KeyboardSizePreset};
 
+use super::clamp::{
+    UI_TRIGGER_PRESS_MAX, UI_TRIGGER_PRESS_MIN, UI_TRIGGER_RELEASE_MAX, UI_TRIGGER_RELEASE_MIN,
+};
 use super::schema::{ControlKind, SettingId};
 
 const fn slider(min: f32, max: f32, step: f32) -> ControlKind {
@@ -18,8 +21,8 @@ pub const fn setting_control_kind(id: SettingId) -> ControlKind {
         DisplayDiagonalMeters => slider(0.2, 10.0, 0.05),
         DisplayOpacity => slider(0.1, 1.0, 0.01),
         DisplayShowLaserBeam => ControlKind::Switch,
-        InputTriggerPress => slider(0.5, 0.99, 0.01),
-        InputTriggerRelease => slider(0.1, 0.94, 0.01),
+        InputTriggerPress => slider(UI_TRIGGER_PRESS_MIN, UI_TRIGGER_PRESS_MAX, 0.01),
+        InputTriggerRelease => slider(UI_TRIGGER_RELEASE_MIN, UI_TRIGGER_RELEASE_MAX, 0.01),
         InputDoubleClickWindowMs => slider(50.0, 800.0, 10.0),
         InputDoubleClickSnapRadiusPx => slider(0.0, 50.0, 1.0),
         InputScrollSensitivity => slider(0.1, 10.0, 0.1),
@@ -43,7 +46,6 @@ pub const fn setting_control_kind(id: SettingId) -> ControlKind {
         KeyboardRepeatEnabled => ControlKind::Switch,
         KeyboardRepeatDelayMs => slider(100.0, 2000.0, 25.0),
         KeyboardRepeatIntervalMs => slider(20.0, 500.0, 5.0),
-        WristEnabled => ControlKind::Switch,
         WristHand => ControlKind::Segment { count: 2 },
         WristWidthMeters => slider(0.05, 0.40, 0.01),
         WristMediaPlayerVisible => ControlKind::Switch,
@@ -122,7 +124,6 @@ pub fn setting_value_ratio(id: SettingId, cfg: &AppConfig) -> f32 {
         KeyboardRepeatEnabled => return f32::from(k.repeat_enabled),
         KeyboardRepeatDelayMs => k.repeat_delay_ms as f32,
         KeyboardRepeatIntervalMs => k.repeat_interval_ms as f32,
-        WristEnabled => return f32::from(w.enabled),
         WristHand => return if w.hand == Hand::Right { 1.0 } else { 0.0 },
         WristWidthMeters => w.width_meters,
         WristMediaPlayerVisible => return f32::from(w.media_player_visible),

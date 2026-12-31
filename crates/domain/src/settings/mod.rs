@@ -14,22 +14,24 @@ pub use apply::{
     apply_setting_toggle,
 };
 pub use clamp::{
-    set_grab_max_distance, set_grab_min_distance, set_trigger_press, set_trigger_release,
-    set_wrist_hide_angle, set_wrist_show_angle,
+    UI_TRIGGER_HYSTERESIS_GAP, UI_TRIGGER_PRESS_MAX, UI_TRIGGER_PRESS_MIN, UI_TRIGGER_RELEASE_MAX,
+    UI_TRIGGER_RELEASE_MIN, set_grab_max_distance, set_grab_min_distance, set_trigger_press,
+    set_trigger_release, set_wrist_hide_angle, set_wrist_show_angle,
 };
 pub use hit_test::{
     SettingsHitTarget, hit_test_settings, is_settings_opaque_uv, slider_ratio_from_uv,
 };
 pub use layout::{
-    SETTINGS_CARD_PAD_X, SETTINGS_CARD_PAD_Y, SETTINGS_CARD_RADIUS, SETTINGS_CARD_TITLE_HEIGHT,
-    SETTINGS_CONTENT_PAD_BOTTOM, SETTINGS_CONTENT_PAD_TOP, SETTINGS_CONTENT_PAD_X,
-    SETTINGS_CONTENT_VIEWPORT, SETTINGS_CONTENT_WIDTH, SETTINGS_CONTENT_X, SETTINGS_FOOTER_HEIGHT,
-    SETTINGS_GROUP_GAP, SETTINGS_MONITOR_TILE_HEIGHT, SETTINGS_RESET_BTN_HEIGHT,
-    SETTINGS_RESET_BUTTON_WIDTH, SETTINGS_ROW_HEIGHT, SETTINGS_SEGMENT_GAP, SETTINGS_SEGMENT_WIDTH,
-    SETTINGS_SLIDER_WIDTH, SETTINGS_THEME_TILE_HEIGHT, SETTINGS_TILE_GAP, SettingsRect,
-    blocked_app_unblock_rect, group_tiles_top, monitor_grid_metrics, monitor_tile_rect,
-    segment_group_rect, segment_option_rect, setting_row_rect, sidebar_category_rect,
-    slider_hit_rect, slider_track_rect, switch_rect, theme_grid_metrics, theme_tile_rect,
+    SETTINGS_CARD_INNER_WIDTH, SETTINGS_CARD_INNER_X, SETTINGS_CARD_PAD_X, SETTINGS_CARD_PAD_Y,
+    SETTINGS_CARD_RADIUS, SETTINGS_CARD_TITLE_HEIGHT, SETTINGS_CONTENT_PAD_BOTTOM,
+    SETTINGS_CONTENT_PAD_TOP, SETTINGS_CONTENT_PAD_X, SETTINGS_CONTENT_VIEWPORT,
+    SETTINGS_CONTENT_WIDTH, SETTINGS_CONTENT_X, SETTINGS_FOOTER_HEIGHT, SETTINGS_GROUP_GAP,
+    SETTINGS_MONITOR_TILE_HEIGHT, SETTINGS_RESET_BTN_HEIGHT, SETTINGS_RESET_BUTTON_WIDTH,
+    SETTINGS_ROW_HEIGHT, SETTINGS_SEGMENT_GAP, SETTINGS_SEGMENT_WIDTH, SETTINGS_SLIDER_WIDTH,
+    SETTINGS_THEME_TILE_HEIGHT, SETTINGS_TILE_GAP, SettingsRect, blocked_app_unblock_rect,
+    group_tiles_top, monitor_grid_metrics, monitor_tile_rect, segment_group_rect,
+    segment_option_rect, setting_row_rect, sidebar_category_rect, slider_hit_rect,
+    slider_track_rect, switch_rect, theme_grid_metrics, theme_tile_rect,
 };
 pub use layout_groups::{
     category_content_height, category_reset_button_rect, group_card_height, group_footer_visible,

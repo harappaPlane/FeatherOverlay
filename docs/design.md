@@ -637,14 +637,14 @@ pub struct KeyDef {
   - `crates/domain/src/settings/` は `Copy` 値のみを保持（`visible`, `pose`, `width_meters`, `active_category`, `scroll_offset`, `hovered_item`, `active_slider`, `theme_count`, `blocked_apps_count`, `monitor_count`）。`domain::tick` 内でのヒープ確保は 0 回を維持。
   - 動的文字列・色情報（`theme_names`, `theme_swatches: &[(name, panel_rgb, accent_rgb)]`, `blocked_apps`, 接続モニター解像度配列）はレンダリング専用の `SettingsSnapshot` として `ui-renderer` / `app` 側で受け渡し、`AppCommand::SelectTheme { index }` / `AppCommand::UnblockNotificationApp { index }` / `AppCommand::RedrawSettings` / `AppCommand::SaveConfigAsync` のインデックス駆動コマンドで連携。
 - **固有 UI コンポーネントと連動ルール**:
-  - **テーマピッカー**: `themes.toml` から動的生成。各カードに `ThemeSpec.panel_bg` RGB と `ThemeSpec.accent` RGB の 2 トーン円形スウォッチ（`28×28`、1px 白半透明枠）を自動描画。画像アセット不要でカスタムテーマを追加可能。
+  - **テーマピッカー**: `themes.toml` から動的生成。各カードに `ThemeSpec.panel_bg` RGB と `ThemeSpec.accent` RGB の 2 トーン円形スウォッチ（`28×28`、1px 枠）を自動描画。カード内左右 `20px` パディング（`SETTINGS_CARD_INNER_X = 272`, `SETTINGS_CARD_INNER_WIDTH = 704`）を他設定行と統一。画像アセット不要でカスタムテーマを追加可能。
   - **`reduce_transparency` と `panel_opacity`**: `reduce_transparency == true` のとき実効アルファが `REDUCE_TRANSPARENCY_MIN_ALPHA (224)` 以上にクランプされるため、`panel_opacity` 行を半透明グレーアウトして操作無効化し、グループフッターに理由を表示。
-  - **初期モニター（`display.initial_monitor`）**: 接続モニター（`1..=8`, `MAX_MONITORS = 8`）を折り返しタイルグリッドで配置（1〜3 台: 3 列、4〜8 台: 4 列 × 2 行、横スクロールなし）。各タイルに番号・解像度・プライマリドットを表示。
+  - **初期モニター（`display.initial_monitor`）**: 接続モニター（`1..=8`, `MAX_MONITORS = 8`）を折り返しタイルグリッドで配置（1〜3 台: 3 列、4〜8 台: 4 列 × 2 行、横スクロールなし、カード内左右 `20px` パディング統一）。各タイルに番号・解像度・プライマリドットを表示。
   - **キーボードリピート**: `repeat_enabled == false` のときは `repeat_delay_ms` と `repeat_interval_ms` をグレーアウト無効化。`repeat_interval_ms` は ms と秒間回数（例：`50ms（20回/秒）` / `50 ms (20/s)`）を併記。
-  - **手首無効時の警告**: `wrist.enabled == false` のときはグループフッターに警告色で注記を表示。`wrist.offset_{x,y,z}`・`wrist.rotation_{x,y,z}_deg` は UI に露出しない（保存時は既存値を維持、カテゴリ初期化時のみデフォルトへリセット）。
+  - **UI 除外項目（手首オフセット／回転・`wrist.enabled`）**: `wrist.offset_{x,y,z}`・`wrist.rotation_{x,y,z}_deg`・`wrist.enabled` は UI に露出しない（`wrist.enabled` を OFF にすると歯車ボタンが消え VR 内から復帰できなくなるため。`config.toml` では変更可能で、保存時は既存値を維持しカテゴリ初期化時のみデフォルトへリセット）。
   - **ブロック済み通知アプリ（`[notifications].blocked_apps`）**: 一覧表示と `×` 解除のみ（新規追加は通知カードのブロック導線から行う）。
   - **相互依存不変条件の自動クランプ（`domain::settings::clamp`）**:
-    - `trigger_release_threshold <= trigger_press_threshold - 0.05`（どちらのスライダーを動かしても反対側を自動クランプ）
+    - `trigger_release_threshold <= trigger_press_threshold - 0.05`（どちらのスライダーを動かしても反対側を自動クランプ。UI スライダー範囲は操作不能防止のため `press: 0.50..=0.90`, `release: 0.10..=0.85` に制限する一方、`config.toml` / `AppConfig::validate()` は引き続き `press: 0.50..=0.99`, `release: 0.10..=0.94` を許容し、パネルを開いただけや無関係設定の変更では `> 0.90` の値を書き換えない）
     - `grab_min_distance < grab_max_distance`（最低 `0.1m` 差を確保、または反対側を自動クランプ）
     - `wrist.hide_angle_deg >= wrist.show_angle_deg + 5.0`
 - **フォントサブセット更新**:

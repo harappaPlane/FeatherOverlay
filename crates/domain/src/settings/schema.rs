@@ -55,7 +55,6 @@ pub enum SettingId {
     KeyboardRepeatEnabled,
     KeyboardRepeatDelayMs,
     KeyboardRepeatIntervalMs,
-    WristEnabled,
     WristHand,
     WristWidthMeters,
     WristMediaPlayerVisible,
@@ -81,7 +80,6 @@ pub enum ControlKind {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SettingFooterKind {
     ReduceTransparencyNote,
-    WristDisabledWarning,
 }
 
 /// Body content variant of a settings group card.

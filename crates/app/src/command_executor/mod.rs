@@ -93,6 +93,12 @@ impl CommandExecutor {
         self.ui_bridge.has_settings_texture()
     }
 
+    /// Returns `true` when the settings panel texture is missing or its upload failed.
+    #[must_use]
+    pub fn settings_needs_retry(&self) -> bool {
+        self.ui_bridge.settings_needs_retry()
+    }
+
     /// Re-renders and uploads desktop control bars for all currently active windows.
     pub fn redraw_all_desktop_bars(
         &mut self,

@@ -186,14 +186,19 @@ pub(super) fn poll_monitors_and_recover(
             }
         }
     } else if state.settings.visible
-        && !res.executor.has_settings_texture()
+        && res.executor.settings_needs_retry()
         && ui_rebuild_backoff.should_attempt(now_ms)
     {
         state.settings.dirty = true;
         if ui_rebuild_backoff.record_failure(now_ms) {
-            log::warn!("[overlay] settings texture missing; retrying creation");
+            log::warn!("[overlay] settings texture/upload failed; retrying");
         }
         active = true;
+    }
+    if !res.executor.needs_ui_texture_rebuild()
+        && (!state.settings.visible || !res.executor.settings_needs_retry())
+    {
+        ui_rebuild_backoff.reset();
     }
     active
 }

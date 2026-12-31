@@ -69,14 +69,21 @@ impl UiBridge {
         }
         d3d.flush();
         let mut submitted = 0usize;
+        let mut settings_submit_failed = false;
         for id in UI_SUBMIT_ORDER {
             if let Some(bit) = ui_submit_bit(id)
                 && (mask & bit) != 0
                 && let Some(tex) = self.texture_for_overlay(id)
             {
-                let _ = Self::submit_texture(overlays, id, tex);
+                let ok = Self::submit_texture(overlays, id, tex);
+                if !ok && id == OverlayId::Settings {
+                    settings_submit_failed = true;
+                }
                 submitted += 1;
             }
+        }
+        if settings_submit_failed {
+            self.mark_settings_upload_failed();
         }
         submitted
     }

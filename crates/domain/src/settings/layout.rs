@@ -33,6 +33,8 @@ pub const SETTINGS_RESET_BTN_HEIGHT: f32 = 44.0;
 pub const SETTINGS_CONTENT_PAD_TOP: f32 = 20.0;
 pub const SETTINGS_CONTENT_PAD_BOTTOM: f32 = 20.0;
 pub const SETTINGS_CARD_PAD_X: f32 = 20.0;
+pub const SETTINGS_CARD_INNER_X: f32 = SETTINGS_CONTENT_X + SETTINGS_CARD_PAD_X;
+pub const SETTINGS_CARD_INNER_WIDTH: f32 = SETTINGS_CONTENT_WIDTH - 2.0 * SETTINGS_CARD_PAD_X;
 pub const SETTINGS_CARD_PAD_Y: f32 = 14.0;
 pub const SETTINGS_CARD_TITLE_HEIGHT: f32 = 44.0;
 pub const SETTINGS_TILE_GAP: f32 = 12.0;
@@ -46,7 +48,7 @@ pub const SETTINGS_SLIDER_WIDTH: f32 = 280.0;
 
 fn grid_tile_width(cols: usize) -> f32 {
     let cols = cols.max(1) as f32;
-    (SETTINGS_CONTENT_WIDTH - (cols - 1.0) * SETTINGS_TILE_GAP) / cols
+    (SETTINGS_CARD_INNER_WIDTH - (cols - 1.0) * SETTINGS_TILE_GAP) / cols
 }
 
 #[must_use]
@@ -76,7 +78,7 @@ pub fn theme_tile_rect(index: usize, top_y: f32) -> SettingsRect {
     let row = index / 3;
     let step = SETTINGS_THEME_TILE_HEIGHT + SETTINGS_TILE_GAP;
     SettingsRect {
-        x: SETTINGS_CONTENT_X + col as f32 * (tile_w + SETTINGS_TILE_GAP),
+        x: SETTINGS_CARD_INNER_X + col as f32 * (tile_w + SETTINGS_TILE_GAP),
         y: top_y + row as f32 * step,
         w: tile_w,
         h: SETTINGS_THEME_TILE_HEIGHT,
@@ -96,7 +98,7 @@ pub fn monitor_tile_rect(index: usize, monitor_count: usize, top_y: f32) -> Sett
     let row = index / cols;
     let step = SETTINGS_MONITOR_TILE_HEIGHT + SETTINGS_TILE_GAP;
     SettingsRect {
-        x: SETTINGS_CONTENT_X + col as f32 * (tile_w + SETTINGS_TILE_GAP),
+        x: SETTINGS_CARD_INNER_X + col as f32 * (tile_w + SETTINGS_TILE_GAP),
         y: top_y + row as f32 * step,
         w: tile_w,
         h: SETTINGS_MONITOR_TILE_HEIGHT,

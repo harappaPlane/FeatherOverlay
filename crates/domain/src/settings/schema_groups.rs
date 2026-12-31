@@ -74,7 +74,6 @@ static KEYBOARD_GROUPS: [SettingGroupDef; 2] = [
 ];
 
 const WRIST_IDS: &[SettingId] = &[
-    WristEnabled,
     WristHand,
     WristWidthMeters,
     WristMediaPlayerVisible,
@@ -82,10 +81,7 @@ const WRIST_IDS: &[SettingId] = &[
     WristHideAngleDeg,
     WristBatteryPollSec,
 ];
-static WRIST_GROUPS: [SettingGroupDef; 1] = [group(
-    SettingGroupKind::Settings(WRIST_IDS),
-    Some(SettingFooterKind::WristDisabledWarning),
-)];
+static WRIST_GROUPS: [SettingGroupDef; 1] = [group(SettingGroupKind::Settings(WRIST_IDS), None)];
 
 const NOTIFICATION_IDS: &[SettingId] = &[NotificationsEnabled, NotificationsHapticsIntensity];
 static NOTIFICATION_GROUPS: [SettingGroupDef; 2] = [

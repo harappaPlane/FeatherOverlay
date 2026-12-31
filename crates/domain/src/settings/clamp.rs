@@ -1,5 +1,11 @@
 use crate::config::AppConfig;
 
+pub const UI_TRIGGER_PRESS_MIN: f32 = 0.50;
+pub const UI_TRIGGER_PRESS_MAX: f32 = 0.90;
+pub const UI_TRIGGER_RELEASE_MIN: f32 = 0.10;
+pub const UI_TRIGGER_RELEASE_MAX: f32 = 0.85;
+pub const UI_TRIGGER_HYSTERESIS_GAP: f32 = 0.05;
+
 fn differs(a: f32, b: f32) -> bool {
     (a - b).abs() > 1e-5
 }
@@ -11,10 +17,11 @@ pub fn set_trigger_press(cfg: &mut AppConfig, v: f32) -> bool {
     }
     let old_press = cfg.input.trigger_press_threshold;
     let old_release = cfg.input.trigger_release_threshold;
-    let press = v.clamp(0.50, 0.99);
+    let press = v.clamp(UI_TRIGGER_PRESS_MIN, UI_TRIGGER_PRESS_MAX);
     cfg.input.trigger_press_threshold = press;
-    if cfg.input.trigger_release_threshold > press - 0.05 {
-        cfg.input.trigger_release_threshold = (press - 0.05).max(0.10);
+    if cfg.input.trigger_release_threshold > press - UI_TRIGGER_HYSTERESIS_GAP {
+        cfg.input.trigger_release_threshold =
+            (press - UI_TRIGGER_HYSTERESIS_GAP).max(UI_TRIGGER_RELEASE_MIN);
     }
     differs(old_press, cfg.input.trigger_press_threshold)
         || differs(old_release, cfg.input.trigger_release_threshold)
@@ -27,12 +34,16 @@ pub fn set_trigger_release(cfg: &mut AppConfig, v: f32) -> bool {
     }
     let old_press = cfg.input.trigger_press_threshold;
     let old_release = cfg.input.trigger_release_threshold;
-    cfg.input.trigger_release_threshold = v.clamp(0.10, 0.94);
-    if cfg.input.trigger_release_threshold > cfg.input.trigger_press_threshold - 0.05 {
-        let press = (cfg.input.trigger_release_threshold + 0.05).min(0.99);
+    cfg.input.trigger_release_threshold = v.clamp(UI_TRIGGER_RELEASE_MIN, UI_TRIGGER_RELEASE_MAX);
+    if cfg.input.trigger_release_threshold
+        > cfg.input.trigger_press_threshold - UI_TRIGGER_HYSTERESIS_GAP
+    {
+        let press = (cfg.input.trigger_release_threshold + UI_TRIGGER_HYSTERESIS_GAP)
+            .min(UI_TRIGGER_PRESS_MAX);
         cfg.input.trigger_press_threshold = press;
-        if cfg.input.trigger_release_threshold > press - 0.05 {
-            cfg.input.trigger_release_threshold = (press - 0.05).clamp(0.10, 0.94);
+        if cfg.input.trigger_release_threshold > press - UI_TRIGGER_HYSTERESIS_GAP {
+            cfg.input.trigger_release_threshold = (press - UI_TRIGGER_HYSTERESIS_GAP)
+                .clamp(UI_TRIGGER_RELEASE_MIN, UI_TRIGGER_RELEASE_MAX);
         }
     }
     differs(old_press, cfg.input.trigger_press_threshold)

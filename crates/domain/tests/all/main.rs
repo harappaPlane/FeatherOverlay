@@ -95,6 +95,7 @@ mod settings_interaction_tests;
 mod settings_live_preview_tests;
 mod settings_ornament_and_grab_tests;
 mod settings_schema_tests;
+mod settings_trigger_safety_tests;
 mod state_grab;
 mod state_interaction_regressions;
 mod state_keyboard;

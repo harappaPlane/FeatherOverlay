@@ -88,10 +88,6 @@ pub fn apply_setting_toggle(id: SettingId, cfg: &mut AppConfig) -> SettingChange
             cfg.keyboard.repeat_enabled = !cfg.keyboard.repeat_enabled;
             true
         }
-        SettingId::WristEnabled => {
-            cfg.wrist.enabled = !cfg.wrist.enabled;
-            true
-        }
         SettingId::WristMediaPlayerVisible => {
             cfg.wrist.media_player_visible = !cfg.wrist.media_player_visible;
             true
@@ -112,7 +108,7 @@ pub fn apply_setting_toggle(id: SettingId, cfg: &mut AppConfig) -> SettingChange
     match id {
         SettingId::UiReduceTransparency => flags.bars_dirty = true,
         SettingId::KeyboardRepeatEnabled => flags.repeat_clear = true,
-        SettingId::WristEnabled | SettingId::WristMediaPlayerVisible => flags.wrist_dirty = true,
+        SettingId::WristMediaPlayerVisible => flags.wrist_dirty = true,
         _ => {}
     }
     flags

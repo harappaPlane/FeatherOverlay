@@ -41,7 +41,6 @@ pub fn group_card_height(
 pub fn group_footer_visible(footer: Option<SettingFooterKind>, cfg: &AppConfig) -> bool {
     match footer {
         Some(SettingFooterKind::ReduceTransparencyNote) => cfg.ui.reduce_transparency,
-        Some(SettingFooterKind::WristDisabledWarning) => !cfg.wrist.enabled,
         None => false,
     }
 }

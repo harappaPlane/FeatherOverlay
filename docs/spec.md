@@ -94,13 +94,13 @@ XSOverlay に代表される既存のデスクトップ閲覧ツールの代替�
   - 2 ペイン構成（左サイドバーに `config.toml` と 1 対 1 対応する 7 カテゴリ：`ui` 外観 / `display` 表示 / `input` 入力 / `keyboard` キーボード / `wrist` 手首 / `notifications` 通知 / `performance` パフォーマンス、右ペインにスクロール可能な Grouped Inset List カード）。
   - 既存の VR UI と統一した**透過 OpenVR クワッド（backdrop-filter ぼかしなし・ドロップシャドウなし）**、`1px` ヘアラインボーダー＋上下ガラスエッジハイライト、モノクロ細線アイコン（`stroke-width ~1.7`）＋単一テーマ `accent` 色＋アクティブドット（虹色スクワークルは不使用）。UI フォントはプロジェクト同梱の `IBM Plex Sans JP` を使用。
 - **表示対象・特別ルール**:
-  - 全 7 セクション（約 42 項目）＋ `[notifications].blocked_apps`（VR 上では一覧確認と `×` ブロック解除のみ。保存時は既存一覧を必ず保持）。
-  - **手首オフセット／回転（`wrist.offset_{x,y,z}`, `wrist.rotation_{x,y,z}_deg`）は UI から除外**: VR 内で手首を直接掴んで調整できるため非表示（既存値は保存時に維持し、カテゴリ初期化時のみデフォルトへリセット）。
-  - **テーマ選択**: `themes.toml`（`RuntimeBundle::theme_names`）から動的列挙。画像アセット不要でカスタムテーマにも対応できるよう、`ThemeSpec.panel_bg`（RGB）と `ThemeSpec.accent`（RGB）から 2 トーン円形スウォッチを自動生成。
+  - 全 7 セクション（約 41 項目：`wrist.enabled` は UI 非表示）＋ `[notifications].blocked_apps`（VR 上では一覧確認と `×` ブロック解除のみ。保存時は既存一覧を必ず保持）。
+  - **手首オフセット／回転（`wrist.offset_{x,y,z}`, `wrist.rotation_{x,y,z}_deg`）および `wrist.enabled` は UI から除外**: オフセット／回転は VR 内で手首を直接掴んで調整でき、`wrist.enabled` はオフにすると設定を開く歯車ボタンごと消えるため非表示（いずれも `config.toml` では引き続き編集可能。保存時は既存値を維持し、カテゴリ初期化時のみデフォルトへリセット）。
+  - **テーマ選択**: `themes.toml`（`RuntimeBundle::theme_names`）から動的列挙。画像アセット不要でカスタムテーマにも対応できるよう、`ThemeSpec.panel_bg`（RGB）と `ThemeSpec.accent`（RGB）から 2 トーン円形スウォッチを自動生成（カード内左右 `20px` 余白）。
   - **透明度を下げる vs パネル不透明度**: `reduce_transparency = true` のときは `panel_bg` の実効アルファが `REDUCE_TRANSPARENCY_MIN_ALPHA (224 / 約88%)` 以上へクランプされ光沢が半減するため、`panel_opacity` スライダーを薄表示（無効化）しフッター注記で説明。
-  - **初期モニター（`display.initial_monitor`）**: 接続モニター（`1..=8`, `MAX_MONITORS = 8`）を折り返しタイルグリッドで表示（1〜3 台は 3 列、4〜8 台は 4 列 × 2 行、横スクロールなし。解像度とプライマリ印を表示）。
+  - **初期モニター（`display.initial_monitor`）**: 接続モニター（`1..=8`, `MAX_MONITORS = 8`）を折り返しタイルグリッドで表示（1〜3 台は 3 列、4〜8 台は 4 列 × 2 行、横スクロールなし、カード内左右 `20px` 余白。解像度とプライマリ印を表示）。
   - **キーボードリピート（`[keyboard]`）**: `repeat_enabled`（既定 `true`）、`repeat_delay_ms`（既定 `400`, `100..=2000`）、`repeat_interval_ms`（既定 `50`, `20..=500`）を収録。`repeat_enabled = false` 時は delay / interval を薄表示（無効化）し、`repeat_interval_ms` は `50ms（20回/秒）` のように速度感を併記。
-  - **手首無効時の警告**: `wrist.enabled = false` のときはグループフッターに警告注記を表示。
+  - **トリガーしきい値の UI 安全上限**: 引き切れないコントローラーで操作不能になることを防ぐため、設定パネル UI のスライダー上限は `trigger_press_threshold: 0.50..=0.90`、`trigger_release_threshold: 0.10..=0.85` に制限（`config.toml` / `AppConfig::validate()` 側は引き続き `0.50..=0.99` / `0.10..=0.94` を許容。`0.90` 超の既存値はパネルを開いただけ／無関係設定の変更では書き換えない）。
 - **コントロール操作と永続化**:
   - 数値は**スライダー主体（`- / +` ボタンなし）**、真偽値はスイッチ、離散列挙はセグメントコントロール。
   - ドラッグ中は即時ライブプレビューし、解放／確定時にサイレントで `SaveConfigAsync` → `atomic_write_config_with_blocked` による原子的自動保存を実行（**右上の「保存済み」バッジは出さない**）。

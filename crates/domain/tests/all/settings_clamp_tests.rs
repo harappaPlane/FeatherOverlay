@@ -1,5 +1,6 @@
 use domain::settings::{
-    SettingsCategory, reset_category, set_grab_max_distance, set_grab_min_distance,
+    SettingId, SettingsCategory, UI_TRIGGER_PRESS_MAX, UI_TRIGGER_RELEASE_MAX,
+    apply_setting_slider, reset_category, set_grab_max_distance, set_grab_min_distance,
     set_trigger_press, set_trigger_release, set_wrist_hide_angle, set_wrist_show_angle,
 };
 use domain::{AppConfig, Language, WristConfig};
@@ -9,8 +10,8 @@ fn assert_trigger_invariant(cfg: &AppConfig) {
     let i = &cfg.input;
     assert!(i.trigger_press_threshold.is_finite());
     assert!(i.trigger_release_threshold.is_finite());
-    assert!((0.50..=0.99).contains(&i.trigger_press_threshold));
-    assert!((0.10..=0.94).contains(&i.trigger_release_threshold));
+    assert!((0.50..=UI_TRIGGER_PRESS_MAX).contains(&i.trigger_press_threshold));
+    assert!((0.10..=UI_TRIGGER_RELEASE_MAX).contains(&i.trigger_release_threshold));
     assert!(i.trigger_release_threshold <= i.trigger_press_threshold - 0.05 + 1e-5);
 }
 
@@ -41,9 +42,9 @@ fn trigger_threshold_clamps_preserve_mutual_invariant() {
     assert_trigger_invariant(&cfg);
 
     let mut cfg = AppConfig::default();
-    set_trigger_release(&mut cfg, 0.94);
-    assert!((cfg.input.trigger_release_threshold - 0.94).abs() < 1e-6);
-    assert!((cfg.input.trigger_press_threshold - 0.99).abs() < 1e-6);
+    set_trigger_release(&mut cfg, 0.85);
+    assert!((cfg.input.trigger_release_threshold - 0.85).abs() < 1e-6);
+    assert!((cfg.input.trigger_press_threshold - 0.90).abs() < 1e-6);
     assert_trigger_invariant(&cfg);
 
     for v in [
@@ -63,6 +64,26 @@ fn trigger_threshold_clamps_preserve_mutual_invariant() {
         set_trigger_release(&mut release_cfg, v);
         assert_trigger_invariant(&release_cfg);
     }
+}
+
+#[test]
+fn trigger_release_slider_right_edge_caps_press_at_0_90_and_preserves_high_config_values() {
+    let mut cfg = AppConfig::default();
+    let flags = apply_setting_slider(SettingId::InputTriggerRelease, 1.0, &mut cfg);
+    assert!(flags.changed);
+    assert!(cfg.input.trigger_press_threshold <= 0.90 + 1e-5);
+    assert!(cfg.input.trigger_release_threshold <= 0.85 + 1e-5);
+    assert!(cfg.input.trigger_release_threshold <= cfg.input.trigger_press_threshold - 0.05 + 1e-5);
+    assert_trigger_invariant(&cfg);
+
+    let mut high = AppConfig::default();
+    high.input.trigger_press_threshold = 0.95;
+    high.input.trigger_release_threshold = 0.60;
+    assert!(high.validate().is_ok());
+    let flags = apply_setting_slider(SettingId::UiBorderStrength, 0.75, &mut high);
+    assert!(flags.changed);
+    assert!((high.input.trigger_press_threshold - 0.95).abs() < 1e-6);
+    assert!((high.input.trigger_release_threshold - 0.60).abs() < 1e-6);
 }
 
 #[test]
