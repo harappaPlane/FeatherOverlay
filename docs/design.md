@@ -632,7 +632,7 @@ pub struct KeyDef {
     - 各カテゴリ末尾に「初期値に戻す（カテゴリ単位）」ボタン（`danger` カラーテキスト）。
     - 右上「保存済み」バッジは**描画しない**（スライダー解放／確定時にサイレント自動保存）。
 - **空間配置・操作**:
-  - 初回表示時は HMD 正面 `1.2m`、横幅 `0.90m`（`width_meters = 0.90`）でスポーン。
+  - 表示時は毎回 HMD 正面 `1.2m` へスポーン（初期横幅 `0.90m`、`width_meters` はセッション内で維持）。
   - デスクトップ／キーボードと同様にグラブ移動およびスケーリングに対応（右下角に控えめなリサイズグリップ曲線 cues を描画）。
 - **ゼロアロケーション境界（Functional Core / Imperative Shell）**:
   - `crates/domain/src/settings/` は `Copy` 値のみを保持（`visible`, `pose`, `width_meters`, `active_category`, `scroll_offset`, `hovered_item`, `active_slider`, `theme_count`, `blocked_apps_count`, `monitor_count`）。`domain::tick` 内でのヒープ確保は 0 回を維持。
