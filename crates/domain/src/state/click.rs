@@ -24,7 +24,7 @@ impl AppState {
         else {
             return LaserVisual::default();
         };
-        let ctrl = *self.controller(input, hand);
+        let ctrl = input.controller(hand);
         let target_valid = match target {
             OverlayId::Desktop(id) => {
                 self.desktop_visible && self.window(id).is_some_and(|w| !w.locked)
@@ -32,7 +32,7 @@ impl AppState {
             OverlayId::Keyboard => self.is_desktop_visible() && self.keyboard_visible,
             _ => false,
         };
-        let grab_override = self.grab_rising(hand, &ctrl) && target_valid;
+        let grab_override = self.hands.grab_rising(hand, ctrl) && target_valid;
         let released = !ctrl.valid
             || !ctrl.actions_sampled
             || !ctrl.trigger_value.is_finite()
@@ -46,7 +46,7 @@ impl AppState {
                 self.keyboard
                     .release_key_for_hand(hand, self.config.keyboard.layout, out);
             }
-            self.start_grab(hand, target, &ctrl, out);
+            self.start_grab(hand, target, ctrl, out);
             return LaserVisual::default();
         }
         if released {
@@ -71,9 +71,9 @@ impl AppState {
             return LaserVisual::default();
         }
 
-        let (origin, dir) = self.controller_ray_for(hand, &ctrl);
+        let (origin, dir) = self.hands.controller_ray_for(hand, ctrl);
         let hmd_pos = Vec3::from(input.hmd_pose.translation);
-        let hit = self.raycast_overlay(hand, &ctrl, target);
+        let hit = self.raycast_overlay(hand, ctrl, target);
         if let OverlayId::Desktop(id) = target {
             if let (Some(h), Some(mon_idx)) = (hit, self.window(id).map(|w| w.monitor_idx)) {
                 self.pointer.step_drag(

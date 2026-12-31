@@ -159,4 +159,9 @@ impl GlassSurface {
     pub fn base_pixels_rgba_pm(&self) -> &[u8] {
         self.base.data()
     }
+
+    /// Returns the mutable work pixmap for direct `tiny-skia` drawing.
+    pub(crate) fn work_pixmap_mut(&mut self) -> &mut Pixmap {
+        &mut self.work
+    }
 }

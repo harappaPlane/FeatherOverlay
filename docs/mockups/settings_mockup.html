@@ -1,0 +1,2065 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FeatherOverlay Settings — Apple HIG Mockup</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    @font-face {
+      font-family: "IBM Plex Sans JP";
+      src: local("IBM Plex Sans JP"), url("../../assets/fonts/IBMPlexSansJP-Regular.ttf") format("truetype");
+      font-weight: 400;
+      font-style: normal;
+      font-display: swap;
+    }
+
+    @font-face {
+      font-family: "IBM Plex Sans JP";
+      src: local("IBM Plex Sans JP Medium"), url("../../assets/fonts/IBMPlexSansJP-Medium.ttf") format("truetype");
+      font-weight: 500 700;
+      font-style: normal;
+      font-display: swap;
+    }
+
+    :root {
+      --vr-panel-bg: rgba(16, 22, 36, 0.55);
+      --vr-sidebar-bg: rgba(255, 255, 255, 0.045);
+      --vr-group-bg: rgba(255, 255, 255, 0.075);
+      --vr-control-bg: rgba(255, 255, 255, 0.09);
+      --vr-segment-bg: rgba(255, 255, 255, 0.08);
+      --vr-segment-active: rgba(255, 255, 255, 0.22);
+      --vr-border: rgba(255, 255, 255, 0.11);
+      --vr-divider: rgba(255, 255, 255, 0.10);
+      --vr-text: #f4f6fa;
+      --vr-text-sec: rgba(244, 246, 250, 0.62);
+      --vr-accent: #5dcaa5;
+      --vr-accent-text: #0e141b;
+      --vr-warning: #ef9f27;
+      --vr-danger: #f09595;
+      --vr-blur: 28px;
+      --vr-sheen-top: rgba(255, 255, 255, 0.14);
+      --vr-sheen-bottom: rgba(255, 255, 255, 0.04);
+      --vr-edge-top: rgba(255, 255, 255, 0.28);
+      --vr-edge-bottom: rgba(255, 255, 255, 0.06);
+      --vr-track-bg: rgba(255, 255, 255, 0.16);
+      --vr-header-bg: rgba(16, 22, 36, 0.42);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100%;
+      background: #070b14;
+      color: #f4f6fa;
+      font-family: "IBM Plex Sans JP", "Yu Gothic UI", "Hiragino Sans", "Segoe UI", system-ui, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* Calm muted lavender-indigo VR ambient backdrop (echoes user's VR screenshot) */
+    .vr-stage {
+      min-height: 100vh;
+      background:
+        radial-gradient(ellipse 72% 52% at 32% 18%, rgba(164, 138, 198, 0.24), transparent 68%),
+        radial-gradient(ellipse 68% 55% at 78% 72%, rgba(112, 128, 186, 0.22), transparent 68%),
+        linear-gradient(155deg, #2b2740 0%, #3d3556 42%, #2a2d45 78%, #1e2033 100%);
+      position: relative;
+      overflow-x: hidden;
+    }
+
+    /* Clear translucent OpenVR overlay quad (no backdrop blur) */
+    .vr-window {
+      position: relative;
+      background-color: var(--vr-panel-bg);
+      background-image: linear-gradient(180deg, var(--vr-sheen-top) 0%, transparent 24%, var(--vr-sheen-bottom) 100%);
+      color: var(--vr-text);
+      border: 1px solid var(--vr-border);
+      box-shadow:
+        inset 0 1px 0 var(--vr-edge-top),
+        inset 0 -1px 0 var(--vr-edge-bottom);
+      border-radius: 26px;
+      transition: background-color 200ms ease, border-color 200ms ease, color 180ms ease;
+    }
+
+    /* Quiet recessed sidebar matching FeatherOverlay surface_muted */
+    .vr-sidebar {
+      background: var(--vr-sidebar-bg);
+      border-color: var(--vr-divider);
+    }
+
+    .vr-detail-header {
+      background: transparent;
+      border-color: var(--vr-divider);
+    }
+
+    /* Grouped Inset List (quiet surface + subtle hairline) */
+    .hig-group {
+      background: var(--vr-group-bg);
+      border: 1px solid var(--vr-border);
+      border-radius: 16px;
+      overflow: hidden;
+      transition: background 180ms ease, border-color 180ms ease;
+    }
+
+    .hig-row {
+      position: relative;
+      padding: 12px 16px;
+    }
+
+    .hig-row + .hig-row::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: 16px;
+      right: 16px;
+      height: 1px;
+      background: var(--vr-divider);
+    }
+
+    .vr-text-sec {
+      color: var(--vr-text-sec);
+    }
+
+    .vr-border-line {
+      border-color: var(--vr-divider);
+    }
+
+    /* Sidebar pill row (monochrome line icon + single accent dot when active) */
+    .hig-nav-item {
+      color: var(--vr-text-sec);
+      border-radius: 12px;
+      border: 1px solid transparent;
+      transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
+    }
+
+    .hig-nav-item:hover {
+      background: var(--vr-control-bg);
+      color: var(--vr-text);
+    }
+
+    .hig-nav-item[aria-selected="true"] {
+      background: color-mix(in srgb, var(--vr-accent) 12%, transparent);
+      border-color: color-mix(in srgb, var(--vr-accent) 26%, transparent);
+      color: var(--vr-text);
+    }
+
+    .hig-nav-icon {
+      width: 22px;
+      height: 22px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--vr-text-sec);
+      flex-shrink: 0;
+      transition: color 140ms ease;
+    }
+
+    .hig-nav-item:hover .hig-nav-icon {
+      color: var(--vr-text);
+    }
+
+    .hig-nav-item[aria-selected="true"] .hig-nav-icon {
+      color: var(--vr-accent);
+    }
+
+    .hig-nav-dot {
+      width: 5px;
+      height: 5px;
+      border-radius: 9999px;
+      background: var(--vr-accent);
+      margin-left: auto;
+      flex-shrink: 0;
+    }
+
+    /* iOS / visionOS Switch */
+    .hig-switch {
+      width: 51px;
+      height: 31px;
+      border-radius: 9999px;
+      background: var(--vr-track-bg);
+      padding: 2px;
+      display: inline-flex;
+      align-items: center;
+      cursor: pointer;
+      border: 1px solid rgba(128, 128, 128, 0.14);
+      transition: background 180ms ease, border-color 180ms ease;
+      flex-shrink: 0;
+    }
+
+    .hig-switch[aria-checked="true"] {
+      background: var(--vr-accent);
+      border-color: transparent;
+    }
+
+    .hig-switch-thumb {
+      width: 27px;
+      height: 27px;
+      border-radius: 9999px;
+      background: #ffffff;
+      transform: translateX(0);
+      transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .hig-switch[aria-checked="true"] .hig-switch-thumb {
+      transform: translateX(20px);
+    }
+
+    /* Apple Segmented Control */
+    .hig-segmented {
+      display: inline-flex;
+      flex-wrap: nowrap;
+      padding: 3px;
+      border-radius: 10px;
+      background: var(--vr-segment-bg);
+      border: 1px solid var(--vr-border);
+      gap: 2px;
+      max-width: 100%;
+    }
+
+    .hig-segment-btn {
+      padding: 5px 12px;
+      border-radius: 7px;
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--vr-text-sec);
+      background: transparent;
+      border: none;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 150ms ease, color 150ms ease, box-shadow 150ms ease;
+    }
+
+    .hig-segment-btn:hover {
+      color: var(--vr-text);
+    }
+
+    .hig-segment-btn[aria-pressed="true"] {
+      background: var(--vr-segment-active);
+      color: var(--vr-text);
+      font-weight: 600;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+    }
+
+    /* Auto-generated Theme Swatch Card */
+    .hig-theme-card {
+      background: var(--vr-control-bg);
+      border: 1px solid var(--vr-border);
+      border-radius: 13px;
+      padding: 10px 12px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      cursor: pointer;
+      transition: background 150ms ease, border-color 150ms ease, transform 90ms ease;
+      color: var(--vr-text);
+      text-align: left;
+    }
+
+    .hig-theme-card:hover {
+      background: color-mix(in srgb, var(--vr-control-bg) 140%, transparent);
+    }
+
+    .hig-theme-card:active {
+      transform: scale(0.985);
+    }
+
+    .hig-theme-card[aria-pressed="true"] {
+      border-color: var(--vr-accent);
+      box-shadow: 0 0 0 1px var(--vr-accent) inset;
+      background: color-mix(in srgb, var(--vr-accent) 14%, var(--vr-control-bg));
+    }
+
+    .hig-theme-add {
+      background: transparent;
+      border: 1px dashed var(--vr-border);
+      border-radius: 13px;
+      padding: 10px 12px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      cursor: pointer;
+      color: var(--vr-text-sec);
+      transition: border-color 150ms ease, color 150ms ease, background 150ms ease;
+    }
+
+    .hig-theme-add:hover {
+      border-color: var(--vr-accent);
+      color: var(--vr-accent);
+      background: color-mix(in srgb, var(--vr-accent) 8%, transparent);
+    }
+
+    .hig-swatch {
+      width: 28px;
+      height: 28px;
+      border-radius: 9999px;
+      flex-shrink: 0;
+      border: 1px solid rgba(255, 255, 255, 0.28);
+    }
+
+    /* Apple Slider (slim 6px pill track, crisp elevated white knob, no -/+ buttons) */
+    .hig-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 34px;
+      background: transparent;
+      cursor: pointer;
+      margin: 0;
+      padding: 0;
+      touch-action: pan-y;
+    }
+
+    .hig-slider:disabled {
+      cursor: not-allowed;
+    }
+
+    .hig-slider::-webkit-slider-runnable-track {
+      height: 6px;
+      border-radius: 9999px;
+      background: linear-gradient(
+        to right,
+        var(--vr-accent) 0%,
+        var(--vr-accent) var(--pct, 50%),
+        var(--vr-track-bg) var(--pct, 50%),
+        var(--vr-track-bg) 100%
+      );
+    }
+
+    .hig-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 22px;
+      height: 22px;
+      margin-top: -8px;
+      border-radius: 9999px;
+      background: #ffffff;
+      border: 1px solid rgba(0, 0, 0, 0.12);
+      transition: transform 110ms ease, box-shadow 120ms ease;
+    }
+
+    .hig-slider:not(:disabled):hover::-webkit-slider-thumb,
+    .hig-slider:not(:disabled):active::-webkit-slider-thumb {
+      transform: scale(1.10);
+      box-shadow: 0 0 0 5px color-mix(in srgb, var(--vr-accent) 22%, transparent);
+    }
+
+    .hig-slider::-moz-range-track {
+      height: 6px;
+      border-radius: 9999px;
+      background: var(--vr-track-bg);
+    }
+
+    .hig-slider::-moz-range-progress {
+      height: 6px;
+      border-radius: 9999px;
+      background: var(--vr-accent);
+    }
+
+    .hig-slider::-moz-range-thumb {
+      width: 22px;
+      height: 22px;
+      border: 1px solid rgba(0, 0, 0, 0.12);
+      border-radius: 9999px;
+      background: #ffffff;
+    }
+
+    /* Bottom Window Ornament matching Wrist Watch dock pill (no blur) */
+    .vision-ornament-close {
+      width: 38px;
+      height: 38px;
+      border-radius: 9999px;
+      background-color: var(--vr-panel-bg);
+      border: 1px solid var(--vr-border);
+      color: var(--vr-text-sec);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: transform 120ms ease, color 150ms ease, border-color 150ms ease;
+    }
+
+    .vision-ornament-close:hover {
+      color: var(--vr-text);
+      border-color: var(--vr-accent);
+      transform: scale(1.05);
+    }
+
+    .vision-ornament-bar {
+      width: 148px;
+      height: 12px;
+      border-radius: 9999px;
+      background-color: var(--vr-panel-bg);
+      border: 1px solid var(--vr-border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: grab;
+      transition: width 180ms ease, border-color 150ms ease;
+    }
+
+    .vision-ornament-bar::after {
+      content: "";
+      width: 64px;
+      height: 3px;
+      border-radius: 9999px;
+      background: var(--vr-text-sec);
+      transition: background 150ms ease, width 180ms ease;
+    }
+
+    .vision-ornament-bar:hover {
+      width: 164px;
+      border-color: color-mix(in srgb, var(--vr-accent) 45%, var(--vr-border));
+    }
+
+    .vision-ornament-bar:hover::after {
+      background: var(--vr-accent);
+      width: 82px;
+    }
+
+    .vision-ornament-bar:active {
+      cursor: grabbing;
+    }
+
+    /* Reset button */
+    .hig-reset-btn {
+      background: var(--vr-group-bg);
+      border: 1px solid var(--vr-border);
+      color: var(--vr-danger);
+      border-radius: 12px;
+      transition: background 140ms ease, border-color 140ms ease;
+    }
+
+    .hig-reset-btn:hover {
+      background: color-mix(in srgb, var(--vr-danger) 14%, transparent);
+      border-color: color-mix(in srgb, var(--vr-danger) 40%, var(--vr-border));
+    }
+
+    .hig-icon-btn {
+      background: var(--vr-control-bg);
+      border: 1px solid var(--vr-border);
+      color: var(--vr-text-sec);
+      border-radius: 9999px;
+      transition: background 140ms ease, color 140ms ease;
+    }
+
+    .hig-icon-btn:hover {
+      background: color-mix(in srgb, var(--vr-danger) 18%, transparent);
+      color: var(--vr-danger);
+      border-color: color-mix(in srgb, var(--vr-danger) 40%, var(--vr-border));
+    }
+
+    .hig-row-disabled {
+      opacity: 0.42;
+      filter: grayscale(0.45);
+    }
+
+    .hig-pill-accent {
+      background: color-mix(in srgb, var(--vr-accent) 16%, transparent);
+      color: var(--vr-accent);
+      border: 1px solid color-mix(in srgb, var(--vr-accent) 32%, transparent);
+    }
+
+    .hig-pill-warn {
+      background: color-mix(in srgb, var(--vr-warning) 16%, transparent);
+      color: var(--vr-warning);
+      border: 1px solid color-mix(in srgb, var(--vr-warning) 34%, transparent);
+    }
+
+    .vr-scroll::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    .vr-scroll::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    .vr-scroll::-webkit-scrollbar-thumb {
+      background: var(--vr-border);
+      border-radius: 9999px;
+    }
+    .vr-scroll::-webkit-scrollbar-thumb:hover {
+      background: var(--vr-text-sec);
+    }
+  </style>
+</head>
+<body>
+  <div class="vr-stage flex flex-col items-center justify-center px-3 py-5 sm:px-6 sm:py-8 gap-3">
+    <!-- Subtle stage caption -->
+    <div class="relative z-10 w-full max-w-[980px] flex flex-wrap items-center justify-between gap-2 text-xs text-white/60 px-2">
+      <div class="flex items-center gap-2">
+        <span class="inline-block w-2 h-2 rounded-full bg-emerald-400"></span>
+        <span class="font-medium text-white/85">FeatherOverlay</span>
+        <span class="text-white/35">•</span>
+        <span id="stage-subtitle"></span>
+      </div>
+      <div class="flex items-center gap-2 tabular-nums">
+        <span id="stage-spatial-hint" class="hidden sm:inline text-white/50"></span>
+        <span class="px-2 py-0.5 rounded-full bg-white/10 text-white/75 border border-white/10 font-mono">1.2m • 0.90m</span>
+      </div>
+    </div>
+
+    <!-- Reopen placeholder when closed -->
+    <div id="closed-state" class="hidden relative z-10 w-full max-w-[980px] h-[540px] flex flex-col items-center justify-center gap-4 rounded-[26px] border border-dashed border-white/20 bg-white/[0.04]">
+      <div class="w-14 h-14 rounded-2xl bg-white/10 border border-white/15 flex items-center justify-center text-white/85">
+        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="3"></circle>
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+        </svg>
+      </div>
+      <div class="text-center space-y-1 px-4">
+        <p id="closed-title" class="text-base font-semibold text-white/90"></p>
+        <p id="closed-desc" class="text-xs text-white/55"></p>
+      </div>
+      <button id="reopen-btn" type="button" class="px-5 py-2.5 rounded-full bg-white text-slate-950 font-semibold text-sm hover:bg-white/90 transition cursor-pointer"></button>
+    </div>
+
+    <!-- Main visionOS glass window + floating bottom ornament -->
+    <div id="window-wrapper" class="relative z-10 w-full max-w-[980px] flex flex-col items-center gap-3">
+      <main id="vr-panel" class="vr-window w-full overflow-hidden flex flex-col md:flex-row md:h-[636px]">
+        <!-- Left Sidebar (macOS System Settings / visionOS) -->
+        <aside class="vr-sidebar shrink-0 md:w-[244px] border-b md:border-b-0 md:border-r flex flex-col min-h-0">
+          <div class="hidden md:flex items-center gap-2.5 px-4 pt-5 pb-3">
+            <div class="w-7 h-7 rounded-[9px] flex items-center justify-center shrink-0" style="color: var(--vr-accent); background: color-mix(in srgb, var(--vr-accent) 12%, transparent); border: 1px solid color-mix(in srgb, var(--vr-accent) 26%, transparent);">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="3"></circle>
+                <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+              </svg>
+            </div>
+            <div class="min-w-0">
+              <div class="text-[14px] font-medium leading-tight truncate">FeatherOverlay</div>
+              <div id="sidebar-subtitle" class="text-xs vr-text-sec leading-tight truncate"></div>
+            </div>
+          </div>
+          <nav id="sidebar" class="p-2.5 md:px-2.5 md:pt-1 md:pb-3 flex md:flex-col gap-1 overflow-x-auto md:overflow-y-auto vr-scroll" aria-label="Settings categories"></nav>
+        </aside>
+
+        <!-- Right Detail Pane -->
+        <div class="flex-1 min-w-0 min-h-0 flex flex-col">
+          <!-- Sticky Detail Header -->
+          <header class="vr-detail-header shrink-0 px-5 sm:px-7 pt-4 pb-3 border-b">
+            <div class="min-w-0">
+              <h1 id="detail-title" class="text-[20px] sm:text-[22px] font-bold tracking-tight leading-tight truncate"></h1>
+              <p id="detail-desc" class="text-xs vr-text-sec mt-0.5 truncate"></p>
+            </div>
+          </header>
+
+          <!-- Scrollable Grouped Inset Content -->
+          <section id="content-pane" class="flex-1 min-w-0 overflow-y-auto vr-scroll px-4 sm:px-7 py-5 max-h-[62vh] md:max-h-none"></section>
+        </div>
+
+        <!-- Subtle bottom-right scale grip cue inside corner -->
+        <div class="hidden md:flex absolute bottom-2.5 right-2.5 pointer-events-none opacity-30" aria-hidden="true">
+          <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+            <path d="M5 12.5A7.5 7.5 0 0 0 12.5 5"></path>
+          </svg>
+        </div>
+      </main>
+
+      <!-- visionOS Floating Bottom Ornament (Close × + Grab Bar) -->
+      <div class="flex items-center justify-center gap-3.5 pt-0.5 select-none">
+        <button id="close-btn" type="button" class="vision-ornament-close" aria-label="Close settings">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+            <path d="M18 6 6 18M6 6l12 12"></path>
+          </svg>
+        </button>
+        <div id="grab-ornament" class="vision-ornament-bar" title="Grab to move / Drag corner to scale"></div>
+        <div class="text-xs text-white/45 font-mono hidden sm:block tabular-nums">1.0×</div>
+      </div>
+    </div>
+
+    <!-- Outside-the-panel mockup stage toolbar -->
+    <div class="relative z-10 w-full max-w-[980px] flex flex-col gap-2.5 mt-2">
+      <div class="flex flex-wrap items-center justify-between gap-2 px-1">
+        <div class="flex flex-wrap items-center gap-2 text-xs text-white/65">
+          <span id="toolbar-theme-chip" class="px-2.5 py-1 rounded-lg bg-white/[0.06] border border-white/10 font-mono text-white/80"></span>
+          <span id="toolbar-alpha-chip" class="px-2.5 py-1 rounded-lg bg-white/[0.06] border border-white/10 font-mono text-white/80"></span>
+          <span id="toolbar-lang-chip" class="px-2.5 py-1 rounded-lg bg-white/[0.06] border border-white/10 font-mono text-white/80"></span>
+        </div>
+        <button id="toggle-toml-btn" type="button" class="px-3.5 py-1.5 rounded-full bg-white/10 hover:bg-white/15 border border-white/15 text-xs font-medium text-white/90 flex items-center gap-2 cursor-pointer transition">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="16 18 22 12 16 6"></polyline>
+            <polyline points="8 6 2 12 8 18"></polyline>
+          </svg>
+          <span id="toggle-toml-label"></span>
+        </button>
+      </div>
+
+      <div id="toml-preview-box" class="hidden rounded-2xl border border-white/15 bg-[#090d16]/90 backdrop-blur-md overflow-hidden">
+        <div class="px-4 py-2.5 border-b border-white/10 flex items-center justify-between gap-2 text-xs">
+          <div class="flex items-center gap-2 text-white/80 font-mono">
+            <span>config.toml</span>
+            <span class="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 text-xs">LIVE</span>
+          </div>
+          <button id="copy-toml-btn" type="button" class="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-white/85 text-xs cursor-pointer transition"></button>
+        </div>
+        <pre id="toml-output" class="p-4 text-xs leading-relaxed font-mono text-emerald-200/90 overflow-x-auto max-h-[340px] vr-scroll m-0"></pre>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // Matches crates/domain/src/ui_tokens.rs: REDUCE_TRANSPARENCY_MIN_ALPHA = 224
+    const REDUCE_TRANSPARENCY_MIN_ALPHA = 224;
+
+    // Built-in themes matching themes.toml verbatim
+    const BUILTIN_THEMES = {
+      charcoal: {
+        label: { ja: "チャコール", en: "Charcoal" },
+        panelBg: [16, 22, 36, 0x8C],
+        border: [255, 255, 255, 0x14],
+        text: "#F4F6FA",
+        textSec: "rgba(244,246,250,0.62)",
+        accent: "#5DCAA5",
+        accentText: "#0E141B",
+        warning: "#EF9F27",
+        danger: "#F09595",
+        isLight: false,
+        builtin: true,
+      },
+      paper: {
+        label: { ja: "ペーパー", en: "Paper" },
+        panelBg: [242, 241, 236, 0xB8],
+        border: [26, 28, 32, 0x22],
+        text: "#1C1E22",
+        textSec: "rgba(28,30,34,0.65)",
+        accent: "#1D8A6B",
+        accentText: "#F7F7F5",
+        warning: "#B86E00",
+        danger: "#C93B3B",
+        isLight: true,
+        builtin: true,
+      },
+      stone: {
+        label: { ja: "ストーン", en: "Stone" },
+        panelBg: [35, 32, 28, 0xA6],
+        border: [250, 246, 240, 0x1A],
+        text: "#F6F2EC",
+        textSec: "rgba(246,242,236,0.62)",
+        accent: "#8AB89F",
+        accentText: "#1C1A17",
+        warning: "#E3A64B",
+        danger: "#E07A7A",
+        isLight: false,
+        builtin: true,
+      },
+      midnight: {
+        label: { ja: "ミッドナイト", en: "Midnight" },
+        panelBg: [11, 17, 32, 0xB3],
+        border: [155, 184, 255, 0x1F],
+        text: "#EFF4FF",
+        textSec: "rgba(239,244,255,0.62)",
+        accent: "#6CA8FF",
+        accentText: "#0B1120",
+        warning: "#F2B34B",
+        danger: "#F28B8B",
+        isLight: false,
+        builtin: true,
+      },
+    };
+
+    // Demo custom themes added when clicking "+ Add custom demo"
+    const CUSTOM_THEME_POOL = [
+      {
+        id: "sakura",
+        label: { ja: "サクラ（カスタム例）", en: "Sakura (Custom)" },
+        panelBg: [42, 24, 34, 0xA8],
+        border: [255, 200, 220, 0x22],
+        text: "#FFF3F7",
+        textSec: "rgba(255,243,247,0.64)",
+        accent: "#F48FB1",
+        accentText: "#231019",
+        warning: "#F4B860",
+        danger: "#FF8A80",
+        isLight: false,
+      },
+      {
+        id: "forest",
+        label: { ja: "フォレスト（カスタム例）", en: "Forest (Custom)" },
+        panelBg: [17, 31, 24, 0xAA],
+        border: [190, 235, 205, 0x1F],
+        text: "#EFF7F1",
+        textSec: "rgba(239,247,241,0.62)",
+        accent: "#7CD992",
+        accentText: "#0E1C13",
+        warning: "#E8B857",
+        danger: "#EE8C8C",
+        isLight: false,
+      },
+      {
+        id: "amber",
+        label: { ja: "アンバー（カスタム例）", en: "Amber (Custom)" },
+        panelBg: [34, 26, 16, 0xAD],
+        border: [255, 215, 160, 0x22],
+        text: "#FDF6EB",
+        textSec: "rgba(253,246,235,0.62)",
+        accent: "#F5B041",
+        accentText: "#1D1409",
+        warning: "#F7DC6F",
+        danger: "#EC7063",
+        isLight: false,
+      },
+    ];
+
+    const themes = { ...BUILTIN_THEMES };
+
+    const DEFAULTS = {
+      ui: {
+        theme: "charcoal",
+        language: "ja",
+        reduce_transparency: false,
+        panel_opacity: 1.0,
+        border_strength: 1.0,
+      },
+      display: {
+        initial_monitor: 0,
+        diagonal_meters: 1.38,
+        opacity: 1.0,
+        show_laser_beam: false,
+      },
+      input: {
+        trigger_press_threshold: 0.80,
+        trigger_release_threshold: 0.60,
+        double_click_window_ms: 300,
+        double_click_snap_radius_px: 12,
+        pointer_smoothing: 0.70,
+        scroll_sensitivity: 1.0,
+        stick_deadzone: 0.15,
+        grab_depth_speed: 1.2,
+        grab_scale_speed: 2.0,
+        grab_min_distance: 0.3,
+        grab_max_distance: 4.0,
+        grab_smoothing: 0.65,
+        radial_hold_ms: 280,
+        radial_deadzone_px: 56,
+        haptics_enabled: true,
+        haptics_intensity: 0.60,
+        block_vr_input: false,
+      },
+      keyboard: {
+        layout: "jis",
+        size: "compact",
+        width_meters: 0.8,
+        tilt_degrees: 25,
+        repeat_enabled: true,
+        repeat_delay_ms: 400,
+        repeat_interval_ms: 50,
+        haptics_intensity: 0.60,
+      },
+      wrist: {
+        enabled: true,
+        hand: "left",
+        width_meters: 0.12,
+        media_player_visible: false,
+        offset_x: 0.0,
+        offset_y: 0.04,
+        offset_z: 0.06,
+        rotation_x_deg: -80,
+        rotation_y_deg: 0,
+        rotation_z_deg: 0,
+        show_angle_deg: 50,
+        hide_angle_deg: 65,
+        battery_poll_sec: 15,
+      },
+      notifications: {
+        enabled: true,
+        haptics_intensity: 0.40,
+      },
+      performance: {
+        input_fps: 90,
+        capture_fps: 30,
+        idle_fps: 15,
+      },
+    };
+
+    const SAMPLE_BLOCKED_APPS = ["Discord.exe", "Spotify.exe", "Microsoft.Teams"];
+
+    const SAMPLE_MONITORS = [
+      { res: "2560×1440", primary: true },
+      { res: "1920×1080", primary: false },
+      { res: "3840×2160", primary: false },
+      { res: "1920×1080", primary: false },
+      { res: "2560×1080", primary: false },
+      { res: "1920×1200", primary: false },
+      { res: "1280×720", primary: false },
+      { res: "3440×1440", primary: false },
+    ];
+
+    const state = {
+      config: JSON.parse(JSON.stringify(DEFAULTS)),
+      blockedApps: [...SAMPLE_BLOCKED_APPS],
+      activeCategory: "ui",
+      isOpen: true,
+      showToml: false,
+      saveStatus: "saved",
+      saveTimer: null,
+      clampHint: null,
+      clampTimer: null,
+      copiedToml: false,
+      customAddedCount: 0,
+      monitorCount: 3,
+    };
+
+    // Monochrome thin-stroke line icons matching Wrist Watch dock language
+    const CATEGORY_META = {
+      ui: {
+        icon: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 0 0 17" fill="currentColor" fill-opacity="0.22" stroke="none"/><path d="M12 3.5v17"/></svg>`,
+      },
+      display: {
+        icon: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4.5" width="18" height="12" rx="2"/><path d="M8.5 20h7M12 16.5V20"/></svg>`,
+      },
+      input: {
+        icon: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4l13 8.5-5.6 1.2-2.6 5.3z"/></svg>`,
+      },
+      keyboard: {
+        icon: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5.5" width="18" height="13" rx="2"/><path d="M7 9.5h.01M10.5 9.5h.01M14 9.5h.01M17.5 9.5h.01M8 14.5h8"/></svg>`,
+      },
+      wrist: {
+        icon: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5.5"/><path d="M12 9.5V12l1.8 1.5"/><path d="M9.5 6.8l.6-3.3h3.8l.6 3.3M9.5 17.2l.6 3.3h3.8l.6-3.3"/></svg>`,
+      },
+      notifications: {
+        icon: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8.5a6 6 0 0 0-12 0c0 6-2.5 7.5-2.5 7.5h17S18 14.5 18 8.5z"/><path d="M10.2 19.5a2 2 0 0 0 3.6 0"/></svg>`,
+      },
+      performance: {
+        icon: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 13.5l3.8-3.8"/><path d="M4.5 18.5a9.5 9.5 0 1 1 15 0"/></svg>`,
+      },
+    };
+
+    const I18N = {
+      ja: {
+        stageSubtitle: "現行 FeatherOverlay UI テイスト × Apple HIG 構造モック",
+        stageHint: "下部のバーを掴んで移動 • 角で拡大縮小 • ×で閉じる",
+        sidebarSubtitle: "設定",
+        saved: "保存済み",
+        saving: "保存中…",
+        resetCategory: "このカテゴリをデフォルトに戻す",
+        closedTitle: "設定ウィンドウは閉じています",
+        closedDesc: "VR内では手首ウォッチの歯車ボタンからいつでも開き直せます。",
+        reopenBtn: "設定を開く",
+        showToml: "config.toml プレビューを表示",
+        hideToml: "config.toml プレビューを隠す",
+        copyToml: "コピー",
+        copiedToml: "コピー済み",
+        themeLabel: "テーマ",
+        alphaLabel: "実効背景α",
+        langLabel: "言語",
+        kbMin: "ミニマム",
+        kbCompact: "コンパクト",
+        kbFull: "フル",
+        left: "左手",
+        right: "右手",
+        monitor: (i) => `モニター ${i + 1}`,
+        monitorPrimary: "メイン",
+        monitorDemoLabel: "台数デモ",
+        monitorCountOpt: (n) => `${n}台`,
+        repeatRate: (ms) => `${ms}ms（${formatRate(ms)}回/秒）`,
+        addCustomDemo: "カスタム例を追加",
+        themeAutoNote: "各テーマの丸いスウォッチは panel_bg と accent から自動生成されます。themes.toml にカスタムテーマを追加すると、画像ファイルなしで同じように並びます。",
+        reduceOverrideNote: "「透明度を下げる」がオンのため、背景の不透明度は下限 88%（α=224）に固定され、ガラス光沢が半分に抑えられます。",
+        wristOffWarning: "オフのままこのウィンドウを閉じると、手首から設定を開き直せなくなります。閉じる前に戻すか config.toml を編集してください。",
+        wristGrabHint: "位置・回転のオフセットはVR内で手首ウォッチを直接掴んで調整できます。保存時は既存の offset / rotation 値を保持します。",
+        blockedEmpty: "ブロック済みのアプリはありません。",
+        blockedRestore: "サンプルを復元",
+        blockedPreserveNote: "VR内では表示と解除（×）のみ行えます。保存時は既存の [notifications].blocked_apps を消さず保持します。",
+        blockedSectionTitle: "ブロック済みアプリ",
+        coupledRelease: "プレス閾値との差 0.05 以上を維持するため自動調整しました",
+        coupledPress: "リリース閾値を押し下げて自動調整しました",
+        coupledGrabMin: "最大距離未満を維持するため自動調整しました",
+        coupledGrabMax: "最小距離より大きい値を維持するため自動調整しました",
+        coupledShow: "非表示角度との差 5° 以上を維持するため自動調整しました",
+        coupledHide: "表示角度との差 5° 以上を維持するため自動調整しました",
+        categories: {
+          ui: { label: "外観", desc: "テーマ・言語・ガラスの透明度と枠線" },
+          display: { label: "表示", desc: "初期モニター・サイズ・不透明度・レーザー" },
+          input: { label: "入力", desc: "トリガー・ポインター・掴み操作・ラジアル・触覚" },
+          keyboard: { label: "キーボード", desc: "配列・サイズ・キーリピート・打鍵振動" },
+          wrist: { label: "手首", desc: "装着腕・サイズ・メディア表示・視線判定角度" },
+          notifications: { label: "通知", desc: "Windows通知トースト・振動・ブロック一覧" },
+          performance: { label: "パフォーマンス", desc: "入力・キャプチャ・アイドル時のFPS制御" },
+        },
+        cards: {
+          ui_theme: "テーマと言語",
+          ui_glass: "マテリアルと透過",
+          display_main: "スクリーン",
+          input_trigger: "トリガー・クリック",
+          input_pointer: "ポインター・スクロール",
+          input_grab: "掴み操作（Grab）",
+          input_radial: "ラジアルメニュー",
+          input_haptics: "触覚・安全設定",
+          kb_layout: "レイアウトとサイズ",
+          kb_repeat: "キーリピート",
+          kb_feedback: "フィードバック",
+          wrist_general: "基本設定",
+          wrist_transform: "位置と回転のオフセット",
+          wrist_gaze: "視線角度とポーリング",
+          notif_general: "通知アラート",
+          perf_fps: "フレームレート上限",
+        },
+        fields: {
+          theme: { label: "テーマ", desc: "themes.toml から読み込み" },
+          language: { label: "表示言語", desc: "UI全体の言語（ja / en）" },
+          reduce_transparency: { label: "透明度を下げる", desc: "背景αを最低 88%（224/255）に上げ、光沢を半減させて可読性を確保" },
+          panel_opacity: { label: "パネル不透明度", desc: "テーマ本来の panel_bg の透明度に対する倍率（0.3〜1.0）" },
+          border_strength: { label: "枠線の強さ", desc: "ガラスエッジ境界線の強調倍率" },
+
+          initial_monitor: { label: "初期モニター", desc: "新規ウィンドウを開く既定の画面" },
+          diagonal_meters: { label: "画面対角サイズ", desc: "縦横比を保ったまま対角長（m）を調整" },
+          opacity: { label: "デスクトップ不透明度", desc: "キャプチャ画面全体の透過度" },
+          show_laser_beam: { label: "レーザービームを表示", desc: "操作中にコントローラーから光線を描画" },
+
+          trigger_press_threshold: { label: "トリガー プレス閾値", desc: "クリック開始の押し込み量（リリースより +0.05 以上）" },
+          trigger_release_threshold: { label: "トリガー リリース閾値", desc: "クリック解除の戻し量（プレスより -0.05 以下）" },
+          double_click_window_ms: { label: "ダブルクリック判定時間", desc: "連続クリックとみなす最大間隔" },
+          double_click_snap_radius_px: { label: "ダブルクリック吸着半径", desc: "2回目の座標を1回目に揃える範囲" },
+          pointer_smoothing: { label: "ポインター平滑化", desc: "高いほどカーソルの手ブレを抑制" },
+          scroll_sensitivity: { label: "スクロール感度", desc: "スティックによるスクロール量" },
+          stick_deadzone: { label: "スティック デッドゾーン", desc: "中央で無視する遊び幅" },
+          grab_depth_speed: { label: "奥行き移動速度", desc: "前後へ引き寄せる／押し出す速度" },
+          grab_scale_speed: { label: "拡大縮小速度", desc: "掴み操作中のスケール変化速度" },
+          grab_min_distance: { label: "最小掴み距離", desc: "近づけられる最短距離（最大距離未満）" },
+          grab_max_distance: { label: "最大掴み距離", desc: "遠ざけられる最長距離（最小距離超）" },
+          grab_smoothing: { label: "掴み平滑化", desc: "掴み移動時のブレ補正" },
+          radial_hold_ms: { label: "ラジアル長押し時間", desc: "メニュー表示までの保持時間" },
+          radial_deadzone_px: { label: "ラジアル デッドゾーン", desc: "中央の無選択半径" },
+          haptics_enabled: { label: "触覚フィードバック", desc: "ホバーやクリック時の振動" },
+          haptics_intensity: { label: "振動の強さ", desc: "入力ハプティクスの強度" },
+          block_vr_input: { label: "VR入力ブロック", desc: "デスクトップ操作中にVRゲーム側への入力を遮断" },
+
+          layout: { label: "キー配列", desc: "JIS または US 配列" },
+          size: { label: "サイズ", desc: "キー数のプリセット" },
+          width_meters: { label: "横幅", desc: "VR空間内でのキーボード幅（m）" },
+          tilt_degrees: { label: "チルト角度", desc: "水平からの傾き角度" },
+          repeat_enabled: { label: "キーリピートを有効化", desc: "長押し時に連続でキー入力を送信" },
+          repeat_delay_ms: { label: "リピート開始までの遅延", desc: "長押し開始から連続入力までの待ち時間" },
+          repeat_interval_ms: { label: "リピート間隔", desc: "連続送信の間隔と1秒あたりの回数" },
+          kb_haptics_intensity: { label: "打鍵の振動強度", desc: "キー押下時のハプティクス強さ" },
+
+          wrist_enabled: { label: "手首ウォッチを有効化", desc: "コントローラー上の手首UIを表示" },
+          hand: { label: "装着する腕", desc: "手首UIを取り付けるコントローラー" },
+          wrist_width_meters: { label: "ウォッチ幅", desc: "手首オーバーレイの横幅（m）" },
+          media_player_visible: { label: "メディアを初期表示", desc: "起動時にメディアサテライトを開く" },
+          offset_x: { label: "位置オフセット X", desc: "左右方向（m）" },
+          offset_y: { label: "位置オフセット Y", desc: "上下方向（m）" },
+          offset_z: { label: "位置オフセット Z", desc: "前後方向（m）" },
+          rotation_x_deg: { label: "回転 X（ピッチ）", desc: "X軸まわりの角度" },
+          rotation_y_deg: { label: "回転 Y（ヨー）", desc: "Y軸まわりの角度" },
+          rotation_z_deg: { label: "回転 Z（ロール）", desc: "Z軸まわりの角度" },
+          show_angle_deg: { label: "表示角度", desc: "顔を向けると表示（非表示より -5° 以下）" },
+          hide_angle_deg: { label: "非表示角度", desc: "外すと非表示（表示より +5° 以上）" },
+          battery_poll_sec: { label: "バッテリー取得間隔", desc: "電池残量のポーリング周期" },
+
+          notif_enabled: { label: "通知を受け取る", desc: "Windows通知をVRトーストとして表示" },
+          notif_haptics_intensity: { label: "通知の振動強度", desc: "通知到着時のハプティクス強さ" },
+
+          input_fps: { label: "入力処理 FPS", desc: "レーザー・Domain Tick の更新周波数" },
+          capture_fps: { label: "画面キャプチャ FPS", desc: "デスクトップ映像の転送レート" },
+          idle_fps: { label: "アイドル時 FPS", desc: "非表示時の待機ループ周波数" },
+        },
+      },
+      en: {
+        stageSubtitle: "FeatherOverlay UI Language × Apple HIG Structure Mockup",
+        stageHint: "Bottom bar to move • Corner to scale • × to close",
+        sidebarSubtitle: "Settings",
+        saved: "Saved",
+        saving: "Saving…",
+        resetCategory: "Reset Category to Defaults",
+        closedTitle: "Settings window is closed",
+        closedDesc: "In VR, tap the gear icon on your wrist watch to reopen anytime.",
+        reopenBtn: "Open Settings",
+        showToml: "Show config.toml preview",
+        hideToml: "Hide config.toml preview",
+        copyToml: "Copy",
+        copiedToml: "Copied",
+        themeLabel: "Theme",
+        alphaLabel: "Panel α",
+        langLabel: "Lang",
+        kbMin: "Min",
+        kbCompact: "Compact",
+        kbFull: "Full",
+        left: "Left",
+        right: "Right",
+        monitor: (i) => `Display ${i + 1}`,
+        monitorPrimary: "Primary",
+        monitorDemoLabel: "Demo count",
+        monitorCountOpt: (n) => `${n}`,
+        repeatRate: (ms) => `${ms} ms (${formatRate(ms)}/s)`,
+        addCustomDemo: "Add custom demo",
+        themeAutoNote: "Each circular swatch is auto-generated from panel_bg and accent colors. Custom themes added to themes.toml appear automatically with zero image assets.",
+        reduceOverrideNote: "Reduce Transparency is on: background alpha is clamped to at least 88% (224/255) and glass sheen is halved.",
+        wristOffWarning: "If you close this window while Wrist Watch is off, you cannot reopen it from your wrist. Re-enable first or edit config.toml.",
+        wristGrabHint: "Position and rotation offsets can be adjusted directly by grabbing the wrist watch in VR. Existing offset / rotation values are preserved on save.",
+        blockedEmpty: "No blocked apps configured.",
+        blockedRestore: "Restore samples",
+        blockedPreserveNote: "View and unblock (×) only in VR. Existing [notifications].blocked_apps entries are always preserved on save.",
+        blockedSectionTitle: "Blocked Apps",
+        coupledRelease: "Auto-clamped to stay ≥ 0.05 below press threshold",
+        coupledPress: "Adjusted release threshold to keep 0.05 gap",
+        coupledGrabMin: "Auto-clamped to stay below max distance",
+        coupledGrabMax: "Auto-clamped to stay above min distance",
+        coupledShow: "Auto-clamped to stay ≥ 5° below hide angle",
+        coupledHide: "Auto-clamped to stay ≥ 5° above show angle",
+        categories: {
+          ui: { label: "Appearance", desc: "Theme, language, glass material, and borders" },
+          display: { label: "Display", desc: "Initial monitor, size, opacity, and laser beam" },
+          input: { label: "Input", desc: "Trigger, pointer, grab, radial menu, and haptics" },
+          keyboard: { label: "Keyboard", desc: "Layout, size, key repeat, and haptics" },
+          wrist: { label: "Wrist", desc: "Hand side, size, media player, and gaze angles" },
+          notifications: { label: "Notifications", desc: "Windows toast alerts, haptics, and blocked apps" },
+          performance: { label: "Performance", desc: "Frame rate limits for input, capture, and idle" },
+        },
+        cards: {
+          ui_theme: "Theme & Language",
+          ui_glass: "Materials & Transparency",
+          display_main: "Screen",
+          input_trigger: "Trigger & Click",
+          input_pointer: "Pointer & Scroll",
+          input_grab: "Grab Interaction",
+          input_radial: "Radial Menu",
+          input_haptics: "Haptics & Safety",
+          kb_layout: "Layout & Size",
+          kb_repeat: "Key Repeat",
+          kb_feedback: "Feedback",
+          wrist_general: "General",
+          wrist_transform: "Position & Rotation",
+          wrist_gaze: "Gaze Angle & Polling",
+          notif_general: "Notification Alerts",
+          perf_fps: "Frame Rate Limits",
+        },
+        fields: {
+          theme: { label: "Theme", desc: "Loaded from themes.toml" },
+          language: { label: "Language", desc: "Display language across the UI (ja / en)" },
+          reduce_transparency: { label: "Reduce Transparency", desc: "Raises background α floor to 88% (224/255) and halves sheen" },
+          panel_opacity: { label: "Panel Opacity", desc: "Multiplier applied to the theme's panel_bg alpha (0.3–1.0)" },
+          border_strength: { label: "Border Strength", desc: "Multiplier for glass edge borders" },
+
+          initial_monitor: { label: "Initial Display", desc: "Default display for new desktop windows" },
+          diagonal_meters: { label: "Diagonal Size", desc: "Overlay diagonal length in meters (aspect preserved)" },
+          opacity: { label: "Desktop Opacity", desc: "Overall transparency of captured desktop screens" },
+          show_laser_beam: { label: "Show Laser Beam", desc: "Draw pointer ray from the active controller" },
+
+          trigger_press_threshold: { label: "Trigger Press Threshold", desc: "Pull depth to start a click (≥ release + 0.05)" },
+          trigger_release_threshold: { label: "Trigger Release Threshold", desc: "Release depth to end a click (≤ press - 0.05)" },
+          double_click_window_ms: { label: "Double-Click Window", desc: "Max interval to recognize a double-click" },
+          double_click_snap_radius_px: { label: "Double-Click Snap Radius", desc: "Pixel radius to snap the second click" },
+          pointer_smoothing: { label: "Pointer Smoothing", desc: "Higher values damp cursor jitter" },
+          scroll_sensitivity: { label: "Scroll Sensitivity", desc: "Thumbstick wheel scroll speed" },
+          stick_deadzone: { label: "Stick Deadzone", desc: "Inner radius ignoring minor drift" },
+          grab_depth_speed: { label: "Grab Depth Speed", desc: "Speed pulling or pushing overlays" },
+          grab_scale_speed: { label: "Grab Scale Speed", desc: "Resizing speed during grab gesture" },
+          grab_min_distance: { label: "Min Grab Distance", desc: "Closest allowed distance (< max distance)" },
+          grab_max_distance: { label: "Max Grab Distance", desc: "Farthest allowed distance (> min distance)" },
+          grab_smoothing: { label: "Grab Smoothing", desc: "Motion damping while moving overlays" },
+          radial_hold_ms: { label: "Radial Hold Time", desc: "Hold duration before menu opens" },
+          radial_deadzone_px: { label: "Radial Deadzone", desc: "Center radius with no selection" },
+          haptics_enabled: { label: "Enable Haptics", desc: "Vibration on hover and click" },
+          haptics_intensity: { label: "Haptics Intensity", desc: "Input vibration strength" },
+          block_vr_input: { label: "Block VR Input", desc: "Stop clicks passing through to VR apps" },
+
+          layout: { label: "Keyboard Layout", desc: "JIS or US layout" },
+          size: { label: "Size", desc: "Key count preset" },
+          width_meters: { label: "Width", desc: "Virtual keyboard width (m)" },
+          tilt_degrees: { label: "Tilt Angle", desc: "Tilt upward from horizontal" },
+          repeat_enabled: { label: "Enable Key Repeat", desc: "Repeat keys while held down" },
+          repeat_delay_ms: { label: "Repeat Delay", desc: "Delay before repeat begins" },
+          repeat_interval_ms: { label: "Repeat Interval", desc: "Interval and repeats per second" },
+          kb_haptics_intensity: { label: "Key Haptics Intensity", desc: "Vibration when pressing keys" },
+
+          wrist_enabled: { label: "Enable Wrist Watch", desc: "Show controller-attached wrist UI" },
+          hand: { label: "Attached Hand", desc: "Controller carrying the wrist UI" },
+          wrist_width_meters: { label: "Watch Width", desc: "Wrist overlay width (m)" },
+          media_player_visible: { label: "Show Media by Default", desc: "Expand media satellite on launch" },
+          offset_x: { label: "Offset X", desc: "Lateral offset (m)" },
+          offset_y: { label: "Offset Y", desc: "Vertical offset (m)" },
+          offset_z: { label: "Offset Z", desc: "Depth offset (m)" },
+          rotation_x_deg: { label: "Rotation X (Pitch)", desc: "Angle around X axis" },
+          rotation_y_deg: { label: "Rotation Y (Yaw)", desc: "Angle around Y axis" },
+          rotation_z_deg: { label: "Rotation Z (Roll)", desc: "Angle around Z axis" },
+          show_angle_deg: { label: "Show Angle", desc: "Auto-show within angle (≤ hide - 5°)" },
+          hide_angle_deg: { label: "Hide Angle", desc: "Auto-hide beyond angle (≥ show + 5°)" },
+          battery_poll_sec: { label: "Battery Poll Interval", desc: "Device battery polling period" },
+
+          notif_enabled: { label: "Enable Notifications", desc: "Show Windows notifications as toasts" },
+          notif_haptics_intensity: { label: "Notification Haptics", desc: "Vibration on incoming notification" },
+
+          input_fps: { label: "Input FPS", desc: "Laser and domain tick target rate" },
+          capture_fps: { label: "Capture FPS", desc: "Desktop capture frame rate limit" },
+          idle_fps: { label: "Idle FPS", desc: "Loop rate when overlays are hidden" },
+        },
+      },
+    };
+
+    const CATEGORY_ORDER = ["ui", "display", "input", "keyboard", "wrist", "notifications", "performance"];
+
+    function formatRate(ms) {
+      const rate = 1000 / ms;
+      return Number.isInteger(rate) ? String(rate) : rate.toFixed(1);
+    }
+
+    function t() {
+      return I18N[state.config.ui.language];
+    }
+
+    // Mirrors crates/domain/src/theme/palette.rs math verbatim
+    function computeEffectivePanelAlpha(theme, ui) {
+      const scaled = Math.round(theme.panelBg[3] * ui.panel_opacity);
+      const clamped = Math.max(0, Math.min(255, scaled));
+      return ui.reduce_transparency ? Math.max(clamped, REDUCE_TRANSPARENCY_MIN_ALPHA) : clamped;
+    }
+
+    function applyThemeStyles() {
+      const ui = state.config.ui;
+      const theme = themes[ui.theme] || themes.charcoal;
+      const [r, g, b] = theme.panelBg;
+      const effAlphaU8 = computeEffectivePanelAlpha(theme, ui);
+      const effAlpha = effAlphaU8 / 255;
+
+      const [br, bg, bb, borderBaseU8] = theme.border;
+      const borderAlpha = Math.max(0, Math.min(1, (borderBaseU8 / 255) * ui.border_strength));
+
+      const light = theme.isLight;
+      const sheenTopU8 = ui.reduce_transparency ? (light ? 0x3D : 0x12) : (light ? 0x7A : 0x24);
+      const sheenBotU8 = ui.reduce_transparency ? (light ? 0x06 : 0x05) : (light ? 0x0D : 0x0A);
+
+      const root = document.documentElement.style;
+      root.setProperty("--vr-panel-bg", `rgba(${r}, ${g}, ${b}, ${effAlpha.toFixed(3)})`);
+      root.setProperty("--vr-header-bg", "transparent");
+      root.setProperty("--vr-sidebar-bg", light ? "rgba(0,0,0,0.028)" : "rgba(255,255,255,0.025)");
+      root.setProperty("--vr-group-bg", light ? "rgba(26,28,32,0.05)" : "rgba(255,255,255,0.045)");
+      root.setProperty("--vr-control-bg", light ? "rgba(26,28,32,0.06)" : "rgba(255,255,255,0.065)");
+      root.setProperty("--vr-segment-bg", light ? "rgba(26,28,32,0.06)" : "rgba(255,255,255,0.065)");
+      root.setProperty("--vr-segment-active", light ? "rgba(255,255,255,0.85)" : "rgba(255,255,255,0.16)");
+      root.setProperty("--vr-border", `rgba(${br}, ${bg}, ${bb}, ${borderAlpha.toFixed(3)})`);
+      root.setProperty("--vr-divider", light ? "rgba(26,28,32,0.08)" : "rgba(255,255,255,0.08)");
+      root.setProperty("--vr-text", theme.text);
+      root.setProperty("--vr-text-sec", theme.textSec);
+      root.setProperty("--vr-accent", theme.accent);
+      root.setProperty("--vr-accent-text", theme.accentText);
+      root.setProperty("--vr-warning", theme.warning);
+      root.setProperty("--vr-danger", theme.danger);
+      root.setProperty("--vr-track-bg", light ? "rgba(0,0,0,0.14)" : "rgba(255,255,255,0.18)");
+      root.setProperty("--vr-sheen-top", light ? `rgba(255,255,255,${(sheenTopU8 / 255).toFixed(3)})` : `rgba(255,255,255,${(sheenTopU8 / 255).toFixed(3)})`);
+      root.setProperty("--vr-sheen-bottom", light ? `rgba(0,0,0,${(sheenBotU8 / 255).toFixed(3)})` : `rgba(255,255,255,${(sheenBotU8 / 255).toFixed(3)})`);
+      root.setProperty("--vr-edge-top", light ? "rgba(255,255,255,0.75)" : "rgba(255,255,255,0.26)");
+      root.setProperty("--vr-edge-bottom", light ? "rgba(0,0,0,0.08)" : "rgba(255,255,255,0.06)");
+      root.setProperty("--vr-blur", ui.reduce_transparency ? "10px" : "28px");
+    }
+
+    function getSchema() {
+      const d = t();
+      return {
+        ui: [
+          {
+            title: d.cards.ui_theme,
+            footer: d.themeAutoNote,
+            items: [
+              { type: "theme_grid", section: "ui", key: "theme", label: d.fields.theme.label },
+              {
+                type: "segmented",
+                section: "ui",
+                key: "language",
+                label: d.fields.language.label,
+                desc: d.fields.language.desc,
+                options: [
+                  { value: "ja", label: "日本語" },
+                  { value: "en", label: "English" },
+                ],
+              },
+            ],
+          },
+          {
+            title: d.cards.ui_glass,
+            footer: state.config.ui.reduce_transparency ? d.reduceOverrideNote : null,
+            footerTone: state.config.ui.reduce_transparency ? "warn" : null,
+            items: [
+              {
+                type: "toggle",
+                section: "ui",
+                key: "reduce_transparency",
+                label: d.fields.reduce_transparency.label,
+                desc: d.fields.reduce_transparency.desc,
+              },
+              {
+                type: "slider",
+                section: "ui",
+                key: "panel_opacity",
+                label: d.fields.panel_opacity.label,
+                desc: d.fields.panel_opacity.desc,
+                min: 0.3,
+                max: 1.0,
+                step: 0.05,
+                disabled: state.config.ui.reduce_transparency,
+                format: (v) => `${Math.round(v * 100)}%`,
+              },
+              {
+                type: "slider",
+                section: "ui",
+                key: "border_strength",
+                label: d.fields.border_strength.label,
+                desc: d.fields.border_strength.desc,
+                min: 0.0,
+                max: 2.0,
+                step: 0.05,
+                format: (v) => `${v.toFixed(2)}×`,
+              },
+            ],
+          },
+        ],
+        display: [
+          {
+            title: d.cards.display_main,
+            items: [
+              {
+                type: "monitor_grid",
+                section: "display",
+                key: "initial_monitor",
+                label: d.fields.initial_monitor.label,
+                desc: d.fields.initial_monitor.desc,
+              },
+              {
+                type: "slider",
+                section: "display",
+                key: "diagonal_meters",
+                label: d.fields.diagonal_meters.label,
+                desc: d.fields.diagonal_meters.desc,
+                min: 0.2,
+                max: 10.0,
+                step: 0.05,
+                format: (v) => `${v.toFixed(2)} m`,
+              },
+              {
+                type: "slider",
+                section: "display",
+                key: "opacity",
+                label: d.fields.opacity.label,
+                desc: d.fields.opacity.desc,
+                min: 0.1,
+                max: 1.0,
+                step: 0.05,
+                format: (v) => `${Math.round(v * 100)}%`,
+              },
+              {
+                type: "toggle",
+                section: "display",
+                key: "show_laser_beam",
+                label: d.fields.show_laser_beam.label,
+                desc: d.fields.show_laser_beam.desc,
+              },
+            ],
+          },
+        ],
+        input: [
+          {
+            title: d.cards.input_trigger,
+            items: [
+              { type: "slider", section: "input", key: "trigger_press_threshold", label: d.fields.trigger_press_threshold.label, desc: d.fields.trigger_press_threshold.desc, min: 0.50, max: 0.99, step: 0.01, format: (v) => `${Math.round(v * 100)}%` },
+              { type: "slider", section: "input", key: "trigger_release_threshold", label: d.fields.trigger_release_threshold.label, desc: d.fields.trigger_release_threshold.desc, min: 0.10, max: 0.94, step: 0.01, format: (v) => `${Math.round(v * 100)}%` },
+              { type: "slider", section: "input", key: "double_click_window_ms", label: d.fields.double_click_window_ms.label, desc: d.fields.double_click_window_ms.desc, min: 50, max: 800, step: 10, isInt: true, format: (v) => `${v} ms` },
+              { type: "slider", section: "input", key: "double_click_snap_radius_px", label: d.fields.double_click_snap_radius_px.label, desc: d.fields.double_click_snap_radius_px.desc, min: 0, max: 50, step: 1, isInt: true, format: (v) => `${v} px` },
+            ],
+          },
+          {
+            title: d.cards.input_pointer,
+            items: [
+              { type: "slider", section: "input", key: "pointer_smoothing", label: d.fields.pointer_smoothing.label, desc: d.fields.pointer_smoothing.desc, min: 0.0, max: 0.95, step: 0.05, format: (v) => v.toFixed(2) },
+              { type: "slider", section: "input", key: "scroll_sensitivity", label: d.fields.scroll_sensitivity.label, desc: d.fields.scroll_sensitivity.desc, min: 0.1, max: 10.0, step: 0.1, format: (v) => `${v.toFixed(1)}×` },
+              { type: "slider", section: "input", key: "stick_deadzone", label: d.fields.stick_deadzone.label, desc: d.fields.stick_deadzone.desc, min: 0.05, max: 0.50, step: 0.01, format: (v) => `${Math.round(v * 100)}%` },
+            ],
+          },
+          {
+            title: d.cards.input_grab,
+            items: [
+              { type: "slider", section: "input", key: "grab_depth_speed", label: d.fields.grab_depth_speed.label, desc: d.fields.grab_depth_speed.desc, min: 0.2, max: 5.0, step: 0.1, format: (v) => `${v.toFixed(1)}×` },
+              { type: "slider", section: "input", key: "grab_scale_speed", label: d.fields.grab_scale_speed.label, desc: d.fields.grab_scale_speed.desc, min: 0.5, max: 5.0, step: 0.1, format: (v) => `${v.toFixed(1)}×` },
+              { type: "slider", section: "input", key: "grab_min_distance", label: d.fields.grab_min_distance.label, desc: d.fields.grab_min_distance.desc, min: 0.2, max: 1.0, step: 0.05, format: (v) => `${v.toFixed(2)} m` },
+              { type: "slider", section: "input", key: "grab_max_distance", label: d.fields.grab_max_distance.label, desc: d.fields.grab_max_distance.desc, min: 1.0, max: 10.0, step: 0.1, format: (v) => `${v.toFixed(1)} m` },
+              { type: "slider", section: "input", key: "grab_smoothing", label: d.fields.grab_smoothing.label, desc: d.fields.grab_smoothing.desc, min: 0.0, max: 0.95, step: 0.05, format: (v) => v.toFixed(2) },
+            ],
+          },
+          {
+            title: d.cards.input_radial,
+            items: [
+              { type: "slider", section: "input", key: "radial_hold_ms", label: d.fields.radial_hold_ms.label, desc: d.fields.radial_hold_ms.desc, min: 100, max: 1000, step: 10, isInt: true, format: (v) => `${v} ms` },
+              { type: "slider", section: "input", key: "radial_deadzone_px", label: d.fields.radial_deadzone_px.label, desc: d.fields.radial_deadzone_px.desc, min: 20, max: 120, step: 2, isInt: true, format: (v) => `${v} px` },
+            ],
+          },
+          {
+            title: d.cards.input_haptics,
+            items: [
+              { type: "toggle", section: "input", key: "haptics_enabled", label: d.fields.haptics_enabled.label, desc: d.fields.haptics_enabled.desc },
+              { type: "slider", section: "input", key: "haptics_intensity", label: d.fields.haptics_intensity.label, desc: d.fields.haptics_intensity.desc, min: 0.0, max: 1.0, step: 0.05, disabled: !state.config.input.haptics_enabled, format: (v) => `${Math.round(v * 100)}%` },
+              { type: "toggle", section: "input", key: "block_vr_input", label: d.fields.block_vr_input.label, desc: d.fields.block_vr_input.desc },
+            ],
+          },
+        ],
+        keyboard: [
+          {
+            title: d.cards.kb_layout,
+            items: [
+              { type: "segmented", section: "keyboard", key: "layout", label: d.fields.layout.label, desc: d.fields.layout.desc, options: [{ value: "jis", label: "JIS" }, { value: "us", label: "US" }] },
+              { type: "segmented", section: "keyboard", key: "size", label: d.fields.size.label, desc: d.fields.size.desc, options: [{ value: "minimum", label: d.kbMin }, { value: "compact", label: d.kbCompact }, { value: "full-size", label: d.kbFull }] },
+              { type: "slider", section: "keyboard", key: "width_meters", label: d.fields.width_meters.label, desc: d.fields.width_meters.desc, min: 0.2, max: 3.0, step: 0.05, format: (v) => `${v.toFixed(2)} m` },
+              { type: "slider", section: "keyboard", key: "tilt_degrees", label: d.fields.tilt_degrees.label, desc: d.fields.tilt_degrees.desc, min: 0, max: 60, step: 1, format: (v) => `${Math.round(v)}°` },
+            ],
+          },
+          {
+            title: d.cards.kb_repeat,
+            badge: "NEW",
+            items: [
+              { type: "toggle", section: "keyboard", key: "repeat_enabled", label: d.fields.repeat_enabled.label, desc: d.fields.repeat_enabled.desc },
+              { type: "slider", section: "keyboard", key: "repeat_delay_ms", label: d.fields.repeat_delay_ms.label, desc: d.fields.repeat_delay_ms.desc, min: 100, max: 2000, step: 10, isInt: true, disabled: !state.config.keyboard.repeat_enabled, format: (v) => `${v} ms` },
+              { type: "slider", section: "keyboard", key: "repeat_interval_ms", label: d.fields.repeat_interval_ms.label, desc: d.fields.repeat_interval_ms.desc, min: 20, max: 500, step: 5, isInt: true, disabled: !state.config.keyboard.repeat_enabled, format: (v) => d.repeatRate(v) },
+            ],
+          },
+          {
+            title: d.cards.kb_feedback,
+            items: [
+              { type: "slider", section: "keyboard", key: "haptics_intensity", label: d.fields.kb_haptics_intensity.label, desc: d.fields.kb_haptics_intensity.desc, min: 0.0, max: 1.0, step: 0.05, format: (v) => `${Math.round(v * 100)}%` },
+            ],
+          },
+        ],
+        wrist: [
+          {
+            title: d.cards.wrist_general,
+            footer: state.config.wrist.enabled ? d.wristGrabHint : d.wristOffWarning,
+            footerTone: state.config.wrist.enabled ? null : "warn",
+            items: [
+              { type: "toggle", section: "wrist", key: "enabled", label: d.fields.wrist_enabled.label, desc: d.fields.wrist_enabled.desc },
+              { type: "segmented", section: "wrist", key: "hand", label: d.fields.hand.label, desc: d.fields.hand.desc, options: [{ value: "left", label: d.left }, { value: "right", label: d.right }] },
+              { type: "slider", section: "wrist", key: "width_meters", label: d.fields.wrist_width_meters.label, desc: d.fields.wrist_width_meters.desc, min: 0.05, max: 0.40, step: 0.01, format: (v) => `${v.toFixed(2)} m` },
+              { type: "toggle", section: "wrist", key: "media_player_visible", label: d.fields.media_player_visible.label, desc: d.fields.media_player_visible.desc },
+            ],
+          },
+          {
+            title: d.cards.wrist_gaze,
+            items: [
+              { type: "slider", section: "wrist", key: "show_angle_deg", label: d.fields.show_angle_deg.label, desc: d.fields.show_angle_deg.desc, min: 20, max: 80, step: 1, format: (v) => `${Math.round(v)}°` },
+              { type: "slider", section: "wrist", key: "hide_angle_deg", label: d.fields.hide_angle_deg.label, desc: d.fields.hide_angle_deg.desc, min: 25, max: 90, step: 1, format: (v) => `${Math.round(v)}°` },
+              { type: "slider", section: "wrist", key: "battery_poll_sec", label: d.fields.battery_poll_sec.label, desc: d.fields.battery_poll_sec.desc, min: 5, max: 60, step: 1, isInt: true, format: (v) => `${v} s` },
+            ],
+          },
+        ],
+        notifications: [
+          {
+            title: d.cards.notif_general,
+            items: [
+              { type: "toggle", section: "notifications", key: "enabled", label: d.fields.notif_enabled.label, desc: d.fields.notif_enabled.desc },
+              { type: "slider", section: "notifications", key: "haptics_intensity", label: d.fields.notif_haptics_intensity.label, desc: d.fields.notif_haptics_intensity.desc, min: 0.0, max: 1.0, step: 0.05, disabled: !state.config.notifications.enabled, format: (v) => `${Math.round(v * 100)}%` },
+            ],
+          },
+          {
+            title: d.blockedSectionTitle,
+            footer: d.blockedPreserveNote,
+            custom: "blocked_apps",
+          },
+        ],
+        performance: [
+          {
+            title: d.cards.perf_fps,
+            items: [
+              { type: "slider", section: "performance", key: "input_fps", label: d.fields.input_fps.label, desc: d.fields.input_fps.desc, min: 30, max: 240, step: 5, isInt: true, format: (v) => `${v} FPS` },
+              { type: "slider", section: "performance", key: "capture_fps", label: d.fields.capture_fps.label, desc: d.fields.capture_fps.desc, min: 5, max: 144, step: 1, isInt: true, format: (v) => `${v} FPS` },
+              { type: "slider", section: "performance", key: "idle_fps", label: d.fields.idle_fps.label, desc: d.fields.idle_fps.desc, min: 5, max: 30, step: 1, isInt: true, format: (v) => `${v} FPS` },
+            ],
+          },
+        ],
+      };
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function flashClampHint(field, text) {
+      state.clampHint = { field, text };
+      clearTimeout(state.clampTimer);
+      state.clampTimer = setTimeout(() => {
+        state.clampHint = null;
+        renderContent();
+      }, 2400);
+    }
+
+    function triggerSave() {
+      renderToml();
+    }
+
+    function applyValueWithCoupling(section, key, val, isCommit) {
+      const d = t();
+      const cfg = state.config;
+      cfg[section][key] = val;
+
+      let coupledUpdated = null;
+      if (section === "input" && key === "trigger_release_threshold") {
+        const maxRelease = Number((cfg.input.trigger_press_threshold - 0.05).toFixed(2));
+        if (cfg.input.trigger_release_threshold > maxRelease) {
+          cfg.input.trigger_release_threshold = Math.max(0.10, maxRelease);
+          flashClampHint("input.trigger_release_threshold", d.coupledRelease);
+          coupledUpdated = "input.trigger_release_threshold";
+        }
+      } else if (section === "input" && key === "trigger_press_threshold") {
+        const maxRelease = Number((cfg.input.trigger_press_threshold - 0.05).toFixed(2));
+        if (cfg.input.trigger_release_threshold > maxRelease) {
+          cfg.input.trigger_release_threshold = Math.max(0.10, maxRelease);
+          flashClampHint("input.trigger_release_threshold", d.coupledPress);
+          coupledUpdated = "input.trigger_release_threshold";
+        }
+      } else if (section === "input" && key === "grab_min_distance") {
+        if (cfg.input.grab_min_distance >= cfg.input.grab_max_distance) {
+          cfg.input.grab_min_distance = Math.max(0.2, Number((cfg.input.grab_max_distance - 0.05).toFixed(2)));
+          flashClampHint("input.grab_min_distance", d.coupledGrabMin);
+          coupledUpdated = "input.grab_min_distance";
+        }
+      } else if (section === "input" && key === "grab_max_distance") {
+        if (cfg.input.grab_max_distance <= cfg.input.grab_min_distance) {
+          cfg.input.grab_max_distance = Math.min(10.0, Number((cfg.input.grab_min_distance + 0.05).toFixed(2)));
+          flashClampHint("input.grab_max_distance", d.coupledGrabMax);
+          coupledUpdated = "input.grab_max_distance";
+        }
+      } else if (section === "wrist" && key === "show_angle_deg") {
+        const maxShow = cfg.wrist.hide_angle_deg - 5;
+        if (cfg.wrist.show_angle_deg > maxShow) {
+          cfg.wrist.show_angle_deg = Math.max(20, maxShow);
+          flashClampHint("wrist.show_angle_deg", d.coupledShow);
+          coupledUpdated = "wrist.show_angle_deg";
+        }
+      } else if (section === "wrist" && key === "hide_angle_deg") {
+        const minHide = cfg.wrist.show_angle_deg + 5;
+        if (cfg.wrist.hide_angle_deg < minHide) {
+          cfg.wrist.hide_angle_deg = Math.min(90, minHide);
+          flashClampHint("wrist.hide_angle_deg", d.coupledHide);
+          coupledUpdated = "wrist.hide_angle_deg";
+        }
+      }
+
+      if (section === "ui") applyThemeStyles();
+      renderToolbarChips();
+      renderToml();
+      if (isCommit) triggerSave();
+      return coupledUpdated;
+    }
+
+    function serializeToml() {
+      const c = state.config;
+      const fmtF = (n) => {
+        const s = Number(n).toFixed(2);
+        return s.endsWith("0") && !s.endsWith(".00") ? s.slice(0, -1) : s;
+      };
+      const blockedList = state.blockedApps.map((a) => `"${a}"`).join(", ");
+      return `[display]
+initial_monitor = ${c.display.initial_monitor}
+diagonal_meters = ${fmtF(c.display.diagonal_meters)}
+opacity = ${fmtF(c.display.opacity)}
+show_laser_beam = ${c.display.show_laser_beam}
+
+[performance]
+input_fps = ${c.performance.input_fps}
+capture_fps = ${c.performance.capture_fps}
+idle_fps = ${c.performance.idle_fps}
+
+[input]
+trigger_press_threshold = ${fmtF(c.input.trigger_press_threshold)}
+trigger_release_threshold = ${fmtF(c.input.trigger_release_threshold)}
+double_click_window_ms = ${c.input.double_click_window_ms}
+double_click_snap_radius_px = ${c.input.double_click_snap_radius_px}
+scroll_sensitivity = ${fmtF(c.input.scroll_sensitivity)}
+stick_deadzone = ${fmtF(c.input.stick_deadzone)}
+grab_depth_speed = ${fmtF(c.input.grab_depth_speed)}
+grab_scale_speed = ${fmtF(c.input.grab_scale_speed)}
+grab_min_distance = ${fmtF(c.input.grab_min_distance)}
+grab_max_distance = ${fmtF(c.input.grab_max_distance)}
+grab_smoothing = ${fmtF(c.input.grab_smoothing)}
+pointer_smoothing = ${fmtF(c.input.pointer_smoothing)}
+haptics_enabled = ${c.input.haptics_enabled}
+haptics_intensity = ${fmtF(c.input.haptics_intensity)}
+block_vr_input = ${c.input.block_vr_input}
+radial_hold_ms = ${c.input.radial_hold_ms}
+radial_deadzone_px = ${c.input.radial_deadzone_px}
+
+[keyboard]
+layout = "${c.keyboard.layout}"
+size = "${c.keyboard.size}"
+width_meters = ${fmtF(c.keyboard.width_meters)}
+tilt_degrees = ${Math.round(c.keyboard.tilt_degrees)}.0
+haptics_intensity = ${fmtF(c.keyboard.haptics_intensity)}
+repeat_enabled = ${c.keyboard.repeat_enabled}
+repeat_delay_ms = ${c.keyboard.repeat_delay_ms}
+repeat_interval_ms = ${c.keyboard.repeat_interval_ms}
+
+[ui]
+theme = "${c.ui.theme}"
+language = "${c.ui.language}"
+reduce_transparency = ${c.ui.reduce_transparency}
+panel_opacity = ${fmtF(c.ui.panel_opacity)}
+border_strength = ${fmtF(c.ui.border_strength)}
+
+[wrist]
+enabled = ${c.wrist.enabled}
+hand = "${c.wrist.hand}"
+width_meters = ${fmtF(c.wrist.width_meters)}
+offset_x = ${fmtF(c.wrist.offset_x)}
+offset_y = ${fmtF(c.wrist.offset_y)}
+offset_z = ${fmtF(c.wrist.offset_z)}
+rotation_x_deg = ${Math.round(c.wrist.rotation_x_deg)}.0
+rotation_y_deg = ${Math.round(c.wrist.rotation_y_deg)}.0
+rotation_z_deg = ${Math.round(c.wrist.rotation_z_deg)}.0
+show_angle_deg = ${Math.round(c.wrist.show_angle_deg)}.0
+hide_angle_deg = ${Math.round(c.wrist.hide_angle_deg)}.0
+battery_poll_sec = ${c.wrist.battery_poll_sec}
+media_player_visible = ${c.wrist.media_player_visible}
+
+[notifications]
+enabled = ${c.notifications.enabled}
+haptics_intensity = ${fmtF(c.notifications.haptics_intensity)}
+blocked_apps = [${blockedList}]`;
+    }
+
+    function renderToml() {
+      const box = document.getElementById("toml-preview-box");
+      if (!state.showToml) {
+        box.classList.add("hidden");
+        return;
+      }
+      box.classList.remove("hidden");
+      document.getElementById("toml-output").textContent = serializeToml();
+    }
+
+    function renderToolbarChips() {
+      const d = t();
+      const theme = themes[state.config.ui.theme] || themes.charcoal;
+      const effA = computeEffectivePanelAlpha(theme, state.config.ui);
+      document.getElementById("toolbar-theme-chip").textContent = `${d.themeLabel}: ${state.config.ui.theme}`;
+      document.getElementById("toolbar-alpha-chip").textContent = `${d.alphaLabel}: ${effA}/255 (${Math.round((effA / 255) * 100)}%)`;
+      document.getElementById("toolbar-lang-chip").textContent = `${d.langLabel}: ${state.config.ui.language}`;
+      document.getElementById("toggle-toml-label").textContent = state.showToml ? d.hideToml : d.showToml;
+      document.getElementById("copy-toml-btn").textContent = state.copiedToml ? d.copiedToml : d.copyToml;
+    }
+
+    function renderChrome() {
+      const d = t();
+      document.getElementById("stage-subtitle").textContent = d.stageSubtitle;
+      document.getElementById("stage-spatial-hint").textContent = d.stageHint;
+      document.getElementById("sidebar-subtitle").textContent = d.sidebarSubtitle;
+      document.getElementById("detail-title").textContent = d.categories[state.activeCategory].label;
+      document.getElementById("detail-desc").textContent = d.categories[state.activeCategory].desc;
+      document.getElementById("closed-title").textContent = d.closedTitle;
+      document.getElementById("closed-desc").textContent = d.closedDesc;
+      document.getElementById("reopen-btn").textContent = d.reopenBtn;
+      renderToolbarChips();
+
+      const wrapper = document.getElementById("window-wrapper");
+      const closed = document.getElementById("closed-state");
+      if (state.isOpen) {
+        wrapper.classList.remove("hidden");
+        closed.classList.add("hidden");
+      } else {
+        wrapper.classList.add("hidden");
+        closed.classList.remove("hidden");
+      }
+    }
+
+    function renderSidebar() {
+      const d = t();
+      const nav = document.getElementById("sidebar");
+      nav.innerHTML = CATEGORY_ORDER.map((cat) => {
+        const active = state.activeCategory === cat;
+        const meta = CATEGORY_META[cat];
+        return `
+          <button
+            type="button"
+            data-cat="${cat}"
+            aria-selected="${active}"
+            class="hig-nav-item shrink-0 flex items-center gap-2.5 px-3 py-2 text-[13.5px] font-medium cursor-pointer text-left whitespace-nowrap md:w-full"
+          >
+            <span class="hig-nav-icon">${meta.icon}</span>
+            <span class="truncate">${escapeHtml(d.categories[cat].label)}</span>
+            ${active ? `<span class="hig-nav-dot hidden md:inline-block" aria-hidden="true"></span>` : ""}
+          </button>
+        `;
+      }).join("");
+
+      nav.querySelectorAll("[data-cat]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          state.activeCategory = btn.getAttribute("data-cat");
+          state.clampHint = null;
+          renderChrome();
+          renderSidebar();
+          renderContent();
+          document.getElementById("content-pane").scrollTop = 0;
+        });
+      });
+    }
+
+    function renderItem(item) {
+      const d = t();
+      const val = state.config[item.section][item.key];
+      const fieldId = `${item.section}.${item.key}`;
+      const isDisabled = Boolean(item.disabled);
+      const hasClamp = state.clampHint && state.clampHint.field === fieldId;
+
+      if (item.type === "monitor_grid") {
+        const count = state.monitorCount;
+        const gridCols = count > 3 ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-2 sm:grid-cols-3";
+        const monitors = SAMPLE_MONITORS.slice(0, count);
+        return `
+          <div class="hig-row flex flex-col gap-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="min-w-0">
+                <div class="text-[14px] font-medium leading-snug">${escapeHtml(item.label)}</div>
+                <div class="text-xs vr-text-sec leading-snug mt-0.5">${escapeHtml(item.desc)}</div>
+              </div>
+              <div class="flex items-center gap-2 shrink-0">
+                <span class="text-xs vr-text-sec">${escapeHtml(d.monitorDemoLabel)}</span>
+                <div class="hig-segmented" role="group" aria-label="${escapeHtml(d.monitorDemoLabel)}">
+                  ${[3, 8].map((n) => `
+                    <button
+                      type="button"
+                      aria-pressed="${count === n}"
+                      data-monitor-count="${n}"
+                      class="hig-segment-btn !px-2.5 !py-1 text-xs"
+                    >${escapeHtml(d.monitorCountOpt(n))}</button>
+                  `).join("")}
+                </div>
+              </div>
+            </div>
+            <div class="grid ${gridCols} gap-2">
+              ${monitors.map((m, idx) => {
+                const selected = val === idx;
+                return `
+                  <button
+                    type="button"
+                    aria-pressed="${selected}"
+                    data-monitor-id="${idx}"
+                    class="hig-theme-card flex-col !items-start !gap-0.5"
+                  >
+                    <span class="w-full flex items-center justify-between gap-1.5">
+                      <span class="text-[13px] font-medium truncate">${escapeHtml(d.monitor(idx))}</span>
+                      ${m.primary ? `<span class="w-1.5 h-1.5 rounded-full shrink-0" style="background: var(--vr-accent);" title="${escapeHtml(d.monitorPrimary)}"></span>` : ""}
+                    </span>
+                    <span class="text-xs vr-text-sec font-mono tabular-nums">${escapeHtml(m.res)}</span>
+                  </button>
+                `;
+              }).join("")}
+            </div>
+          </div>
+        `;
+      }
+
+      if (item.type === "theme_grid") {
+        const canAddCustom = state.customAddedCount < CUSTOM_THEME_POOL.length;
+        return `
+          <div class="hig-row">
+            <div class="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+              ${Object.entries(themes).map(([id, meta]) => {
+                const selected = val === id;
+                const bg = `rgb(${meta.panelBg[0]}, ${meta.panelBg[1]}, ${meta.panelBg[2]})`;
+                const name = meta.label[state.config.ui.language];
+                return `
+                  <button
+                    type="button"
+                    aria-pressed="${selected}"
+                    data-theme-id="${escapeHtml(id)}"
+                    class="hig-theme-card"
+                  >
+                    <span class="hig-swatch" style="background: linear-gradient(135deg, ${bg} 50%, ${meta.accent} 50%);"></span>
+                    <span class="min-w-0">
+                      <span class="block text-[13px] font-medium truncate">${escapeHtml(name)}</span>
+                      <span class="block text-xs vr-text-sec font-mono truncate">${escapeHtml(id)}</span>
+                    </span>
+                  </button>
+                `;
+              }).join("")}
+              ${canAddCustom ? `
+                <button id="add-custom-theme-btn" type="button" class="hig-theme-add text-xs font-medium justify-center">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+                  <span>${escapeHtml(d.addCustomDemo)}</span>
+                </button>
+              ` : ""}
+            </div>
+          </div>
+        `;
+      }
+
+      if (item.type === "toggle") {
+        return `
+          <div class="hig-row flex items-center justify-between gap-4">
+            <div class="min-w-0">
+              <div class="text-[14px] font-medium leading-snug">${escapeHtml(item.label)}</div>
+              <div class="text-xs vr-text-sec leading-snug mt-0.5">${escapeHtml(item.desc)}</div>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked="${Boolean(val)}"
+              data-toggle-section="${item.section}"
+              data-toggle-key="${item.key}"
+              class="hig-switch"
+            >
+              <span class="hig-switch-thumb"></span>
+            </button>
+          </div>
+        `;
+      }
+
+      if (item.type === "segmented") {
+        return `
+          <div class="hig-row flex flex-wrap items-center justify-between gap-3">
+            <div class="min-w-0">
+              <div class="text-[14px] font-medium leading-snug">${escapeHtml(item.label)}</div>
+              <div class="text-xs vr-text-sec leading-snug mt-0.5">${escapeHtml(item.desc)}</div>
+            </div>
+            <div class="hig-segmented overflow-x-auto" role="group">
+              ${item.options.map((opt) => `
+                <button
+                  type="button"
+                  aria-pressed="${val === opt.value}"
+                  data-seg-section="${item.section}"
+                  data-seg-key="${item.key}"
+                  data-seg-value="${escapeHtml(opt.value)}"
+                  data-seg-numeric="${item.numeric ? "1" : "0"}"
+                  class="hig-segment-btn"
+                >${escapeHtml(opt.label)}</button>
+              `).join("")}
+            </div>
+          </div>
+        `;
+      }
+
+      if (item.type === "slider") {
+        const pct = Math.max(0, Math.min(100, ((val - item.min) / (item.max - item.min)) * 100));
+        return `
+          <div class="hig-row transition-opacity ${isDisabled ? "hig-row-disabled" : ""}">
+            <div class="flex items-baseline justify-between gap-3">
+              <div class="min-w-0">
+                <div class="text-[14px] font-medium leading-snug">${escapeHtml(item.label)}</div>
+                <div class="text-xs vr-text-sec leading-snug mt-0.5">${escapeHtml(item.desc)}</div>
+              </div>
+              <span class="text-[13px] font-mono font-semibold tabular-nums shrink-0" data-value-for="${fieldId}">${escapeHtml(item.format(val))}</span>
+            </div>
+            <div class="mt-1">
+              <input
+                type="range"
+                class="hig-slider"
+                min="${item.min}"
+                max="${item.max}"
+                step="${item.step}"
+                value="${val}"
+                style="--pct: ${pct}%;"
+                ${isDisabled ? "disabled" : ""}
+                data-slider-section="${item.section}"
+                data-slider-key="${item.key}"
+                data-slider-int="${item.isInt ? "1" : "0"}"
+              />
+            </div>
+            <div class="flex items-center justify-between text-xs vr-text-sec tabular-nums -mt-1.5 px-0.5">
+              <span>${escapeHtml(item.format(item.min))}</span>
+              <span>${escapeHtml(item.format(item.max))}</span>
+            </div>
+            ${hasClamp ? `
+              <div class="mt-2 px-2.5 py-1 rounded-lg hig-pill-warn text-xs inline-flex items-center gap-1.5">
+                <span>${escapeHtml(state.clampHint.text)}</span>
+              </div>
+            ` : ""}
+          </div>
+        `;
+      }
+
+      return "";
+    }
+
+    function renderBlockedAppsGroup() {
+      const d = t();
+      if (state.blockedApps.length === 0) {
+        return `
+          <div class="hig-row py-6 flex flex-col items-center justify-center gap-2.5 text-center">
+            <span class="text-xs vr-text-sec">${escapeHtml(d.blockedEmpty)}</span>
+            <button id="restore-blocked-btn" type="button" class="hig-segment-btn px-3 py-1.5 rounded-lg text-xs cursor-pointer" style="background: var(--vr-control-bg); color: var(--vr-text); border: 1px solid var(--vr-border);">${escapeHtml(d.blockedRestore)}</button>
+          </div>
+        `;
+      }
+      return state.blockedApps.map((app, idx) => `
+        <div class="hig-row flex items-center justify-between gap-3">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <span class="w-2 h-2 rounded-full shrink-0" style="background: var(--vr-danger); opacity: 0.9;"></span>
+            <span class="text-[13.5px] font-mono truncate">${escapeHtml(app)}</span>
+          </div>
+          <button
+            type="button"
+            data-remove-app="${idx}"
+            class="hig-icon-btn w-7 h-7 flex items-center justify-center shrink-0 cursor-pointer"
+            aria-label="Remove ${escapeHtml(app)}"
+          >
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+              <path d="M18 6 6 18M6 6l12 12"></path>
+            </svg>
+          </button>
+        </div>
+      `).join("");
+    }
+
+    function renderContent() {
+      const d = t();
+      const cat = state.activeCategory;
+      const cards = getSchema()[cat];
+      const pane = document.getElementById("content-pane");
+
+      const sectionsHtml = cards.map((card) => {
+        const headerHtml = `
+          <div class="flex items-center gap-2 px-3 mb-1.5">
+            <h2 class="text-[12.5px] font-semibold vr-text-sec">${escapeHtml(card.title)}</h2>
+            ${card.badge ? `<span class="px-1.5 py-0.5 rounded-md text-xs font-semibold hig-pill-accent">${escapeHtml(card.badge)}</span>` : ""}
+          </div>
+        `;
+        const bodyHtml = card.custom === "blocked_apps"
+          ? renderBlockedAppsGroup()
+          : card.items.map(renderItem).join("");
+        const footerHtml = card.footer
+          ? `<p class="px-3 mt-1.5 text-xs leading-relaxed ${card.footerTone === "warn" ? "" : "vr-text-sec"}" ${card.footerTone === "warn" ? `style="color: var(--vr-warning);"` : ""}>${escapeHtml(card.footer)}</p>`
+          : "";
+        return `
+          <div class="mb-5">
+            ${headerHtml}
+            <div class="hig-group">
+              ${bodyHtml}
+            </div>
+            ${footerHtml}
+          </div>
+        `;
+      }).join("");
+
+      const resetHtml = `
+        <div class="pt-1 pb-2 flex justify-end">
+          <button id="reset-category-btn" type="button" class="hig-reset-btn px-4 py-2 text-xs font-medium cursor-pointer flex items-center gap-2">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3 12a9 9 0 1 0 3-6.7L3 8"></path>
+              <path d="M3 3v5h5"></path>
+            </svg>
+            <span>${escapeHtml(d.resetCategory)}</span>
+          </button>
+        </div>
+      `;
+
+      pane.innerHTML = sectionsHtml + resetHtml;
+      bindContentEvents(pane);
+    }
+
+    function findItemMeta(section, key) {
+      const schema = getSchema();
+      for (const cards of Object.values(schema)) {
+        for (const card of cards) {
+          if (!card.items) continue;
+          const found = card.items.find((it) => it.section === section && it.key === key);
+          if (found) return found;
+        }
+      }
+      return null;
+    }
+
+    function syncSliderDom(section, key) {
+      const meta = findItemMeta(section, key);
+      if (!meta || meta.type !== "slider") return;
+      const val = state.config[section][key];
+      const fieldId = `${section}.${key}`;
+      const input = document.querySelector(`input[data-slider-section="${section}"][data-slider-key="${key}"]`);
+      const readout = document.querySelector(`[data-value-for="${fieldId}"]`);
+      if (input) {
+        input.value = val;
+        const pct = ((val - meta.min) / (meta.max - meta.min)) * 100;
+        input.style.setProperty("--pct", `${Math.max(0, Math.min(100, pct))}%`);
+      }
+      if (readout) readout.textContent = meta.format(val);
+    }
+
+    function bindContentEvents(pane) {
+      // Monitor tile selection
+      pane.querySelectorAll("[data-monitor-id]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          state.config.display.initial_monitor = parseInt(btn.getAttribute("data-monitor-id"), 10);
+          renderContent();
+          triggerSave();
+        });
+      });
+
+      // Demo: toggle connected monitor count (3 vs 8)
+      pane.querySelectorAll("[data-monitor-count]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const count = parseInt(btn.getAttribute("data-monitor-count"), 10);
+          state.monitorCount = count;
+          if (state.config.display.initial_monitor >= count) {
+            state.config.display.initial_monitor = 0;
+            triggerSave();
+          }
+          renderContent();
+        });
+      });
+
+      // Theme cards
+      pane.querySelectorAll("[data-theme-id]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          state.config.ui.theme = btn.getAttribute("data-theme-id");
+          applyThemeStyles();
+          renderChrome();
+          renderContent();
+          triggerSave();
+        });
+      });
+
+      // Demo: add custom theme to show auto-generated swatch
+      const addCustomBtn = document.getElementById("add-custom-theme-btn");
+      if (addCustomBtn) {
+        addCustomBtn.addEventListener("click", () => {
+          const next = CUSTOM_THEME_POOL[state.customAddedCount];
+          if (!next) return;
+          themes[next.id] = next;
+          state.customAddedCount += 1;
+          state.config.ui.theme = next.id;
+          applyThemeStyles();
+          renderChrome();
+          renderContent();
+          triggerSave();
+        });
+      }
+
+      // Switches
+      pane.querySelectorAll("[data-toggle-key]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const section = btn.getAttribute("data-toggle-section");
+          const key = btn.getAttribute("data-toggle-key");
+          state.config[section][key] = !state.config[section][key];
+          if (section === "ui") applyThemeStyles();
+          renderChrome();
+          renderContent();
+          triggerSave();
+        });
+      });
+
+      // Segmented controls
+      pane.querySelectorAll("[data-seg-key]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const section = btn.getAttribute("data-seg-section");
+          const key = btn.getAttribute("data-seg-key");
+          const raw = btn.getAttribute("data-seg-value");
+          const isNumeric = btn.getAttribute("data-seg-numeric") === "1";
+          state.config[section][key] = isNumeric ? Number(raw) : raw;
+          if (section === "ui") {
+            applyThemeStyles();
+            renderChrome();
+            renderSidebar();
+          }
+          renderContent();
+          triggerSave();
+        });
+      });
+
+      // Sliders
+      pane.querySelectorAll("[data-slider-key]").forEach((input) => {
+        input.addEventListener("input", () => {
+          const section = input.getAttribute("data-slider-section");
+          const key = input.getAttribute("data-slider-key");
+          const isInt = input.getAttribute("data-slider-int") === "1";
+          const val = isInt ? parseInt(input.value, 10) : parseFloat(input.value);
+          const coupled = applyValueWithCoupling(section, key, val, false);
+          syncSliderDom(section, key);
+          if (coupled) {
+            const [cSec, cKey] = coupled.split(".");
+            syncSliderDom(cSec, cKey);
+          }
+        });
+
+        input.addEventListener("change", () => {
+          const section = input.getAttribute("data-slider-section");
+          const key = input.getAttribute("data-slider-key");
+          const isInt = input.getAttribute("data-slider-int") === "1";
+          const val = isInt ? parseInt(input.value, 10) : parseFloat(input.value);
+          applyValueWithCoupling(section, key, val, true);
+          renderContent();
+        });
+      });
+
+      // Remove blocked app
+      pane.querySelectorAll("[data-remove-app]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const idx = parseInt(btn.getAttribute("data-remove-app"), 10);
+          state.blockedApps.splice(idx, 1);
+          renderContent();
+          triggerSave();
+        });
+      });
+
+      // Restore sample blocked apps
+      const restoreBtn = document.getElementById("restore-blocked-btn");
+      if (restoreBtn) {
+        restoreBtn.addEventListener("click", () => {
+          state.blockedApps = [...SAMPLE_BLOCKED_APPS];
+          renderContent();
+          triggerSave();
+        });
+      }
+
+      // Reset category
+      const resetBtn = document.getElementById("reset-category-btn");
+      if (resetBtn) {
+        resetBtn.addEventListener("click", () => {
+          const cat = state.activeCategory;
+          state.config[cat] = JSON.parse(JSON.stringify(DEFAULTS[cat]));
+          state.clampHint = null;
+          if (cat === "ui") {
+            applyThemeStyles();
+            renderChrome();
+            renderSidebar();
+          }
+          renderContent();
+          triggerSave();
+        });
+      }
+    }
+
+    // Outer controls
+    document.getElementById("close-btn").addEventListener("click", () => {
+      state.isOpen = false;
+      renderChrome();
+    });
+
+    document.getElementById("reopen-btn").addEventListener("click", () => {
+      state.isOpen = true;
+      renderChrome();
+    });
+
+    document.getElementById("toggle-toml-btn").addEventListener("click", () => {
+      state.showToml = !state.showToml;
+      renderToolbarChips();
+      renderToml();
+    });
+
+    document.getElementById("copy-toml-btn").addEventListener("click", async () => {
+      const text = serializeToml();
+      try {
+        await navigator.clipboard.writeText(text);
+      } catch {
+        const ta = document.createElement("textarea");
+        ta.value = text;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand("copy");
+        document.body.removeChild(ta);
+      }
+      state.copiedToml = true;
+      renderToolbarChips();
+      setTimeout(() => {
+        state.copiedToml = false;
+        renderToolbarChips();
+      }, 1600);
+    });
+
+    applyThemeStyles();
+    renderChrome();
+    renderSidebar();
+    renderContent();
+    renderToml();
+  </script>
+</body>
+</html>

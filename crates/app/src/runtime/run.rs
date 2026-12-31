@@ -1,6 +1,6 @@
 use std::time::Instant;
 
-use domain::{BatteryAlertTracker, new_command_buffer};
+use domain::{BatteryAlertTracker, ThemePalette, new_command_buffer};
 use platform_win::init_com_mta;
 use vr_openvr::{BatteryPoller, VrEventAction};
 
@@ -10,14 +10,12 @@ use super::args::{AppError, CliOptions};
 use super::ctrl_c::{
     ShutdownCompleteGuard, install_ctrl_handler, is_stop_requested, reset_stop_flag,
 };
-use super::frame_poll_input::FramePollInput;
-use super::loop_helpers::{
-    poll_input_and_tick, poll_monitors_and_recover, record_and_log_perf, sleep_for_remaining,
-    sync_theme_if_changed,
-};
+use super::frame_ops::{record_and_log_perf, sleep_for_remaining, sync_theme_if_changed};
+use super::monitor_recovery::poll_monitors_and_recover;
 use super::notif_sync::{drain_notification_events, sync_notification_filter};
 use super::recovery;
 use super::startup::{self, Startup};
+use super::tick_input::{FramePollInput, poll_input_and_tick};
 use super::toast_queue::{PendingOsRemovalQueue, PendingToastQueue};
 use super::windows_submit::submit_desktop_textures;
 
@@ -60,10 +58,12 @@ pub fn run(opts: CliOptions) -> Result<(), AppError> {
     let mut input_err_streak: u64 = 0;
     let mut ui_rebuild_backoff = recovery::UiRebuildBackoff::new();
     let mut last_notif_gen: Option<u64> = None;
+    let mut last_theme_gen;
 
     {
         let bundle = config_watcher.load_bundle();
         sync_notification_filter(&res, &bundle, &mut last_notif_gen);
+        last_theme_gen = bundle.theme_generation;
     }
 
     loop {
@@ -94,10 +94,16 @@ pub fn run(opts: CliOptions) -> Result<(), AppError> {
                 break;
             }
         }
+        let preview_palette = if bundle.theme_generation != last_theme_gen {
+            bundle.palette
+        } else {
+            ThemePalette::resolve(&bundle.active_theme_spec, &state.effective_config().ui)
+        };
+        last_theme_gen = bundle.theme_generation;
         sync_theme_if_changed(
             &mut res,
             &mut state,
-            bundle.palette,
+            preview_palette,
             bundle.theme_generation,
         );
         res.capture_hub.recycle_delayed_releases(frame_index);
@@ -122,6 +128,11 @@ pub fn run(opts: CliOptions) -> Result<(), AppError> {
             &mut pending_toasts,
             &mut pending_os_removals,
         );
+        let swatch_count = bundle
+            .theme_swatches
+            .len()
+            .min(crate::command_executor::MAX_SETTINGS_SWATCHES);
+        state.sync_settings_counts(swatch_count, bundle.blocked_apps.len());
         let poll = FramePollInput::new(now_ms, dt_secs, batteries);
         let (Some(clock_key), vr_input_ns, domain_ns) = poll_input_and_tick(
             &mut res,

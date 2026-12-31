@@ -85,7 +85,7 @@ fn wrist_hidden_resets_satellites_and_clears_hover_press_and_accum() {
     assert_eq!(rig.state.wrist.media_pressed, Some(WristMediaHit::Prev));
     rig.state.wrist.toast_hovered = Some(WristToastHit::DismissSlot(0));
     rig.state.wrist.toast_pressed = Some(WristToastHit::DismissSlot(0));
-    let btn = WristButtonAction::ToggleQuickSettings;
+    let btn = WristButtonAction::ToggleSettings;
     rig.state.wrist.hovered_btn = Some(btn);
     rig.state.wrist.pressed_btn = Some(btn);
     rig.state.wrist.battery_scroll_accum = 0.4;

@@ -1,15 +1,19 @@
-mod helpers;
+mod events;
+mod ffi;
+mod retry;
 
 use std::path::Path;
 use std::time::Duration;
 
-pub use helpers::{
-    DEFAULT_RETRY_INTERVAL, RETRY_SLEEP_STEP, VrEventAction, dxgi_adapter_index_from_table,
-    is_retryable_init_error, path_to_cstring, poll_events_from_table,
-    set_application_auto_launch_from_table, sleep_interruptible,
+pub use events::{VrEventAction, poll_events_from_table};
+pub use ffi::{
+    dxgi_adapter_index_from_table, path_to_cstring, set_application_auto_launch_from_table,
+};
+pub use retry::{
+    DEFAULT_RETRY_INTERVAL, RETRY_SLEEP_STEP, is_retryable_init_error, sleep_interruptible,
 };
 
-use crate::context::helpers::{ResolvedFnTables, resolve_fn_tables};
+use crate::context::ffi::{ResolvedFnTables, resolve_fn_tables};
 use crate::error::{VrError, VrResult};
 use crate::openvr_capi::{
     OpenVrLibrary, VR_APPLICATION_ERROR_NONE, VR_APPLICATION_OVERLAY, VR_IVRApplications_FnTable,

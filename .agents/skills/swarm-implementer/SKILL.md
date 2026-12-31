@@ -33,6 +33,12 @@ description: >-
   - 重要な GPU / OpenVR / Win32 エラーを無条件に `let _ =` で握りつぶさず、復旧または状態整合を行う。
 - **異常入力防御**: `f32` の `NaN` / `inf`、特異行列、`min > max` クランプ、`f32` 境界丸め誤差（`1e-5` 許容）に対してパニックや無限再描画を起こさない。
 
+## State design
+
+- Do not add a new field directly to `AppState`. Put it in the sub-state it belongs to (`hands`, `keyboard`, `wrist`, `settings`, ...). If none fits, explain why in the PR.
+- Pass the narrowest state a function needs. Take `&mut AppState` only when it coordinates two or more sub-states.
+- Do not represent choices as bare integers or bools. Use an `enum`, and match it without `_ =>` so that new variants are caught at compile time.
+
 ## 差し戻し（`[fix]`）対応ルール
 
 - `@tester` や `@coordinator`（`auditor` 指摘経由）から修正依頼を受けたら、表面的な回避ではなく根本原因を修正する。

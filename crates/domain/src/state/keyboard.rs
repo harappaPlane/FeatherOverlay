@@ -4,8 +4,7 @@ use crate::commands::CommandBuffer;
 use crate::keyboard_layout::{KeyDef, KeyKind, KeyboardLayout};
 use crate::types::{Hand, KeyVisualState, KeyboardLayoutKind, KeyboardLockStates};
 
-use super::helpers::hand_idx;
-pub use super::keyboard_types::{ModifierSlot, PressedKey, StickyState};
+pub use super::keyboard_types::{KeyRepeatState, ModifierSlot, PressedKey, StickyState};
 pub(super) use super::keyboard_types::{emit_key, emit_redraw};
 
 const ALT_SCANCODE: u16 = 0x38;
@@ -24,6 +23,7 @@ pub struct KeyboardState {
     pub alt: ModifierSlot,
     pub win: ModifierSlot,
     pub os_locks: KeyboardLockStates,
+    pub repeat: Option<KeyRepeatState>,
 }
 
 impl KeyboardState {
@@ -34,7 +34,7 @@ impl KeyboardState {
         extended: bool,
         layout_kind: KeyboardLayoutKind,
     ) -> bool {
-        self.pressed_keys[hand_idx(hand.other())].is_some_and(|pk| {
+        self.pressed_keys[hand.other().index()].is_some_and(|pk| {
             let is_held = matches!(pk.kind, KeyKind::Normal | KeyKind::Lock(_))
                 || (matches!(pk.kind, KeyKind::ImeToggle)
                     && layout_kind == KeyboardLayoutKind::Jis);
@@ -43,7 +43,7 @@ impl KeyboardState {
     }
 
     fn other_hand_holds_kind(&self, hand: Hand, kind: KeyKind) -> bool {
-        self.pressed_keys[hand_idx(hand.other())].is_some_and(|pk| pk.kind == kind)
+        self.pressed_keys[hand.other().index()].is_some_and(|pk| pk.kind == kind)
     }
 
     /// Updates hovered keycap highlight for `hand` when pointing at the keyboard overlay.
@@ -55,7 +55,7 @@ impl KeyboardState {
         out: &mut CommandBuffer,
     ) {
         let next = uv.and_then(|p| layout.hit_test(p)).map(|(idx, _)| idx);
-        let hi = hand_idx(hand);
+        let hi = hand.index();
         let prev = self.hovered_keys[hi];
         if next == prev {
             return;
@@ -85,7 +85,7 @@ impl KeyboardState {
         layout_kind: KeyboardLayoutKind,
         out: &mut CommandBuffer,
     ) {
-        let hi = hand_idx(hand);
+        let hi = hand.index();
         if self.pressed_keys[hi].is_some() {
             self.release_key_for_hand(hand, layout_kind, out);
         }
@@ -186,7 +186,8 @@ impl KeyboardState {
         layout: Option<KeyboardLayout>,
         out: &mut CommandBuffer,
     ) {
-        let Some(pk) = self.pressed_keys[hand_idx(hand)].take() else {
+        self.clear_repeat_for_hand(hand);
+        let Some(pk) = self.pressed_keys[hand.index()].take() else {
             return;
         };
         let visual_for = |state: &Self, idx: u8| match layout {
@@ -195,7 +196,7 @@ impl KeyboardState {
         };
         match pk.kind {
             KeyKind::Modifier(mod_key) => {
-                let other_holds = self.pressed_keys[hand_idx(hand.other())]
+                let other_holds = self.pressed_keys[hand.other().index()]
                     .is_some_and(|pk| pk.kind == KeyKind::Modifier(mod_key));
                 if let Some(rel_idx) = self.finish_modifier_hold(hand, mod_key, other_holds, out)
                     && rel_idx != pk.key_idx

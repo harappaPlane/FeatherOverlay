@@ -4,7 +4,6 @@ use crate::wrist::text::{self, StackStr};
 use crate::{FontCache, FontRole, GlassSurface, IconId, RectF};
 
 use super::WristBatteryRenderSnapshot;
-
 const GRID_X: [f32; 2] = [20.0, 212.0];
 const GRID_Y: [f32; 3] = [18.0, 152.0, 286.0];
 const TILE_WIDTH: f32 = 176.0;
@@ -14,7 +13,23 @@ const SCROLL_X: f32 = 406.0;
 const SCROLL_Y: f32 = 18.0;
 const SCROLL_WIDTH: f32 = 6.0;
 const SCROLL_HEIGHT: f32 = 388.0;
-
+const RING_CENTER_X: f32 = 50.0;
+const RING_CENTER_Y: f32 = 60.0;
+const RING_RADIUS: f32 = 33.0;
+const RING_STROKE: f32 = 6.5;
+const RING_START_DEG: f32 = 126.0;
+const RING_SWEEP_DEG: f32 = 288.0;
+const RING_TRACK_ALPHA: f32 = 0.14;
+const DEVICE_ICON_SIZE: f32 = 37.0;
+const DEVICE_ICON_STROKE: f32 = 1.54;
+const BOLT_SIZE: f32 = 16.0;
+const BOLT_STROKE: f32 = 1.8;
+const BOLT_CENTER_Y: f32 = 92.0;
+const TEXT_X: f32 = 100.0;
+const NAME_FONT_PX: f32 = 16.0;
+const NAME_BASELINE_Y: f32 = 52.0;
+const PCT_FONT_PX: f32 = 22.0;
+const PCT_BASELINE_Y: f32 = 80.0;
 pub(super) fn draw_grid(
     surface: &mut GlassSurface,
     snap: &WristBatteryRenderSnapshot,
@@ -44,7 +59,6 @@ pub(super) fn draw_grid(
         draw_scrollbar(surface, palette, total_rows, snap.scroll_row);
     }
 }
-
 fn draw_tile(
     surface: &mut GlassSurface,
     snap: &WristBatteryRenderSnapshot,
@@ -61,56 +75,104 @@ fn draw_tile(
         palette.surface,
         Some((palette.border, 1.0)),
     );
+    let (cx, cy) = (x + RING_CENTER_X, y + RING_CENTER_Y);
+    if let Some(track) = build_arc_path(cx, cy, RING_RADIUS, RING_START_DEG, RING_SWEEP_DEG) {
+        let color = text::with_alpha(palette.text_primary, RING_TRACK_ALPHA);
+        surface.draw_path_fill_stroke(&track, None, Some((color, RING_STROKE)));
+    }
+    let (_, percent, is_charging) = domain::normalize_battery(bat);
+    if percent > 0 {
+        let sweep = RING_SWEEP_DEG * (f32::from(percent) / 100.0);
+        if let Some(progress) = build_arc_path(cx, cy, RING_RADIUS, RING_START_DEG, sweep) {
+            let color = text::battery_color(bat, palette);
+            surface.draw_path_fill_stroke(&progress, None, Some((color, RING_STROKE)));
+        }
+    }
+    surface.draw_icon(
+        device_icon(slot),
+        cx - DEVICE_ICON_SIZE * 0.5,
+        cy - DEVICE_ICON_SIZE * 0.5,
+        DEVICE_ICON_SIZE,
+        DEVICE_ICON_STROKE,
+        palette.text_primary,
+    );
+    if is_charging {
+        surface.draw_icon(
+            IconId::Bolt,
+            cx - BOLT_SIZE * 0.5,
+            y + BOLT_CENTER_Y - BOLT_SIZE * 0.5,
+            BOLT_SIZE,
+            BOLT_STROKE,
+            palette.charging,
+        );
+    }
+    let text_x = x + TEXT_X;
     let mut label_buf = StackStr::<16>::new();
     let label = text::device_label(slot, snap.language, &mut label_buf);
     surface.draw_text(
         fonts,
         FontRole::UiMedium,
-        20.0,
+        NAME_FONT_PX,
         label,
-        x + 16.0,
-        y + 36.0,
+        text_x,
+        y + NAME_BASELINE_Y,
+        palette.text_secondary,
+        None,
+    );
+    let mut pct_buf = StackStr::<8>::new();
+    let pct_text = text::format_percent(percent, &mut pct_buf);
+    surface.draw_text(
+        fonts,
+        FontRole::UiMedium,
+        PCT_FONT_PX,
+        pct_text,
+        text_x,
+        y + PCT_BASELINE_Y,
         palette.text_primary,
         None,
     );
-    let color = text::battery_color(bat, palette);
-    surface.draw_circle(x + 26.0, y + 82.0, 7.0, color);
-    let percent = domain::normalize_battery(bat).1;
-    let mut pct_buf = StackStr::<8>::new();
-    let pct_text = text::format_percent(percent, &mut pct_buf);
-    if bat.is_charging {
-        surface.draw_icon(
-            IconId::Bolt,
-            x + 40.0,
-            y + 68.0,
-            22.0,
-            2.0,
-            palette.charging,
-        );
-        surface.draw_text(
-            fonts,
-            FontRole::UiMedium,
-            28.0,
-            pct_text,
-            x + 68.0,
-            y + 91.0,
-            palette.text_primary,
-            None,
-        );
-    } else {
-        surface.draw_text(
-            fonts,
-            FontRole::UiMedium,
-            28.0,
-            pct_text,
-            x + 42.0,
-            y + 91.0,
-            palette.text_primary,
-            None,
-        );
+}
+fn device_icon(slot: usize) -> IconId {
+    match slot {
+        0 => IconId::Hmd,
+        1 => IconId::ControllerLeft,
+        2 => IconId::ControllerRight,
+        _ => IconId::Tracker,
     }
 }
 
+fn build_arc_path(
+    cx: f32,
+    cy: f32,
+    radius: f32,
+    start_deg: f32,
+    sweep_deg: f32,
+) -> Option<tiny_skia::Path> {
+    let finite = cx.is_finite() && cy.is_finite() && radius.is_finite();
+    let finite = finite && start_deg.is_finite() && sweep_deg.is_finite();
+    if !finite || radius <= 0.0 || sweep_deg <= 0.0 {
+        return None;
+    }
+    let steps = ((sweep_deg / 90.0).ceil() as usize).max(1);
+    let start_rad = start_deg.to_radians();
+    let step_rad = sweep_deg.to_radians() / steps as f32;
+    let k = (4.0 / 3.0) * (step_rad * 0.25).tan();
+    let point = |a: f32| (cx + radius * a.cos(), cy + radius * a.sin());
+    let tangent = |a: f32| (-radius * k * a.sin(), radius * k * a.cos());
+    let mut pb = tiny_skia::PathBuilder::new();
+    let (sx, sy) = point(start_rad);
+    pb.move_to(sx, sy);
+    for i in 0..steps {
+        let a0 = start_rad + step_rad * i as f32;
+        let a1 = a0 + step_rad;
+        let (p0x, p0y) = point(a0);
+        let (p3x, p3y) = point(a1);
+        let (t0x, t0y) = tangent(a0);
+        let (t1x, t1y) = tangent(a1);
+        pb.cubic_to(p0x + t0x, p0y + t0y, p3x - t1x, p3y - t1y, p3x, p3y);
+    }
+    pb.finish()
+}
 fn draw_scrollbar(
     surface: &mut GlassSurface,
     palette: &ThemePalette,

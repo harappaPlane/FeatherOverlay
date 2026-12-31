@@ -9,7 +9,7 @@ use common::{
     aim_at_keyboard_key, aim_at_wrist_button, ray_aimed_at_desktop as aim, ray_missing_all as miss,
 };
 use domain::wrist::wrist_world_transform;
-use domain::{DesktopBarAction, Hand, KeyboardLayoutKind, OverlayId, WristButtonAction, WristView};
+use domain::{DesktopBarAction, Hand, KeyboardLayoutKind, OverlayId, WristButtonAction};
 use glam::Vec2;
 
 #[test]
@@ -93,17 +93,12 @@ fn opposite_hand_press_switches_without_action_and_repull_acts() {
     let (wcfg, mut s, mut cmds, holder) = wrist_setup();
     s.active_hand = Hand::Left;
     let world = wrist_world_transform(holder.pose, &wcfg.wrist);
-    let mut right = aim_at_wrist_button(
-        world,
-        &wcfg,
-        WristButtonAction::ToggleQuickSettings,
-        WristView::Home,
-    );
+    let mut right = aim_at_wrist_button(world, &wcfg, WristButtonAction::ToggleSettings);
     right.trigger_value = 0.9;
     step(&mut s, &wcfg, &mut cmds, 111, holder, right);
     assert_eq!(s.active_hand, Hand::Right);
     assert_eq!(s.wrist.pressed_btn, None);
-    assert_eq!(s.wrist.view, WristView::Home);
+    assert!(!s.settings.visible);
     assert!(wrist_state(&s, Hand::Right, None));
     step(&mut s, &wcfg, &mut cmds, 122, holder, right);
     assert_eq!(s.wrist.pressed_btn, None);
@@ -112,12 +107,9 @@ fn opposite_hand_press_switches_without_action_and_repull_acts() {
     assert_eq!(s.wrist.pressed_btn, None);
     right.trigger_value = 0.9;
     step(&mut s, &wcfg, &mut cmds, 144, holder, right);
-    assert_eq!(
-        s.wrist.pressed_btn,
-        Some(WristButtonAction::ToggleQuickSettings)
-    );
-    assert_eq!(s.wrist.view, WristView::Home);
+    assert_eq!(s.wrist.pressed_btn, Some(WristButtonAction::ToggleSettings));
+    assert!(!s.settings.visible);
     right.trigger_value = 0.0;
     step(&mut s, &wcfg, &mut cmds, 155, holder, right);
-    assert_eq!(s.wrist.view, WristView::QuickSettings);
+    assert!(s.settings.visible);
 }

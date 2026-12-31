@@ -75,16 +75,25 @@ pub(crate) fn battery_color(bat: DeviceBattery, palette: &ThemePalette) -> Rgba8
     }
 }
 
-pub(crate) fn battery_changed(a: DeviceBattery, b: DeviceBattery) -> bool {
-    normalize_battery(a) != normalize_battery(b)
+pub(crate) fn battery_text_color(bat: DeviceBattery, palette: &ThemePalette) -> Rgba8 {
+    let (present, pct, is_charging) = normalize_battery(bat);
+    if !present {
+        return palette.text_secondary;
+    }
+    if is_charging {
+        return palette.text_primary;
+    }
+    if pct < 20 {
+        palette.danger
+    } else if pct < 50 {
+        palette.warning
+    } else {
+        palette.text_primary
+    }
 }
 
-pub(super) fn float_changed(a: f32, b: f32) -> bool {
-    if !a.is_finite() || !b.is_finite() {
-        a.to_bits() != b.to_bits()
-    } else {
-        (a - b).abs() > 1e-5
-    }
+pub(crate) fn battery_changed(a: DeviceBattery, b: DeviceBattery) -> bool {
+    normalize_battery(a) != normalize_battery(b)
 }
 
 pub(super) fn format_date(clock: WallClockKey, lang: Language, buf: &mut StackStr<24>) -> &str {
@@ -103,16 +112,6 @@ pub(super) fn format_hhmm(clock: WallClockKey) -> (StackStr<4>, StackStr<4>) {
 
 pub(crate) fn format_percent(percent: u8, buf: &mut StackStr<8>) -> &str {
     let _ = write!(buf, "{percent}%");
-    buf.as_str()
-}
-
-pub(super) fn format_diagonal(meters: f32, buf: &mut StackStr<16>) -> &str {
-    let value = if meters.is_finite() {
-        meters.clamp(0.0, 99.99)
-    } else {
-        0.0
-    };
-    let _ = write!(buf, "{value:.2}m");
     buf.as_str()
 }
 

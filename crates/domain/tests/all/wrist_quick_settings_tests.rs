@@ -5,7 +5,7 @@ use common::{
     wrist_left_facing_hmd,
 };
 use domain::{
-    AppCommand, AppConfig, AppState, CommandBuffer, ControllerSample, WristButtonAction, WristView,
+    AppCommand, AppConfig, AppState, CommandBuffer, ControllerSample, OverlayId, WristButtonAction,
     new_command_buffer,
 };
 
@@ -19,64 +19,46 @@ fn setup() -> (AppConfig, AppState, CommandBuffer, ControllerSample) {
 }
 
 #[test]
-fn quick_settings_actions_emit_commands_and_update_config_with_save() {
+fn wrist_settings_gear_toggles_settings_panel_with_redraw_and_visibility() {
     let (cfg, mut state, mut cmds, left) = setup();
     let mut t = 100_u64;
-    tap_wrist_button(
-        &mut state,
-        &cfg,
-        left,
-        WristButtonAction::ToggleQuickSettings,
-        &mut t,
-        &mut cmds,
-    );
-    assert_eq!(state.wrist.view, WristView::QuickSettings);
 
-    let theme_cmds = tap_wrist_button(
+    let mut open_cmds = tap_wrist_button(
         &mut state,
         &cfg,
         left,
-        WristButtonAction::CycleTheme,
+        WristButtonAction::ToggleSettings,
         &mut t,
         &mut cmds,
     );
-    assert!(theme_cmds.contains(&AppCommand::CycleTheme));
+    t += 11;
+    state.tick(&wrist_frame(t, left, ray_missing_all()), &cfg, &mut cmds);
+    open_cmds.extend_from_slice(&cmds);
+    assert!(state.settings.visible && state.is_settings_panel_visible());
+    assert!(open_cmds.contains(&AppCommand::RedrawSettings));
+    assert!(open_cmds.contains(&AppCommand::SetOverlayVisible {
+        target: OverlayId::Settings,
+        visible: true,
+    }));
 
-    assert!(!state.effective_config().ui.reduce_transparency);
-    let reduce_cmds = tap_wrist_button(
+    let mut close_cmds = tap_wrist_button(
         &mut state,
         &cfg,
         left,
-        WristButtonAction::ToggleReduceTransparency,
+        WristButtonAction::ToggleSettings,
         &mut t,
         &mut cmds,
     );
-    assert!(state.effective_config().ui.reduce_transparency);
-    assert!(reduce_cmds.contains(&AppCommand::SaveConfigAsync));
-
-    let before_size = state.effective_config().keyboard.size;
-    let size_cmds = tap_wrist_button(
-        &mut state,
-        &cfg,
-        left,
-        WristButtonAction::CycleKeyboardSize,
-        &mut t,
-        &mut cmds,
-    );
-    assert_ne!(state.effective_config().keyboard.size, before_size);
-    assert!(size_cmds.contains(&AppCommand::SaveConfigAsync));
-    assert!(size_cmds.iter().any(|c| matches!(
-        c,
-        AppCommand::SetKeyboardLayout { size, .. } if *size == state.effective_config().keyboard.size
-    )));
-
-    tap_wrist_button(
-        &mut state,
-        &cfg,
-        left,
-        WristButtonAction::ToggleQuickSettings,
-        &mut t,
-        &mut cmds,
-    );
-    assert_eq!(state.wrist.view, WristView::Home);
+    t += 11;
+    state.tick(&wrist_frame(t, left, ray_missing_all()), &cfg, &mut cmds);
+    close_cmds.extend_from_slice(&cmds);
+    assert!(!state.settings.visible && !state.is_settings_panel_visible());
+    assert!(close_cmds.contains(&AppCommand::SetOverlayVisible {
+        target: OverlayId::Settings,
+        visible: false,
+    }));
+    assert!(!close_cmds.contains(&AppCommand::SetOverlayVisible {
+        target: OverlayId::Settings,
+        visible: true,
+    }));
 }

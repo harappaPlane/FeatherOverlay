@@ -1,29 +1,17 @@
-use domain::{
-    DeviceBattery, Hand, KeyboardLayoutKind, KeyboardSize, Language, MAX_TRACKED_DEVICES,
-    ThemeName, WallClockKey, WristButtonAction, WristView,
-};
+use domain::{DeviceBattery, Language, MAX_TRACKED_DEVICES, WallClockKey, WristButtonAction};
 use ui_renderer::{DirtyRect, FontCache, WristRenderSnapshot, WristRenderer};
 
 use crate::common::{palette_with, premul_ok};
 use crate::partial_redraw_walk_tests::{Lcg, changed_outside};
 
-const WRIST_ACTIONS: [WristButtonAction; 16] = [
+const WRIST_ACTIONS: [WristButtonAction; 7] = [
     WristButtonAction::AddWindow,
     WristButtonAction::ToggleDesktop,
     WristButtonAction::ToggleKeyboard,
     WristButtonAction::ResetPose,
     WristButtonAction::ToggleMediaPlayer,
-    WristButtonAction::ToggleQuickSettings,
+    WristButtonAction::ToggleSettings,
     WristButtonAction::ToggleBatteryDetail,
-    WristButtonAction::CycleTheme,
-    WristButtonAction::ToggleReduceTransparency,
-    WristButtonAction::AdjustDiagonal(-1),
-    WristButtonAction::AdjustDiagonal(1),
-    WristButtonAction::ToggleKeyboardLayout,
-    WristButtonAction::CycleKeyboardSize,
-    WristButtonAction::ToggleWristHand,
-    WristButtonAction::ToggleBlockVrInput,
-    WristButtonAction::ToggleLanguage,
 ];
 
 fn random_snapshot(rng: &mut Lcg) -> WristRenderSnapshot {
@@ -43,7 +31,6 @@ fn random_snapshot(rng: &mut Lcg) -> WristRenderSnapshot {
             rng.below(24) as u8,
             rng.below(60) as u8,
         ),
-        view: rng.pick(&[WristView::Home, WristView::QuickSettings]),
         hovered: if rng.bool() {
             Some(rng.pick(&WRIST_ACTIONS))
         } else {
@@ -60,17 +47,7 @@ fn random_snapshot(rng: &mut Lcg) -> WristRenderSnapshot {
         desktop_visible: rng.bool(),
         keyboard_visible: rng.bool(),
         can_add_window: rng.bool(),
-        theme_name: ThemeName::from("charcoal").expect("charcoal theme"),
-        reduce_transparency: false,
-        diagonal_meters: 0.5 + rng.below(200) as f32 / 100.0,
-        keyboard_layout: rng.pick(&[KeyboardLayoutKind::Jis, KeyboardLayoutKind::Us]),
-        keyboard_size: rng.pick(&[
-            KeyboardSize::Minimum,
-            KeyboardSize::Compact,
-            KeyboardSize::FullSize,
-        ]),
-        wrist_hand: rng.pick(&[Hand::Left, Hand::Right]),
-        block_vr_input: rng.bool(),
+        settings_visible: rng.bool(),
         language: rng.pick(&[Language::Ja, Language::En]),
     }
 }
@@ -82,7 +59,7 @@ fn wrist_random_walk_matches_full_redraw_and_confines_changes_to_dirty() {
     let mut incremental = WristRenderer::new();
     let mut reference = WristRenderer::new();
     let mut rng = Lcg::new(0x0BAD_5EED_1234_5678);
-    let (w, h) = (512_u32, 544_u32);
+    let (w, h) = (512_u32, 424_u32);
     let full = DirtyRect::full(w, h);
     let mut prev: Option<Vec<u8>> = None;
     let mut partial_hits = 0usize;

@@ -1,10 +1,10 @@
 use super::rig::{Rig, SATELLITE_TARGETS, anim, has_visible};
-use crate::common::satellite_support::{aim_at_overlay_uv, satellite_size_meters, uv_px};
-use crate::common::{ray_missing_all, wrist_cfg_zero_offset};
+use crate::common::satellite_support::{aim_at_overlay_uv, satellite_size_meters};
+use crate::common::{aim_at_wrist_button, ray_missing_all, wrist_cfg_zero_offset};
 use domain::wrist::{
-    SATELLITE_ANIM_DURATION_SECS, hit_test_wrist, satellite_world_transform, wrist_world_transform,
+    SATELLITE_ANIM_DURATION_SECS, satellite_world_transform, wrist_world_transform,
 };
-use domain::{AppCommand, OverlayId, WRIST_ASPECT_RATIO, WristButtonAction, WristToast, WristView};
+use domain::{AppCommand, OverlayId, WristButtonAction, WristToast};
 use glam::Vec2;
 
 #[test]
@@ -28,33 +28,22 @@ fn external_config_reload_toggles_media_player_visible() {
 }
 
 #[test]
-fn adjust_diagonal_sign_and_quick_settings_clicks() {
+fn wrist_gear_opens_settings_panel() {
     let mut rig = Rig::new();
     rig.tick(ray_missing_all());
-    rig.state.wrist.toggle_quick_settings();
-    assert_eq!(rig.state.wrist.view, WristView::QuickSettings);
-    let minus = uv_px(276.0, 228.0, 512.0, 544.0);
-    let plus = uv_px(456.0, 228.0, 512.0, 544.0);
-    assert_eq!(
-        hit_test_wrist(minus, WristView::QuickSettings),
-        Some(WristButtonAction::AdjustDiagonal(-1))
-    );
+    assert!(rig.state.wrist.visible);
     let world = wrist_world_transform(rig.left.pose, &rig.cfg.wrist);
-    let width = rig.cfg.wrist.width_meters;
-    let size = (width, width / WRIST_ASPECT_RATIO);
-    let tap = |rig: &mut Rig, uv: Vec2| {
-        let mut right = aim_at_overlay_uv(world, size, uv);
-        right.trigger_value = 0.9;
-        rig.tick(right);
-        right.trigger_value = 0.0;
-        rig.tick(right);
-    };
-    let before = rig.state.config.display.diagonal_meters;
-    tap(&mut rig, minus);
-    let after_minus = rig.state.config.display.diagonal_meters;
-    assert!(after_minus < before, "before={before} after={after_minus}");
-    tap(&mut rig, plus);
-    assert!(rig.state.config.display.diagonal_meters > after_minus);
+    let mut right = aim_at_wrist_button(world, &rig.cfg, WristButtonAction::ToggleSettings);
+    right.trigger_value = 0.9;
+    rig.tick(right);
+    right.trigger_value = 0.0;
+    rig.tick(right);
+    assert!(rig.state.is_settings_panel_visible());
+    assert!(rig.cmds.contains(&AppCommand::RedrawSettings));
+    assert!(rig.cmds.contains(&AppCommand::SetOverlayVisible {
+        target: OverlayId::Settings,
+        visible: true,
+    }));
 }
 
 #[test]

@@ -18,21 +18,20 @@ pub(super) fn step_wrist_hit(
     trigger_rising: bool,
     out: &mut CommandBuffer,
 ) -> LaserVisual {
-    let opp = *state.controller(input, opp_hand);
+    let opp = input.controller(opp_hand);
     state.pointer.scroll_accum = 0.0;
-    if state.grab_rising(opp_hand, &opp) {
-        wrist_grab::start_wrist_grab(state, opp_hand, &opp, input, out);
+    if state.hands.grab_rising(opp_hand, opp) {
+        wrist_grab::start_wrist_grab(state, opp_hand, opp, input, out);
         return LaserVisual::default();
     }
-    let mut hand_switched = false;
     match target {
         OverlayId::Wrist => {
             wrist_satellite_interact::prepare_wrist_surface(state);
-            hand_switched = wrist_interact::step_wrist_interaction(
+            wrist_interact::step_wrist_interaction(
                 state,
                 opp_hand,
                 hit,
-                &opp,
+                opp,
                 trigger_rising,
                 input.hmd_pose,
                 input.now_ms,
@@ -44,7 +43,7 @@ pub(super) fn step_wrist_hit(
                 state,
                 opp_hand,
                 hit.uv,
-                &opp,
+                opp,
                 trigger_rising,
                 out,
             );
@@ -54,7 +53,7 @@ pub(super) fn step_wrist_hit(
                 state,
                 opp_hand,
                 hit.uv,
-                &opp,
+                opp,
                 trigger_rising,
                 input.dt_secs,
                 out,
@@ -65,7 +64,7 @@ pub(super) fn step_wrist_hit(
                 state,
                 opp_hand,
                 hit.uv,
-                &opp,
+                opp,
                 trigger_rising,
                 input.dt_secs,
                 out,
@@ -73,10 +72,7 @@ pub(super) fn step_wrist_hit(
         }
         _ => {}
     }
-    if hand_switched {
-        return LaserVisual::default();
-    }
-    let (origin, dir) = state.controller_ray_for(opp_hand, &opp);
+    let (origin, dir) = state.hands.controller_ray_for(opp_hand, opp);
     crate::math::compute_laser_visual(
         origin,
         dir,

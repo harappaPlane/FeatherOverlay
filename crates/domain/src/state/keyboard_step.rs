@@ -7,7 +7,6 @@ use crate::types::{FrameInput, Hand, HapticKind, LaserVisual};
 
 use super::AppState;
 use super::InteractionMode;
-use super::helpers::hand_idx;
 use super::hit_classify::{self, HandClosestHit};
 
 /// Evaluates both hands independently for VR keyboard hover, press, and release.
@@ -30,7 +29,7 @@ pub(super) fn step_keyboard_hands(
     let kb_ready = state.is_desktop_visible() && state.keyboard_visible;
 
     for hand in [Hand::Left, Hand::Right] {
-        let hi = hand_idx(hand);
+        let hi = hand.index();
         let kb_hit = if kb_ready && !non_kb_busy[hi] {
             closest_hits[hi].and_then(HandClosestHit::keyboard_hit)
         } else {
@@ -87,22 +86,37 @@ pub(super) fn step_keyboard_hands(
                     if key_def.kind == KeyKind::CloseKeyboard {
                         emit_keyboard_haptic(state, hand, HapticKind::KeyPress, out);
                         state.set_keyboard_visible(false, out);
-                        let ctrl = state.controller(input, hand);
-                        let (origin, dir) = state.controller_ray_for(hand, ctrl);
+                        let ctrl = input.controller(hand);
+                        let (origin, dir) = state.hands.controller_ray_for(hand, ctrl);
                         lasers[hi] = math::compute_laser_visual(origin, dir, hmd_pos, Some(hit));
                         break;
                     }
                     state
                         .keyboard
                         .press_key_for_hand(hand, key_def, layout_kind, out);
+                    state
+                        .keyboard
+                        .arm_repeat(hand, key_def, input.now_ms, &state.config.keyboard);
                     emit_keyboard_haptic(state, hand, HapticKind::KeyPress, out);
                 }
             }
         }
 
-        let ctrl = state.controller(input, hand);
-        let (origin, dir) = state.controller_ray_for(hand, ctrl);
+        let ctrl = input.controller(hand);
+        let (origin, dir) = state.hands.controller_ray_for(hand, ctrl);
         lasers[hi] = math::compute_laser_visual(origin, dir, hmd_pos, Some(hit));
+    }
+
+    if kb_ready {
+        if let Some(rep_hand) =
+            state
+                .keyboard
+                .tick_repeat(input.now_ms, &state.config.keyboard, out)
+        {
+            emit_keyboard_haptic(state, rep_hand, HapticKind::KeyRepeat, out);
+        }
+    } else {
+        state.keyboard.clear_repeat();
     }
 
     (lasers, kb_active)
@@ -119,7 +133,7 @@ pub(super) fn finalize_lasers_and_high_priority(
     let hmd_pos = Vec3::from(input.hmd_pose.translation);
     let mut hp = [false; 2];
     for hand in [Hand::Left, Hand::Right] {
-        let hi = hand_idx(hand);
+        let hi = hand.index();
         let is_grabbing_hand = matches!(
             state.mode,
             InteractionMode::Grabbing { hand: gh, .. } if gh == hand
@@ -130,8 +144,8 @@ pub(super) fn finalize_lasers_and_high_priority(
         } else if !lasers[hi].visible
             && let Some(ch) = valid_hit
         {
-            let ctrl = state.controller(input, hand);
-            let (origin, dir) = state.controller_ray_for(hand, ctrl);
+            let ctrl = input.controller(hand);
+            let (origin, dir) = state.hands.controller_ray_for(hand, ctrl);
             lasers[hi] = math::compute_laser_visual(origin, dir, hmd_pos, Some(ch.hit()));
         }
         let busy_mode = matches!(
@@ -141,6 +155,7 @@ pub(super) fn finalize_lasers_and_high_priority(
             | InteractionMode::Grabbing { hand: mh, .. }
             | InteractionMode::WristInteracting { hand: mh, .. }
             | InteractionMode::BarInteracting { hand: mh, .. }
+            | InteractionMode::SettingsInteracting { hand: mh, .. }
             | InteractionMode::MonitorRadial { hand: mh, .. } if mh == hand
         );
         hp[hi] = lasers[hi].visible

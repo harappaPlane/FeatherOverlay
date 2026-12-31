@@ -1,12 +1,12 @@
 use crate::common;
+use crate::common::settings_support::{find_settings_hit, tap_settings};
 
 use common::{
     ray_missing_all, single_monitor, tap_wrist_button, wrist_cfg_zero_offset, wrist_frame,
     wrist_left_facing_hmd,
 };
-use domain::{
-    AppCommand, AppState, DeviceRole, OverlayId, WristButtonAction, WristToast, new_command_buffer,
-};
+use domain::settings::{SettingId, SettingsHitTarget};
+use domain::{AppCommand, AppState, DeviceRole, WristButtonAction, WristToast, new_command_buffer};
 
 fn open_all_satellites(
     state: &mut AppState,
@@ -46,33 +46,36 @@ fn language_toggle_and_hot_reload_redraw_all_three_satellites() {
     assert!(cmds.contains(&AppCommand::RedrawWristBattery));
     assert!(cmds.contains(&AppCommand::RedrawWristToast));
 
-    // 2. QuickSettings ToggleLanguage tap must redraw all 3 satellites.
+    // 2. Settings language segment tap must redraw all 3 satellites.
     let mut now = 500_u64;
-    let qs_cmds = tap_wrist_button(
+    tap_wrist_button(
         &mut state,
         &cfg,
         left,
-        WristButtonAction::ToggleQuickSettings,
+        WristButtonAction::ToggleSettings,
         &mut now,
         &mut cmds,
     );
-    assert!(!qs_cmds.is_empty());
-    let lang_cmds = tap_wrist_button(
-        &mut state,
-        &cfg,
-        left,
-        WristButtonAction::ToggleLanguage,
-        &mut now,
-        &mut cmds,
+    assert!(state.settings.visible);
+    let uv = find_settings_hit(
+        &state.settings,
+        &state.config,
+        state.monitor_layout.monitors.len(),
+        |hit| hit == SettingsHitTarget::Segment(SettingId::UiLanguage, 0),
+    )
+    .expect("Ja language segment");
+    let mut recorded = tap_settings(&mut state, &cfg, left, &mut now, &mut cmds, uv);
+    now += 11;
+    state.tick(&wrist_frame(now, left, ray_missing_all()), &cfg, &mut cmds);
+    recorded.extend_from_slice(&cmds);
+    assert_eq!(
+        state.config.ui.language,
+        domain::Language::Ja,
+        "segment must toggle En back to Ja"
     );
-    assert!(lang_cmds.contains(&AppCommand::RedrawWristUi));
-    assert!(lang_cmds.contains(&AppCommand::RedrawWristMedia));
-    assert!(lang_cmds.contains(&AppCommand::RedrawWristBattery));
-    assert!(lang_cmds.contains(&AppCommand::RedrawWristToast));
-    assert!(
-        lang_cmds.contains(&AppCommand::SetOverlayVisible {
-            target: OverlayId::Wrist,
-            visible: true,
-        }) || state.wrist.visible
-    );
+    assert!(recorded.contains(&AppCommand::RedrawSettings));
+    assert!(recorded.contains(&AppCommand::SaveConfigAsync));
+    assert!(recorded.contains(&AppCommand::RedrawWristMedia));
+    assert!(recorded.contains(&AppCommand::RedrawWristBattery));
+    assert!(recorded.contains(&AppCommand::RedrawWristToast));
 }

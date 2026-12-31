@@ -40,6 +40,7 @@ pub enum OverlayId {
     WristMedia,
     WristBattery,
     WristToast,
+    Settings,
 }
 
 /// Controller or wrist-mount handedness.
@@ -58,6 +59,15 @@ impl Hand {
         match self {
             Self::Left => Self::Right,
             Self::Right => Self::Left,
+        }
+    }
+
+    /// Returns `0` for `Left` and `1` for `Right`.
+    #[must_use]
+    pub const fn index(self) -> usize {
+        match self {
+            Self::Left => 0,
+            Self::Right => 1,
         }
     }
 }

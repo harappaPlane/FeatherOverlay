@@ -2,6 +2,7 @@ mod accessors;
 mod file_serde;
 pub mod io;
 mod poller;
+mod settings_actions;
 mod state;
 
 use std::path::{Path, PathBuf};
@@ -20,7 +21,7 @@ pub use self::io::{
 };
 pub use self::state::RuntimeBundle;
 
-use crate::theme_loader::ThemeCatalog;
+use crate::theme_loader::{ThemeCatalog, ThemeSwatchEntry};
 
 /// Default background polling interval for `config.toml` hot-reload (`1s` per design doc 7.4).
 pub const DEFAULT_POLL_INTERVAL: Duration = Duration::from_secs(1);
@@ -65,10 +66,14 @@ impl ConfigWatcher {
         let initial_blocked: Arc<[String]> = Arc::from(initial_blocked);
         let (initial_catalog, initial_themes_mtime) = ThemeCatalog::load_or_init(&themes_path);
         let initial_palette = initial_catalog.resolve(&initial_cfg.ui);
+        let initial_swatches: Arc<[ThemeSwatchEntry]> = Arc::from(initial_catalog.theme_swatches());
+        let initial_spec = initial_catalog.active_spec(initial_cfg.ui.theme.as_str());
         let initial_bundle = RuntimeBundle {
             config: initial_cfg,
             palette: initial_palette,
             theme_names: initial_catalog.theme_names(),
+            theme_swatches: initial_swatches,
+            active_theme_spec: initial_spec,
             theme_generation: 0,
             blocked_apps: Arc::clone(&initial_blocked),
             notifications_generation: 0,

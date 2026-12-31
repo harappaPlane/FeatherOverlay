@@ -7,7 +7,6 @@ use crate::wrist;
 
 use super::grab::{GrabAnchor, begin_grab, step_grab};
 use super::grab_scale::{GrabScaleState, pose_usable};
-use super::helpers::hand_idx;
 use super::wrist_step::hand_role;
 use super::{AppState, InteractionMode};
 
@@ -54,7 +53,7 @@ pub(super) fn start_wrist_grab(
     out: &mut CommandBuffer,
 ) {
     let wrist_hand = state.config.wrist.hand;
-    let attached = *state.controller(input, wrist_hand);
+    let attached = input.controller(wrist_hand);
     let wrist_world =
         wrist::wrist_world_transform(attached.wrist_anchor_pose(), &state.config.wrist);
     let a = begin_grab(
@@ -83,9 +82,9 @@ pub(super) fn step_active_wrist_grab(
     cur_trigger_down: [bool; 2],
     out: &mut CommandBuffer,
 ) {
-    let ctrl = *state.controller(input, hand);
+    let ctrl = input.controller(hand);
     let wrist_hand = state.config.wrist.hand;
-    let attached = *state.controller(input, wrist_hand);
+    let attached = input.controller(wrist_hand);
     if !ctrl.valid
         || !ctrl.actions_sampled
         || !ctrl.grab_pressed
@@ -102,7 +101,7 @@ pub(super) fn step_active_wrist_grab(
         return;
     }
     let anchor_pose = attached.wrist_anchor_pose();
-    let trigger_down = cur_trigger_down[hand_idx(hand)];
+    let trigger_down = cur_trigger_down[hand.index()];
     if state.grab_scale_rearm && !trigger_down {
         state.grab_scale_rearm = false;
     }
@@ -112,7 +111,7 @@ pub(super) fn step_active_wrist_grab(
             let updated = state.step_grab_scale_active(
                 hand,
                 OverlayId::Wrist,
-                &ctrl,
+                ctrl,
                 Some(anchor_pose),
                 s,
                 out,
@@ -137,7 +136,7 @@ pub(super) fn step_active_wrist_grab(
     }
     if effective_trigger {
         if let Some(new_scale) =
-            state.begin_grab_scale(hand, OverlayId::Wrist, &ctrl, Some(anchor_pose), out)
+            state.begin_grab_scale(hand, OverlayId::Wrist, ctrl, Some(anchor_pose), out)
         {
             set_wrist_grabbing(state, hand, &anchor, Some(new_scale));
         }
@@ -146,7 +145,7 @@ pub(super) fn step_active_wrist_grab(
     if !pose_usable(ctrl.pose) {
         return;
     }
-    let new_world_pose = step_grab(&mut anchor, &ctrl, input.dt_secs, &wrist_grab_cfg(state));
+    let new_world_pose = step_grab(&mut anchor, ctrl, input.dt_secs, &wrist_grab_cfg(state));
     set_wrist_grabbing(state, hand, &anchor, None);
     if !pose_usable(anchor_pose) {
         return;

@@ -7,7 +7,7 @@ use common::{
 use domain::wrist::wrist_world_transform;
 use domain::{
     AppCommand, AppConfig, AppState, CommandBuffer, ControllerSample, OverlayId, WristButtonAction,
-    WristToast, WristView, new_command_buffer,
+    WristToast, new_command_buffer,
 };
 use glam::Vec2;
 
@@ -33,7 +33,6 @@ fn battery_detail_button_toggles_satellite_without_autoclose_or_outside_close() 
         &mut cmds,
     );
     assert!(state.wrist.battery_open);
-    assert_eq!(state.wrist.view, WristView::Home);
 
     // Long elapsed time must not auto-close the battery satellite.
     for _ in 0..12 {
@@ -44,7 +43,7 @@ fn battery_detail_button_toggles_satellite_without_autoclose_or_outside_close() 
 
     // Trigger press/hold/release outside any button must not close it either.
     let wrist_world = wrist_world_transform(left.pose, &cfg.wrist);
-    let mut outside = aim_at_wrist_uv(wrist_world, &cfg, Vec2::new(0.5, 10.0 / 544.0));
+    let mut outside = aim_at_wrist_uv(wrist_world, &cfg, Vec2::new(0.5, 10.0 / 424.0));
     for trig in [0.9_f32, 0.9, 0.0] {
         outside.trigger_value = trig;
         t += 20;
@@ -61,7 +60,6 @@ fn battery_detail_button_toggles_satellite_without_autoclose_or_outside_close() 
         &mut cmds,
     );
     assert!(!state.wrist.battery_open);
-    assert_eq!(state.wrist.view, WristView::Home);
 }
 
 #[test]

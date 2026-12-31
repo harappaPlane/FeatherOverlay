@@ -6,7 +6,7 @@ use crate::types::{
     DesktopBarPopover, MAX_OPACITY_PERCENT, MIN_OPACITY_PERCENT, OverlayId, WindowId,
 };
 
-use super::lifecycle::{emit_pose, emit_width};
+use super::emit::{emit_pose, emit_width};
 use super::windows::size_for_monitor;
 use super::{AppState, InteractionMode, bar_radial};
 

@@ -1,20 +1,16 @@
-use glam::Vec3;
+use glam::Vec2;
 
 use crate::desktop_bar::{
     DESKTOP_BAR_ASPECT_RATIO, DESKTOP_BAR_WIDTH_METERS, hit_test_desktop_bar,
     is_desktop_bar_opaque_uv,
 };
 use crate::math::{self, RayHit};
+use crate::settings::{SETTINGS_ASPECT_RATIO, is_settings_opaque_uv};
 use crate::types::{ControllerSample, DesktopBarAction, Hand, OverlayId, WindowId};
 
 use super::AppState;
-use super::helpers::hand_idx;
 
 impl AppState {
-    pub(super) fn controller_ray_for(&self, hand: Hand, ctrl: &ControllerSample) -> (Vec3, Vec3) {
-        self.filtered_rays[hand_idx(hand)].unwrap_or_else(|| math::controller_ray(ctrl.pose))
-    }
-
     pub(super) fn raycast_overlay(
         &self,
         hand: Hand,
@@ -24,7 +20,7 @@ impl AppState {
         if !ctrl.valid {
             return None;
         }
-        let (origin, dir) = self.controller_ray_for(hand, ctrl);
+        let (origin, dir) = self.hands.controller_ray_for(hand, ctrl);
         match target {
             OverlayId::Desktop(id) if self.desktop_visible => {
                 let win = self.window(id)?;
@@ -50,8 +46,52 @@ impl AppState {
                     w / spec.aspect_ratio(),
                 )
             }
+            OverlayId::Settings if self.settings.visible => {
+                let w = self.settings.width_meters;
+                if !w.is_finite() || w <= 0.0 {
+                    return None;
+                }
+                let hit = math::ray_intersect_overlay(
+                    origin,
+                    dir,
+                    self.settings.pose,
+                    w,
+                    w / SETTINGS_ASPECT_RATIO,
+                )?;
+                is_settings_opaque_uv(hit.uv).then_some(hit)
+            }
             _ => None,
         }
+    }
+
+    /// Intersects the controller ray with the settings panel plane without opaque/bounds clipping.
+    pub(super) fn raycast_settings_plane(
+        &self,
+        hand: Hand,
+        ctrl: &ControllerSample,
+    ) -> Option<RayHit> {
+        if !self.settings.visible || !ctrl.valid {
+            return None;
+        }
+        let width = self.settings.width_meters;
+        if !width.is_finite() || width <= 0.0 {
+            return None;
+        }
+        let height = width / SETTINGS_ASPECT_RATIO;
+        let (origin, dir) = self.hands.controller_ray_for(hand, ctrl);
+        let (distance, local_xy, world_point, world_normal) =
+            math::ray_intersect_plane(origin, dir, self.settings.pose)?;
+        let u = local_xy.x / width + 0.5;
+        let v = 0.5 - local_xy.y / height;
+        if !u.is_finite() || !v.is_finite() {
+            return None;
+        }
+        Some(RayHit {
+            distance,
+            uv: Vec2::new(u, v),
+            world_point,
+            world_normal,
+        })
     }
 
     pub(super) fn raycast_best(
@@ -62,6 +102,13 @@ impl AppState {
         let mut best: Option<(OverlayId, RayHit)> = self
             .raycast_overlay(hand, ctrl, OverlayId::Keyboard)
             .map(|h| (OverlayId::Keyboard, h));
+
+        if self.settings.visible
+            && let Some(hit) = self.raycast_overlay(hand, ctrl, OverlayId::Settings)
+            && best.is_none_or(|(_, prev)| hit.distance < prev.distance)
+        {
+            best = Some((OverlayId::Settings, hit));
+        }
 
         if self.desktop_visible {
             for win in self.windows.iter().flatten() {
@@ -87,7 +134,7 @@ impl AppState {
         if !self.desktop_visible || !ctrl.valid {
             return None;
         }
-        let (origin, dir) = self.controller_ray_for(hand, ctrl);
+        let (origin, dir) = self.hands.controller_ray_for(hand, ctrl);
         let width = DESKTOP_BAR_WIDTH_METERS;
         let height = width / DESKTOP_BAR_ASPECT_RATIO;
         let monitor_count = self.monitor_layout.monitors.len();
@@ -120,7 +167,7 @@ impl AppState {
         if !self.desktop_visible || !ctrl.valid {
             return None;
         }
-        let (origin, dir) = self.controller_ray_for(hand, ctrl);
+        let (origin, dir) = self.hands.controller_ray_for(hand, ctrl);
         let width = DESKTOP_BAR_WIDTH_METERS;
         let height = width / DESKTOP_BAR_ASPECT_RATIO;
         let monitor_count = self.monitor_layout.monitors.len();

@@ -9,29 +9,13 @@ use crate::types::{
 
 use super::{AppState, InteractionMode, bar_radial};
 
-fn infer_hand(state: &AppState, ctrl: &ControllerSample) -> Hand {
-    let raw_origin = Vec3::from(ctrl.pose.translation);
-    match (state.filtered_rays[0], state.filtered_rays[1]) {
-        (Some((left, _)), Some((right, _))) => {
-            if (raw_origin - left).length_squared() <= (raw_origin - right).length_squared() {
-                Hand::Left
-            } else {
-                Hand::Right
-            }
-        }
-        (Some(_), None) => Hand::Left,
-        (None, Some(_)) => Hand::Right,
-        (None, None) => Hand::Left,
-    }
-}
-
 /// Raycasts a controller against all desktop control bars and returns the closest actionable hit.
 #[must_use]
 pub fn raycast_desktop_bar(
     state: &AppState,
     ctrl: &ControllerSample,
 ) -> Option<(WindowId, RayHit, DesktopBarAction)> {
-    state.raycast_desktop_bars(infer_hand(state, ctrl), ctrl)
+    state.raycast_desktop_bars(state.hands.infer_hand(ctrl), ctrl)
 }
 
 fn execute_bar_action(
@@ -141,7 +125,7 @@ pub(super) fn step_bar_hit(
         pressed,
         dragging_opacity,
     };
-    let (origin, dir) = state.controller_ray_for(hand, ctrl);
+    let (origin, dir) = state.hands.controller_ray_for(hand, ctrl);
     math::compute_laser_visual(
         origin,
         dir,

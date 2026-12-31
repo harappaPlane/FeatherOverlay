@@ -53,7 +53,7 @@ fn three_windows_with_one_locked_gather_grid_autoclose_and_grip_restore() {
         place(&mut state, i as WindowId, p);
     }
     let lock_uv = bar_button_uv_for(ToggleLock, 2);
-    let settings_uv = bar_button_uv_for(ToggleSettings, 2);
+    let settings_uv = bar_button_uv_for(DesktopBarAction::ToggleSettings, 2);
     click_bar(&mut state, &cfg, 1, lock_uv, &mut t, &mut cmds);
     assert!(state.is_window_locked(1) && !state.is_window_locked(0) && !state.is_window_locked(2));
     tap_wrist_button(&mut state, &cfg, left, ToggleKeyboard, &mut t, &mut cmds);
@@ -87,7 +87,7 @@ fn locked_window_blocks_desktop_ray_but_allows_bar_unlock_and_delete() {
     place(&mut state, 0, tr(-1.2, 0.0, -1.5));
     place(&mut state, 1, tr(1.2, 0.0, -1.5));
     let lock_uv = bar_button_uv_for(ToggleLock, 2);
-    let settings_uv = bar_button_uv_for(ToggleSettings, 2);
+    let settings_uv = bar_button_uv_for(DesktopBarAction::ToggleSettings, 2);
     let del_uv = bar_button_uv_for(DeleteWindow, 2);
     click_bar(&mut state, &cfg, 1, lock_uv, &mut t, &mut cmds);
     let on_locked = aim_center(&state, 1, 0.9, true);
@@ -131,7 +131,7 @@ fn opacity_step_constant_and_quantization_and_slider_drop_save() {
     assert_eq!(track(f32::NAN), 100);
     let (cfg, mut state, mut cmds) = setup_no_wrist(dual_monitors());
     let mut t = 100_u64;
-    let settings_uv = bar_button_uv_for(ToggleSettings, 2);
+    let settings_uv = bar_button_uv_for(DesktopBarAction::ToggleSettings, 2);
     click_bar(&mut state, &cfg, 0, settings_uv, &mut t, &mut cmds);
     let uv = px_rect_center_uv(OPACITY_SLIDER_HIT_PX);
     t += 11;
@@ -156,9 +156,9 @@ fn wrist_gaze_hysteresis_gap_passthrough_and_queued_toast_no_auto_expiry() {
     assert!(!vis(false, 51.0));
     assert!(vis(true, 64.0));
     assert!(!vis(true, 66.0));
-    let gap = Vec2::new(0.5, 310.0 / 544.0);
-    assert!(!is_wrist_opaque_uv(gap, WristView::Home));
-    assert_eq!(hit_test_wrist(gap, WristView::Home), None);
+    let gap = Vec2::new(0.5, 310.0 / 424.0);
+    assert!(!is_wrist_opaque_uv(gap));
+    assert_eq!(hit_test_wrist(gap), None);
     let mut state = AppState::new(cfg, dual_monitors());
     let mut cmds = new_command_buffer();
     let toast = WristToast::low_battery(DeviceRole::Hmd, 15);

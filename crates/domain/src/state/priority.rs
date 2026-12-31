@@ -14,6 +14,7 @@ impl AppState {
             | InteractionMode::Grabbing { hand, .. }
             | InteractionMode::WristInteracting { hand, .. }
             | InteractionMode::BarInteracting { hand, .. }
+            | InteractionMode::SettingsInteracting { hand, .. }
             | InteractionMode::MonitorRadial { hand, .. } => match hand {
                 Hand::Left => hp[0] = true,
                 Hand::Right => hp[1] = true,
@@ -71,6 +72,11 @@ impl AppState {
             {
                 Some(hand)
             }
+            InteractionMode::SettingsInteracting {
+                hand,
+                dragging_slider: None,
+                ..
+            } => Some(hand),
             _ => None,
         }
     }

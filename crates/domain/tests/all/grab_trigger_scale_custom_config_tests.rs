@@ -1,3 +1,6 @@
+use crate::common::settings_support::{
+    aim_at_settings, category_center_uv, find_slider_uvs, settings_tick, tap_settings,
+};
 use crate::common::{
     ray_missing_all, single_monitor, tap_wrist_button, wrist_frame, wrist_left_facing_hmd,
 };
@@ -5,10 +8,11 @@ use crate::grab_scale_custom_support::custom_and_default_windows;
 use crate::grab_scale_test_support::{
     affine_close, approx, base_cfg, has_width_tol, save_count, tick_right, wrist_scale_cfg,
 };
+use domain::settings::{SettingId, SettingsCategory};
 use domain::{AppCommand, ControllerSample, OverlayId, WristButtonAction, math};
 
 #[test]
-fn wrist_adjust_diagonal_updates_only_default_windows() {
+fn settings_diagonal_slider_updates_only_default_windows() {
     let cfg = wrist_scale_cfg();
     let (cfg, mut state, mut cmds, mut t, custom) =
         custom_and_default_windows(cfg, single_monitor());
@@ -17,17 +21,40 @@ fn wrist_adjust_diagonal_updates_only_default_windows() {
     t += 11;
     state.tick(&wrist_frame(t, left, ray_missing_all()), &cfg, &mut cmds);
     assert!(state.wrist.visible);
-    state.wrist.toggle_quick_settings();
-    let mut tap_time = t;
-    let recorded = tap_wrist_button(
+    tap_wrist_button(
         &mut state,
         &cfg,
         left,
-        WristButtonAction::AdjustDiagonal(1),
-        &mut tap_time,
+        WristButtonAction::ToggleSettings,
+        &mut t,
         &mut cmds,
     );
-    let new_diag = cfg.display.diagonal_meters + 0.1;
+    assert!(state.settings.visible);
+    tap_settings(
+        &mut state,
+        &cfg,
+        left,
+        &mut t,
+        &mut cmds,
+        category_center_uv(SettingsCategory::Display),
+    );
+    assert_eq!(state.settings.active_category, SettingsCategory::Display);
+    let (_, right_uv) = find_slider_uvs(
+        &state.settings,
+        &state.config,
+        state.monitor_layout.monitors.len(),
+        SettingId::DisplayDiagonalMeters,
+    );
+    let mut right = aim_at_settings(&state, right_uv);
+    let mut recorded = Vec::new();
+    right.trigger_value = 0.9;
+    settings_tick(&mut state, &cfg, &mut cmds, left, right, &mut t);
+    recorded.extend_from_slice(&cmds);
+    right.trigger_value = 0.0;
+    settings_tick(&mut state, &cfg, &mut cmds, left, right, &mut t);
+    recorded.extend_from_slice(&cmds);
+    let new_diag = state.config.display.diagonal_meters;
+    assert!(!approx(new_diag, cfg.display.diagonal_meters, 1e-6));
     assert!(approx(state.config.display.diagonal_meters, new_diag, 1e-4));
     assert!(save_count(&recorded) >= 1);
 

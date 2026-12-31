@@ -60,11 +60,11 @@ fn drag_input_valid(
     {
         return false;
     }
-    let attached = state.controller(input, wrist_hand);
+    let attached = input.controller(wrist_hand);
     if !attached.valid {
         return false;
     }
-    let ctrl = state.controller(input, drag.hand);
+    let ctrl = input.controller(drag.hand);
     ctrl.valid
         && ctrl.actions_sampled
         && ctrl.trigger_value.is_finite()
@@ -124,14 +124,14 @@ pub(super) fn step_active_scroll_drag(
     };
 
     let wrist_hand = state.config.wrist.hand;
-    let attached = *state.controller(input, wrist_hand);
-    let ctrl = *state.controller(input, drag.hand);
+    let attached = input.controller(wrist_hand);
+    let ctrl = input.controller(drag.hand);
     let anchor = attached.wrist_anchor_pose();
     let wrist_world = wrist::wrist_world_transform(anchor, &state.config.wrist);
     let wrist_width = state.config.wrist.width_meters;
     let eased = wrist_satellites::sat_eased(state, sat_idx);
     let sat_world = wrist::satellite_world_transform(wrist_world, drag.target, wrist_width, eased);
-    let (origin, dir) = state.controller_ray_for(drag.hand, &ctrl);
+    let (origin, dir) = state.hands.controller_ray_for(drag.hand, ctrl);
     let Some((distance, local_xy_m, world_point, world_normal)) =
         math::ray_intersect_plane(origin, dir, sat_world)
     else {

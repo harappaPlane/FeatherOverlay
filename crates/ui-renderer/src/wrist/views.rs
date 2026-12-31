@@ -1,5 +1,0 @@
-mod quick;
-
-pub(super) use quick::{
-    draw_quick_back, draw_quick_row, draw_quick_settings, quick_back_rect, quick_row_rect,
-};

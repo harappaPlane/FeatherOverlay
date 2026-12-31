@@ -6,8 +6,8 @@ use crate::math;
 use crate::types::OverlayId;
 
 use super::AppState;
+use super::emit::{emit_pose, emit_width};
 use super::grab_scale::{GrabScaleState, pose_usable};
-use super::lifecycle::{emit_pose, emit_width};
 use super::windows::size_for_monitor;
 use super::wrist_satellite_emit::refresh_visible_satellite_geometry;
 
@@ -61,6 +61,7 @@ impl AppState {
                 .window(id)
                 .map_or(Vec3::ZERO, |w| Vec3::from(w.pose.translation)),
             OverlayId::Keyboard => Vec3::from(self.keyboard_pose.translation),
+            OverlayId::Settings => Vec3::from(self.settings.pose.translation),
             _ => {
                 let w = &self.config.wrist;
                 Vec3::new(w.offset_x, w.offset_y, w.offset_z)
@@ -100,6 +101,7 @@ impl AppState {
                     })
             }
             OverlayId::Keyboard => self.config.keyboard.width_meters,
+            OverlayId::Settings => self.settings.width_meters,
             _ => self.config.wrist.width_meters,
         }
     }
@@ -149,6 +151,10 @@ impl AppState {
                 });
                 refresh_visible_satellite_geometry(self, out);
                 scale.dirty = true;
+            }
+            OverlayId::Settings => {
+                self.settings.width_meters = clamped;
+                emit_width(OverlayId::Settings, clamped, out);
             }
             _ => {}
         }

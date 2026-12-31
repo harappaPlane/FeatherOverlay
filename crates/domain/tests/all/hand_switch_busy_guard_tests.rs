@@ -9,7 +9,6 @@ use common::{aim_at_wrist_button, ray_aimed_at_desktop as aim};
 use domain::wrist::wrist_world_transform;
 use domain::{
     ControllerSample, Hand, InteractionMode, OPACITY_SLIDER_HIT_PX, OverlayId, WristButtonAction,
-    WristView,
 };
 use glam::Vec2;
 
@@ -69,18 +68,13 @@ fn busy_active_hand_blocks_opposite_hand_switch() {
     // Active hand pressing a wrist button; left aims a desktop while anchored to the wrist.
     let (wcfg, mut s, mut cmds, holder) = wrist_setup();
     let world = wrist_world_transform(holder.pose, &wcfg.wrist);
-    let mut right = aim_at_wrist_button(
-        world,
-        &wcfg,
-        WristButtonAction::ToggleQuickSettings,
-        WristView::Home,
-    );
+    let mut right = aim_at_wrist_button(world, &wcfg, WristButtonAction::ToggleSettings);
     right.trigger_value = 0.9;
     step(&mut s, &wcfg, &mut cmds, 111, holder, right);
     assert!(wrist_state(
         &s,
         Hand::Right,
-        Some(WristButtonAction::ToggleQuickSettings)
+        Some(WristButtonAction::ToggleSettings)
     ));
     let mut left = aim(&s, Vec2::new(0.3, 0.5));
     left.raw_pose = Some(holder.pose);
@@ -88,14 +82,11 @@ fn busy_active_hand_blocks_opposite_hand_switch() {
     left.grab_pressed = true;
     step(&mut s, &wcfg, &mut cmds, 122, left, right);
     assert_eq!(s.active_hand, Hand::Right);
-    assert_eq!(
-        s.wrist.pressed_btn,
-        Some(WristButtonAction::ToggleQuickSettings)
-    );
+    assert_eq!(s.wrist.pressed_btn, Some(WristButtonAction::ToggleSettings));
     assert!(wrist_state(
         &s,
         Hand::Right,
-        Some(WristButtonAction::ToggleQuickSettings)
+        Some(WristButtonAction::ToggleSettings)
     ));
     assert!(!clicked(&cmds) && !keyed(&cmds));
 }

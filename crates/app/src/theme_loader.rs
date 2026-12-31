@@ -7,7 +7,9 @@ use std::io;
 use std::path::Path;
 use std::time::SystemTime;
 
-use domain::{DEFAULT_THEME_NAME, ThemePalette, ThemeSpec, UiConfig, builtin_theme_spec};
+use domain::{
+    BUILTIN_CHARCOAL, DEFAULT_THEME_NAME, ThemePalette, ThemeSpec, UiConfig, builtin_theme_spec,
+};
 
 use crate::config_watcher::io::{atomic_write_text, file_mtime, read_text_with_retry};
 
@@ -33,6 +35,9 @@ impl fmt::Display for ThemeLoadError {
 }
 
 impl std::error::Error for ThemeLoadError {}
+
+/// Swatch entry `(theme_name, panel_rgb, accent_rgb)` rendered in theme settings.
+pub type ThemeSwatchEntry = (String, [u8; 3], [u8; 3]);
 
 /// Ordered catalog of theme definitions loaded from `themes.toml` or built-ins.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -117,6 +122,36 @@ impl ThemeCatalog {
             Some(index) => self.entries[(index + 1) % self.entries.len()].0.as_str(),
             None => self.entries[0].0.as_str(),
         }
+    }
+
+    /// Returns swatch colors `(name, panel_rgb, accent_rgb)` in catalog order.
+    #[must_use]
+    pub fn theme_swatches(&self) -> Vec<ThemeSwatchEntry> {
+        self.entries
+            .iter()
+            .map(|(name, spec)| {
+                (
+                    name.clone(),
+                    [spec.panel_bg.r(), spec.panel_bg.g(), spec.panel_bg.b()],
+                    [spec.accent.r(), spec.accent.g(), spec.accent.b()],
+                )
+            })
+            .collect()
+    }
+
+    /// Returns the theme name at catalog `index`, if present.
+    #[must_use]
+    pub fn theme_name_at(&self, index: usize) -> Option<&str> {
+        self.entries.get(index).map(|(name, _)| name.as_str())
+    }
+
+    /// Resolves `name`'s spec with default-theme and built-in charcoal fallbacks.
+    #[must_use]
+    pub fn active_spec(&self, name: &str) -> ThemeSpec {
+        self.spec(name)
+            .or_else(|| self.spec(DEFAULT_THEME_NAME))
+            .copied()
+            .unwrap_or(BUILTIN_CHARCOAL)
     }
 
     fn spec(&self, name: &str) -> Option<&ThemeSpec> {

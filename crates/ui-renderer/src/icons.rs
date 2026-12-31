@@ -1,19 +1,23 @@
-//! Tabler Icons (MIT) derived 24x24 static vector path geometry.
+//! 24x24 static vector path geometry (Tabler Icons (MIT) UI icons and original device icons).
 
 use domain::Rgba8;
 use tiny_skia::{Color, LineCap, LineJoin, Paint, PathBuilder, Pixmap, Stroke, Transform};
 
+mod device_paths;
 mod kb_paths;
 mod media_paths;
 mod notif_paths;
 mod paths;
+mod settings_paths;
 
+use self::device_paths::{CONTROLLER_LEFT, CONTROLLER_RIGHT, HMD, TRACKER};
 use self::kb_paths::{COPY, MENU, PASTE};
 use self::media_paths::{CLOSE, MEDIA_NEXT, MEDIA_PAUSE, MEDIA_PLAY, MEDIA_PREV, MUSIC};
 use self::notif_paths::{BATTERY_LOW, BELL};
 use self::paths::{
     ARROW_LEFT, BOLT, KEYBOARD, LOCK, LOCK_OPEN, MONITOR, PLUS, RECENTER, SETTINGS, SLIDERS, TRASH,
 };
+use self::settings_paths::{CHECK, GAUGE, PALETTE, POINTER, ROTATE_CCW, WATCH};
 
 /// Bundled icon identifiers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -40,6 +44,16 @@ pub enum IconId {
     Copy,
     Paste,
     Menu,
+    Palette,
+    Pointer,
+    Watch,
+    Gauge,
+    RotateCcw,
+    Check,
+    Hmd,
+    ControllerLeft,
+    ControllerRight,
+    Tracker,
 }
 
 /// All bundled icons in deterministic order.
@@ -66,6 +80,16 @@ pub const ALL_ICONS: &[IconId] = &[
     IconId::Copy,
     IconId::Paste,
     IconId::Menu,
+    IconId::Palette,
+    IconId::Pointer,
+    IconId::Watch,
+    IconId::Gauge,
+    IconId::RotateCcw,
+    IconId::Check,
+    IconId::Hmd,
+    IconId::ControllerLeft,
+    IconId::ControllerRight,
+    IconId::Tracker,
 ];
 
 /// One path command in a 24x24 icon viewBox.
@@ -104,6 +128,16 @@ pub fn icon_commands(icon: IconId) -> &'static [PathCmd] {
         IconId::Copy => COPY,
         IconId::Paste => PASTE,
         IconId::Menu => MENU,
+        IconId::Palette => PALETTE,
+        IconId::Pointer => POINTER,
+        IconId::Watch => WATCH,
+        IconId::Gauge => GAUGE,
+        IconId::RotateCcw => ROTATE_CCW,
+        IconId::Check => CHECK,
+        IconId::Hmd => HMD,
+        IconId::ControllerLeft => CONTROLLER_LEFT,
+        IconId::ControllerRight => CONTROLLER_RIGHT,
+        IconId::Tracker => TRACKER,
     }
 }
 

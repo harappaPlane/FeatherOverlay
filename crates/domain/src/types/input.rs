@@ -1,6 +1,6 @@
 use glam::{Affine3A, Vec2, Vec3};
 
-use crate::types::{MAX_TRACKED_DEVICES, MediaTickState, WristToast};
+use crate::types::{Hand, MAX_TRACKED_DEVICES, MediaTickState, WristToast};
 
 /// Low-frequency battery status for a tracked device.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
@@ -81,12 +81,24 @@ pub struct FrameInput {
     pub keyboard_locks: KeyboardLockStates,
 }
 
+impl FrameInput {
+    /// Returns the controller sample for `hand`.
+    #[must_use]
+    pub const fn controller(&self, hand: Hand) -> &ControllerSample {
+        match hand {
+            Hand::Left => &self.left,
+            Hand::Right => &self.right,
+        }
+    }
+}
+
 /// Semantic haptic pulse category emitted on overlay interactions.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HapticKind {
     HoverTick,
     KeyboardHoverTick,
     KeyPress,
+    KeyRepeat,
     ButtonConfirm,
     Notification,
 }
