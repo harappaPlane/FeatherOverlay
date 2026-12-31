@@ -105,7 +105,6 @@ impl Key {
 fn hash_state(k: &mut Key, st: &SettingsState) {
     k.bool(st.visible);
     k.bool(st.pending_show);
-    k.bool(st.has_pose);
     for value in st.pose.to_cols_array() {
         k.f32(value);
     }

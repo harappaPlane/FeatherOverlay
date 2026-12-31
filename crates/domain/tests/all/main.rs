@@ -94,6 +94,7 @@ mod settings_clamp_tests;
 mod settings_interaction_tests;
 mod settings_live_preview_tests;
 mod settings_ornament_and_grab_tests;
+mod settings_respawn_tests;
 mod settings_schema_tests;
 mod settings_trigger_safety_tests;
 mod state_grab;
