@@ -2,14 +2,15 @@ pub mod args;
 pub mod backoff;
 pub mod ctrl_c;
 mod device_recovery;
-mod frame_poll_input;
-mod loop_helpers;
+mod frame_ops;
+mod monitor_recovery;
 mod notif_sync;
 pub mod paths;
 pub mod recovery;
 mod run;
 mod session;
 mod startup;
+mod tick_input;
 mod toast_queue;
 mod windows_submit;
 
