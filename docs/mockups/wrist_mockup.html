@@ -1,0 +1,776 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FeatherOverlay Wrist Watch — Before / After Mockup</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    @font-face {
+      font-family: "Sora";
+      src: local("Sora Light"), local("Sora"), url("../../assets/fonts/Sora-Light.ttf") format("truetype");
+      font-weight: 300;
+      font-style: normal;
+      font-display: swap;
+    }
+
+    @font-face {
+      font-family: "IBM Plex Sans JP";
+      src: local("IBM Plex Sans JP"), url("../../assets/fonts/IBMPlexSansJP-Regular.ttf") format("truetype");
+      font-weight: 400;
+      font-style: normal;
+      font-display: swap;
+    }
+
+    @font-face {
+      font-family: "IBM Plex Sans JP";
+      src: local("IBM Plex Sans JP Medium"), url("../../assets/fonts/IBMPlexSansJP-Medium.ttf") format("truetype");
+      font-weight: 500 700;
+      font-style: normal;
+      font-display: swap;
+    }
+
+    :root {
+      --vr-panel-bg: rgba(16, 22, 36, 0.55);
+      --vr-surface: rgba(255, 255, 255, 0.08);
+      --vr-surface-muted: rgba(255, 255, 255, 0.055);
+      --vr-surface-hover: rgba(255, 255, 255, 0.14);
+      --vr-border: rgba(255, 255, 255, 0.09);
+      --vr-text: #f4f6fa;
+      --vr-text-sec: rgba(244, 246, 250, 0.60);
+      --vr-accent: #5dcaa5;
+      --vr-warning: #ef9f27;
+      --vr-danger: #f09595;
+      --vr-sheen-top: rgba(255, 255, 255, 0.14);
+      --vr-sheen-bottom: rgba(255, 255, 255, 0.04);
+      --vr-edge-top: rgba(255, 255, 255, 0.24);
+      --vr-edge-bottom: rgba(255, 255, 255, 0.05);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100%;
+      background: #232136;
+      color: #f4f6fa;
+      font-family: "IBM Plex Sans JP", "Yu Gothic UI", "Hiragino Sans", "Segoe UI", system-ui, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* Same calm lavender-indigo VR ambient backdrop as settings_mockup.html */
+    .vr-stage {
+      min-height: 100vh;
+      background:
+        radial-gradient(ellipse 72% 52% at 32% 18%, rgba(164, 138, 198, 0.24), transparent 68%),
+        radial-gradient(ellipse 68% 55% at 78% 72%, rgba(112, 128, 186, 0.22), transparent 68%),
+        linear-gradient(155deg, #2b2740 0%, #3d3556 42%, #2a2d45 78%, #1e2033 100%);
+    }
+
+    /* Clear translucent OpenVR quad (no backdrop blur, no drop shadow) */
+    .wrist-plate {
+      position: relative;
+      background-color: var(--vr-panel-bg);
+      background-image: linear-gradient(180deg, var(--vr-sheen-top) 0%, transparent 28%, var(--vr-sheen-bottom) 100%);
+      border: 1px solid var(--vr-border);
+      box-shadow:
+        inset 0 1px 0 var(--vr-edge-top),
+        inset 0 -1px 0 var(--vr-edge-bottom);
+      color: var(--vr-text);
+      transition: background-color 180ms ease, border-color 180ms ease, color 180ms ease;
+    }
+
+    .wrist-canvas {
+      position: relative;
+      width: 512px;
+      flex-shrink: 0;
+      user-select: none;
+    }
+
+    .clock-digits {
+      font-family: "Sora", "IBM Plex Sans JP", sans-serif;
+      font-weight: 300;
+      font-variant-numeric: tabular-nums;
+      line-height: 1;
+    }
+
+    .dock-btn {
+      position: absolute;
+      width: 72px;
+      height: 80px;
+      background: transparent;
+      border: none;
+      padding: 0;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      color: var(--vr-text);
+    }
+
+    .dock-btn-circle {
+      width: 56px;
+      height: 56px;
+      margin-top: -8px;
+      border-radius: 9999px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: background 120ms ease, color 120ms ease;
+    }
+
+    .dock-btn:hover .dock-btn-circle {
+      background: var(--vr-surface-hover);
+    }
+
+    .dock-btn.is-active .dock-btn-circle {
+      color: var(--vr-accent);
+    }
+
+    .dock-dot {
+      position: absolute;
+      bottom: 5px;
+      width: 6px;
+      height: 6px;
+      border-radius: 9999px;
+      background: var(--vr-accent);
+    }
+
+    /* Guide overlays (toggled via Layout Guide button) */
+    .guide-on .guide-tex-outline {
+      outline: 1px dashed rgba(240, 149, 149, 0.72);
+      outline-offset: 0;
+    }
+
+    .guide-on .guide-tex-outline-after {
+      outline: 1px dashed rgba(93, 202, 165, 0.80);
+      outline-offset: 0;
+    }
+
+    .guide-dead-zone {
+      display: none;
+      position: absolute;
+      left: 0;
+      top: 424px;
+      width: 512px;
+      height: 120px;
+      border: 1px dashed rgba(240, 149, 149, 0.72);
+      background: repeating-linear-gradient(
+        -45deg,
+        rgba(240, 149, 149, 0.08),
+        rgba(240, 149, 149, 0.08) 8px,
+        transparent 8px,
+        transparent 16px
+      );
+      align-items: center;
+      justify-content: center;
+      font-size: 13px;
+      color: #fecaca;
+      letter-spacing: 0.02em;
+      pointer-events: none;
+    }
+
+    .guide-on .guide-dead-zone {
+      display: flex;
+    }
+
+    .guide-line {
+      display: none;
+      position: absolute;
+      left: 24px;
+      right: 24px;
+      height: 1px;
+      pointer-events: none;
+    }
+
+    .guide-on .guide-line {
+      display: block;
+    }
+
+    .guide-margin-box {
+      display: none;
+      position: absolute;
+      border: 1px solid rgba(93, 202, 165, 0.55);
+      pointer-events: none;
+    }
+
+    .guide-on .guide-margin-box {
+      display: block;
+    }
+
+    /* Controls bar */
+    .stage-pill-group {
+      display: inline-flex;
+      flex-wrap: nowrap;
+      padding: 3px;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.07);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      gap: 2px;
+    }
+
+    .stage-pill-btn {
+      padding: 5px 11px;
+      border-radius: 7px;
+      font-size: 12px;
+      font-weight: 500;
+      color: rgba(244, 246, 250, 0.68);
+      background: transparent;
+      border: none;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 140ms ease, color 140ms ease;
+    }
+
+    .stage-pill-btn:hover {
+      color: #f4f6fa;
+    }
+
+    .stage-pill-btn[aria-pressed="true"] {
+      background: rgba(255, 255, 255, 0.18);
+      color: #f4f6fa;
+      font-weight: 600;
+    }
+
+    .stage-toggle-btn {
+      padding: 6px 12px;
+      border-radius: 10px;
+      font-size: 12px;
+      font-weight: 500;
+      color: rgba(244, 246, 250, 0.78);
+      background: rgba(255, 255, 255, 0.07);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      cursor: pointer;
+      transition: background 140ms ease, border-color 140ms ease, color 140ms ease;
+    }
+
+    .stage-toggle-btn:hover {
+      background: rgba(255, 255, 255, 0.12);
+    }
+
+    .stage-toggle-btn[aria-pressed="true"] {
+      background: rgba(93, 202, 165, 0.18);
+      border-color: rgba(93, 202, 165, 0.45);
+      color: #a7f3d0;
+    }
+
+    .scale-wrap {
+      transform-origin: top center;
+    }
+
+    @media (max-width: 600px) {
+      .scale-wrap {
+        transform: scale(0.68);
+        margin-bottom: -165px;
+      }
+      .scale-wrap.after {
+        margin-bottom: -130px;
+      }
+    }
+
+    @media (min-width: 601px) and (max-width: 1120px) {
+      .scale-wrap {
+        transform: scale(0.84);
+        margin-bottom: -82px;
+      }
+      .scale-wrap.after {
+        margin-bottom: -66px;
+      }
+    }
+
+    .battery-btn-after {
+      background: transparent;
+      border: none;
+      transition: background 140ms ease;
+    }
+
+    .battery-btn-after:hover {
+      background: var(--vr-surface-hover);
+    }
+
+    .battery-btn-after.is-open {
+      background: color-mix(in srgb, var(--vr-accent) 20%, transparent);
+    }
+
+    .battery-btn-before:hover {
+      background: var(--vr-surface-hover);
+    }
+
+    .battery-btn-before.is-open {
+      background: color-mix(in srgb, var(--vr-accent) 22%, transparent);
+    }
+
+    .callout-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 9999px;
+      background: var(--vr-accent);
+      margin-top: 6px;
+      flex-shrink: 0;
+    }
+  </style>
+</head>
+<body>
+  <div id="stage" class="vr-stage px-4 py-6 sm:px-8 sm:py-8 flex flex-col items-center gap-6">
+    <!-- Top Header & Controls -->
+    <header class="w-full max-w-[1100px] flex flex-col gap-4">
+      <div class="flex flex-wrap items-baseline justify-between gap-2">
+        <div>
+          <h1 class="text-[18px] sm:text-[20px] font-semibold tracking-tight text-white">FeatherOverlay 手首時計UI — Before / After</h1>
+          <p id="subtitle" class="text-xs text-white/60 mt-0.5"></p>
+        </div>
+        <span class="px-2.5 py-1 rounded-full bg-white/10 border border-white/10 text-xs font-mono text-white/80">Sora-Light + IBM Plex Sans JP</span>
+      </div>
+
+      <!-- Stage controls -->
+      <div class="flex flex-wrap items-center gap-2.5">
+        <div class="stage-pill-group" role="group" aria-label="Theme">
+          <button type="button" class="stage-pill-btn" data-theme="charcoal">charcoal</button>
+          <button type="button" class="stage-pill-btn" data-theme="paper">paper</button>
+          <button type="button" class="stage-pill-btn" data-theme="stone">stone</button>
+          <button type="button" class="stage-pill-btn" data-theme="midnight">midnight</button>
+        </div>
+
+        <div class="stage-pill-group" role="group" aria-label="Language">
+          <button type="button" class="stage-pill-btn" data-lang="ja">日本語</button>
+          <button type="button" class="stage-pill-btn" data-lang="en">English</button>
+        </div>
+
+        <div class="stage-pill-group" role="group" aria-label="Battery state">
+          <button type="button" class="stage-pill-btn" data-bat="charging"></button>
+          <button type="button" class="stage-pill-btn" data-bat="normal"></button>
+          <button type="button" class="stage-pill-btn" data-bat="low"></button>
+        </div>
+
+        <button id="toggle-settings-btn" type="button" class="stage-toggle-btn"></button>
+        <button id="toggle-guide-btn" type="button" class="stage-toggle-btn"></button>
+      </div>
+    </header>
+
+    <!-- Side-by-Side Comparison -->
+    <main class="w-full max-w-[1100px] grid grid-cols-1 lg:grid-cols-2 gap-8 items-start justify-items-center">
+      <!-- BEFORE -->
+      <section class="w-full flex flex-col items-center gap-3">
+        <div class="w-full max-w-[512px] flex items-center justify-between gap-2 px-1">
+          <div class="flex items-center gap-2">
+            <span class="px-2 py-0.5 rounded-md bg-white/10 border border-white/15 text-xs font-semibold text-white/80">Before</span>
+            <span id="before-label" class="text-xs text-white/65"></span>
+          </div>
+          <span class="text-xs font-mono text-white/55 tabular-nums">512 × 544 px</span>
+        </div>
+
+        <div class="scale-wrap">
+          <div id="wrist-before" class="wrist-canvas guide-tex-outline" style="height: 544px;">
+            <!-- Upper plate: 512 x 300 -->
+            <div class="wrist-plate" style="position: absolute; left: 0; top: 0; width: 512px; height: 300px; border-radius: 28px;">
+              <!-- Date: x=32, baseline=36 (top edge ~18px) -->
+              <div id="before-date" style="position: absolute; left: 32px; top: 15px; font-size: 22px; line-height: 1.1; color: var(--vr-text-sec);"></div>
+
+              <!-- Clock: 92px digits + 73.6px colon on SAME baseline=178 -->
+              <div class="clock-digits" style="position: absolute; left: 0; right: 0; top: 102px; display: flex; justify-content: center; align-items: baseline;">
+                <span style="font-size: 92px;">00</span>
+                <span style="font-size: 73.6px; color: var(--vr-text-sec);">:</span>
+                <span style="font-size: 92px;">07</span>
+              </div>
+
+              <!-- Guide lines for baseline comparison -->
+              <div class="guide-line" style="top: 141px; border-top: 1px dashed rgba(240, 149, 149, 0.55);"></div>
+              <div class="guide-line" style="top: 178px; border-top: 1px solid rgba(240, 149, 149, 0.55);"></div>
+
+              <!-- Battery hit rect: (408, 228, 88, 60) — cramped on charging -->
+              <button
+                id="before-bat-btn"
+                type="button"
+                class="battery-btn-before"
+                style="position: absolute; left: 408px; top: 228px; width: 88px; height: 60px; border-radius: 9999px; border: none; background-color: transparent; padding: 0; cursor: pointer; display: flex; align-items: center; justify-content: center; color: var(--vr-text);"
+              ></button>
+            </div>
+
+            <!-- Dock plate: y=320, 512 x 104 -->
+            <div id="dock-before" class="wrist-plate" style="position: absolute; left: 0; top: 320px; width: 512px; height: 104px; border-radius: 52px;"></div>
+
+            <!-- Unused 120px dead region (y: 424..544) -->
+            <div id="dead-zone-label" class="guide-dead-zone"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- AFTER -->
+      <section class="w-full flex flex-col items-center gap-3">
+        <div class="w-full max-w-[512px] flex items-center justify-between gap-2 px-1">
+          <div class="flex items-center gap-2">
+            <span class="px-2 py-0.5 rounded-md text-xs font-semibold" style="background: color-mix(in srgb, var(--vr-accent) 22%, transparent); color: var(--vr-accent); border: 1px solid color-mix(in srgb, var(--vr-accent) 42%, transparent);">After</span>
+            <span id="after-label" class="text-xs text-white/75"></span>
+          </div>
+          <span class="text-xs font-mono text-emerald-300/90 tabular-nums">512 × 424 px (-22.1%)</span>
+        </div>
+
+        <div class="scale-wrap after">
+          <div id="wrist-after" class="wrist-canvas guide-tex-outline-after" style="height: 424px;">
+            <!-- Upper plate: 512 x 300 (preserved) -->
+            <div class="wrist-plate" style="position: absolute; left: 0; top: 0; width: 512px; height: 300px; border-radius: 28px;">
+              <!-- Guide optical padding box: left=28, right=28, top=24 -->
+              <div class="guide-margin-box" style="left: 28px; top: 24px; width: 456px; height: 252px;"></div>
+
+              <!-- Date: balanced x=28, baseline=44 (top ~24px) -->
+              <div id="after-date" style="position: absolute; left: 28px; top: 24px; font-size: 22px; line-height: 1.1; color: var(--vr-text-sec);"></div>
+
+              <!-- Clock: 92px digits + optically raised colon (~7px up) -->
+              <div class="clock-digits" style="position: absolute; left: 0; right: 0; top: 102px; display: flex; justify-content: center; align-items: baseline;">
+                <span style="font-size: 92px;">00</span>
+                <span style="font-size: 73.6px; color: var(--vr-text-sec); transform: translateY(-7px); display: inline-block; margin: 0 3px;">:</span>
+                <span style="font-size: 92px;">07</span>
+              </div>
+
+              <!-- Guide optical centerline -->
+              <div class="guide-line" style="top: 141px; border-top: 1px dashed rgba(93, 202, 165, 0.72);"></div>
+
+              <!-- Battery readout: borderless at rest (highlights only on hover/open), uniform 18px font -->
+              <button
+                id="after-bat-btn"
+                type="button"
+                class="battery-btn-after"
+                style="position: absolute; right: 20px; bottom: 18px; height: 36px; padding: 0 10px; border-radius: 9999px; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; color: var(--vr-text);"
+              ></button>
+            </div>
+
+            <!-- Dock plate: y=320 (gap=20px), 512 x 104, zero dead zone below -->
+            <div id="dock-after" class="wrist-plate" style="position: absolute; left: 0; top: 320px; width: 512px; height: 104px; border-radius: 52px;"></div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Summary of the 5 refinements -->
+    <section class="w-full max-w-[1100px] mt-2 rounded-2xl border border-white/10 bg-white/[0.04] p-4 sm:p-5">
+      <h2 id="notes-title" class="text-xs font-semibold text-white/75 mb-3"></h2>
+      <div id="notes-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 text-xs text-white/75 leading-relaxed"></div>
+    </section>
+  </div>
+
+  <script>
+    const THEMES = {
+      charcoal: {
+        panelBg: [16, 22, 36, 0x8C],
+        surfaceMuted: "rgba(255,255,255,0.06)",
+        surfaceHover: "rgba(255,255,255,0.14)",
+        border: "rgba(255,255,255,0.09)",
+        text: "#F4F6FA",
+        textSec: "rgba(244,246,250,0.60)",
+        accent: "#5DCAA5",
+        warning: "#EF9F27",
+        danger: "#F09595",
+        sheenTop: "rgba(255,255,255,0.14)",
+        sheenBot: "rgba(255,255,255,0.04)",
+        edgeTop: "rgba(255,255,255,0.26)",
+        edgeBot: "rgba(255,255,255,0.05)",
+      },
+      paper: {
+        panelBg: [242, 241, 236, 0xB8],
+        surfaceMuted: "rgba(26,28,32,0.06)",
+        surfaceHover: "rgba(26,28,32,0.12)",
+        border: "rgba(26,28,32,0.14)",
+        text: "#1C1E22",
+        textSec: "rgba(28,30,34,0.62)",
+        accent: "#1D8A6B",
+        warning: "#B86E00",
+        danger: "#C93B3B",
+        sheenTop: "rgba(255,255,255,0.48)",
+        sheenBot: "rgba(0,0,0,0.05)",
+        edgeTop: "rgba(255,255,255,0.75)",
+        edgeBot: "rgba(0,0,0,0.09)",
+      },
+      stone: {
+        panelBg: [35, 32, 28, 0xA6],
+        surfaceMuted: "rgba(250,246,240,0.07)",
+        surfaceHover: "rgba(250,246,240,0.15)",
+        border: "rgba(250,246,240,0.11)",
+        text: "#F6F2EC",
+        textSec: "rgba(246,242,236,0.60)",
+        accent: "#8AB89F",
+        warning: "#E3A64B",
+        danger: "#E07A7A",
+        sheenTop: "rgba(255,255,255,0.14)",
+        sheenBot: "rgba(255,255,255,0.04)",
+        edgeTop: "rgba(250,246,240,0.24)",
+        edgeBot: "rgba(255,255,255,0.05)",
+      },
+      midnight: {
+        panelBg: [11, 17, 32, 0xB3],
+        surfaceMuted: "rgba(220,232,255,0.07)",
+        surfaceHover: "rgba(220,232,255,0.15)",
+        border: "rgba(155,184,255,0.14)",
+        text: "#EFF4FF",
+        textSec: "rgba(239,244,255,0.60)",
+        accent: "#6CA8FF",
+        warning: "#F2B34B",
+        danger: "#F28B8B",
+        sheenTop: "rgba(255,255,255,0.14)",
+        sheenBot: "rgba(255,255,255,0.04)",
+        edgeTop: "rgba(190,215,255,0.26)",
+        edgeBot: "rgba(255,255,255,0.05)",
+      },
+    };
+
+    const DOCK_ICONS = {
+      add: `<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>`,
+      desktop: `<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4.5" width="18" height="12" rx="2"/><path d="M8.5 20h7M12 16.5V20"/></svg>`,
+      keyboard: `<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5.5" width="18" height="13" rx="2"/><path d="M7 9.5h.01M10.5 9.5h.01M14 9.5h.01M17.5 9.5h.01M8 14.5h8"/></svg>`,
+      reset: `<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V5h4M20 9V5h-4M4 15v4h4M20 15v4h-4"/><circle cx="12" cy="12" r="2.2"/></svg>`,
+      media: `<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/></svg>`,
+      settings: `<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>`,
+    };
+
+    const DOCK_ITEMS = [
+      { id: "add", x: 15, toggle: false },
+      { id: "desktop", x: 97, toggle: true },
+      { id: "keyboard", x: 179, toggle: true },
+      { id: "reset", x: 261, toggle: false },
+      { id: "media", x: 343, toggle: true },
+      { id: "settings", x: 425, toggle: true },
+    ];
+
+    const state = {
+      theme: "charcoal",
+      lang: "ja",
+      battery: "charging", // charging | normal | low
+      batteryDetailOpen: false,
+      desktop: true,
+      keyboard: true,
+      media: true,
+      settings: true,
+      showGuide: false,
+    };
+
+    const I18N = {
+      ja: {
+        subtitle: "実ピクセル比率・実機フォント（Sora-Light / IBM Plex Sans JP）で5つの改善点を比較",
+        beforeLabel: "現行デザイン",
+        afterLabel: "刷新案（5点改善）",
+        deadZone: "未使用の透明領域（高さ 120px / 旧クイック設定の名残）",
+        batCharging: "100% 充電中",
+        batNormal: "68% 通常",
+        batLow: "15% 低残量",
+        settingsOn: "設定パネル: 開",
+        settingsOff: "設定パネル: 閉",
+        guideOn: "ガイド線: ON",
+        guideOff: "ガイド線: OFF",
+        date: "12/31 (木)",
+        notesTitle: "刷新した 5 つのポイント",
+        notes: [
+          ["下部の無駄領域を削減", "時計プレートの高さ（300px）はそのまま維持し、旧クイック設定用の下 120px 透明余白だけをカット（544→424px）。"],
+          ["コロンの光学中央揃え", "00:07 のコロンを約 7px 持ち上げ、Sora-Light 数字の視覚的な中心に配置。"],
+          ["日付の余白バランス", "左 32 / 上 ~18px の偏りを、左 28 / 上 24px に整えて角の収まりを改善。"],
+          ["バッテリー表示の統一", "充電時の 15px 縮小を廃止し 18px に統一。通常時は枠なしの軽やかな表示のまま、ホバー／展開時のみハイライト。"],
+          ["歯車のアクティブ点灯", "設定パネルを開いている間、ドックの歯車もアクセント色＋下のドットで統一表示。"],
+        ],
+      },
+      en: {
+        subtitle: "Side-by-side comparison at true pixel dimensions using Sora-Light & IBM Plex Sans JP",
+        beforeLabel: "Current design",
+        afterLabel: "Refined (5 tweaks)",
+        deadZone: "Unused transparent area (120px tall / legacy QuickSettings)",
+        batCharging: "100% Charging",
+        batNormal: "68% Normal",
+        batLow: "15% Low",
+        settingsOn: "Settings: Open",
+        settingsOff: "Settings: Closed",
+        guideOn: "Guides: ON",
+        guideOff: "Guides: OFF",
+        date: "Thu, Dec 31",
+        notesTitle: "5 Refinements Compared",
+        notes: [
+          ["Trim dead space only", "Keeps the 300px clock plate height intact and cuts only the unused 120px legacy area below the dock (544→424px)."],
+          ["Optical colon alignment", "Raises the colon ~7px to sit optically centered between the Sora-Light digits."],
+          ["Balanced date margin", "Adjusts top-left date from (32, ~18) to (28, 24) to match corner curvature."],
+          ["Clean battery readout", "Unifies font size at 18px even while charging. Borderless at rest to keep the watch face calm; highlights only on hover/open."],
+          ["Active gear indicator", "Lights up the Settings gear icon in accent color + dot while the panel is open."],
+        ],
+      },
+    };
+
+    function applyTheme() {
+      const th = THEMES[state.theme] || THEMES.charcoal;
+      const [r, g, b, a] = th.panelBg;
+      const root = document.documentElement.style;
+      root.setProperty("--vr-panel-bg", `rgba(${r}, ${g}, ${b}, ${(a / 255).toFixed(3)})`);
+      root.setProperty("--vr-surface-muted", th.surfaceMuted);
+      root.setProperty("--vr-surface-hover", th.surfaceHover);
+      root.setProperty("--vr-border", th.border);
+      root.setProperty("--vr-text", th.text);
+      root.setProperty("--vr-text-sec", th.textSec);
+      root.setProperty("--vr-accent", th.accent);
+      root.setProperty("--vr-warning", th.warning);
+      root.setProperty("--vr-danger", th.danger);
+      root.setProperty("--vr-sheen-top", th.sheenTop);
+      root.setProperty("--vr-sheen-bot", th.sheenBot);
+      root.setProperty("--vr-edge-top", th.edgeTop);
+      root.setProperty("--vr-edge-bottom", th.edgeBot);
+    }
+
+    function batterySpec() {
+      if (state.battery === "charging") {
+        return { pct: "100%", charging: true, color: "var(--vr-accent)" };
+      }
+      if (state.battery === "low") {
+        return { pct: "15%", charging: false, color: "var(--vr-danger)" };
+      }
+      return { pct: "68%", charging: false, color: "var(--vr-accent)" };
+    }
+
+    function boltSvg(size) {
+      return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="var(--vr-accent)" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;"><polygon points="13 2 4 14 11 14 10 22 20 10 13 10 13 2"/></svg>`;
+    }
+
+    function renderDock(containerId, isAfter) {
+      const container = document.getElementById(containerId);
+      container.innerHTML = DOCK_ITEMS.map((item) => {
+        const active = item.id === "desktop" ? state.desktop
+          : item.id === "keyboard" ? state.keyboard
+          : item.id === "media" ? state.media
+          : item.id === "settings" ? (isAfter && state.settings)
+          : false;
+        return `
+          <button
+            type="button"
+            class="dock-btn ${active ? "is-active" : ""}"
+            style="left: ${item.x}px; top: 12px;"
+            data-dock="${item.id}"
+            aria-label="${item.id}"
+          >
+            <span class="dock-btn-circle">${DOCK_ICONS[item.id]}</span>
+            ${active ? `<span class="dock-dot"></span>` : ""}
+          </button>
+        `;
+      }).join("");
+
+      container.querySelectorAll("[data-dock]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const id = btn.getAttribute("data-dock");
+          if (id === "desktop") state.desktop = !state.desktop;
+          if (id === "keyboard") state.keyboard = !state.keyboard;
+          if (id === "media") state.media = !state.media;
+          if (id === "settings") state.settings = !state.settings;
+          render();
+        });
+      });
+    }
+
+    function render() {
+      const d = I18N[state.lang];
+      applyTheme();
+
+      document.getElementById("subtitle").textContent = d.subtitle;
+      document.getElementById("before-label").textContent = d.beforeLabel;
+      document.getElementById("after-label").textContent = d.afterLabel;
+      document.getElementById("dead-zone-label").textContent = d.deadZone;
+      document.getElementById("before-date").textContent = d.date;
+      document.getElementById("after-date").textContent = d.date;
+
+      document.querySelector('[data-bat="charging"]').textContent = d.batCharging;
+      document.querySelector('[data-bat="normal"]').textContent = d.batNormal;
+      document.querySelector('[data-bat="low"]').textContent = d.batLow;
+
+      const settingsBtn = document.getElementById("toggle-settings-btn");
+      settingsBtn.textContent = state.settings ? d.settingsOn : d.settingsOff;
+      settingsBtn.setAttribute("aria-pressed", String(state.settings));
+
+      const guideBtn = document.getElementById("toggle-guide-btn");
+      guideBtn.textContent = state.showGuide ? d.guideOn : d.guideOff;
+      guideBtn.setAttribute("aria-pressed", String(state.showGuide));
+
+      document.getElementById("stage").classList.toggle("guide-on", state.showGuide);
+
+      document.querySelectorAll("[data-theme]").forEach((btn) => {
+        btn.setAttribute("aria-pressed", String(btn.getAttribute("data-theme") === state.theme));
+      });
+      document.querySelectorAll("[data-lang]").forEach((btn) => {
+        btn.setAttribute("aria-pressed", String(btn.getAttribute("data-lang") === state.lang));
+      });
+      document.querySelectorAll("[data-bat]").forEach((btn) => {
+        btn.setAttribute("aria-pressed", String(btn.getAttribute("data-bat") === state.battery));
+      });
+
+      // Battery buttons (Before: cramped 15px on charging; After: borderless at rest, uniform 18px)
+      const bat = batterySpec();
+      const beforeBat = document.getElementById("before-bat-btn");
+      beforeBat.classList.toggle("is-open", state.batteryDetailOpen);
+      if (bat.charging) {
+        beforeBat.innerHTML = `<span style="display:inline-flex;align-items:center;gap:3px;"><span style="width:10px;height:10px;border-radius:9999px;background:${bat.color};display:inline-block;"></span>${boltSvg(13)}<span style="font-size:15px;font-variant-numeric:tabular-nums;">${bat.pct}</span></span>`;
+      } else {
+        beforeBat.innerHTML = `<span style="display:inline-flex;align-items:center;gap:6px;"><span style="width:12px;height:12px;border-radius:9999px;background:${bat.color};display:inline-block;"></span><span style="font-size:18px;font-variant-numeric:tabular-nums;">${bat.pct}</span></span>`;
+      }
+
+      const afterBat = document.getElementById("after-bat-btn");
+      afterBat.classList.toggle("is-open", state.batteryDetailOpen);
+      afterBat.innerHTML = `
+        <span style="width:10px;height:10px;border-radius:9999px;background:${bat.color};display:inline-block;flex-shrink:0;"></span>
+        ${bat.charging ? boltSvg(15) : ""}
+        <span style="font-size:18px;line-height:1;font-variant-numeric:tabular-nums;">${bat.pct}</span>
+      `;
+
+      renderDock("dock-before", false);
+      renderDock("dock-after", true);
+
+      // Notes grid
+      document.getElementById("notes-title").textContent = d.notesTitle;
+      document.getElementById("notes-grid").innerHTML = d.notes.map(([title, body]) => `
+        <div class="rounded-xl bg-white/[0.04] border border-white/10 p-3 flex flex-col gap-1">
+          <div class="flex items-start gap-2">
+            <span class="callout-dot"></span>
+            <span class="font-medium text-white/90">${title}</span>
+          </div>
+          <p class="m-0 pl-3.5 text-white/60">${body}</p>
+        </div>
+      `).join("");
+    }
+
+    document.querySelectorAll("[data-theme]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.theme = btn.getAttribute("data-theme");
+        render();
+      });
+    });
+
+    document.querySelectorAll("[data-lang]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.lang = btn.getAttribute("data-lang");
+        render();
+      });
+    });
+
+    document.querySelectorAll("[data-bat]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.battery = btn.getAttribute("data-bat");
+        render();
+      });
+    });
+
+    document.getElementById("toggle-settings-btn").addEventListener("click", () => {
+      state.settings = !state.settings;
+      render();
+    });
+
+    document.getElementById("toggle-guide-btn").addEventListener("click", () => {
+      state.showGuide = !state.showGuide;
+      render();
+    });
+
+    document.getElementById("before-bat-btn").addEventListener("click", () => {
+      state.batteryDetailOpen = !state.batteryDetailOpen;
+      render();
+    });
+
+    document.getElementById("after-bat-btn").addEventListener("click", () => {
+      state.batteryDetailOpen = !state.batteryDetailOpen;
+      render();
+    });
+
+    render();
+  </script>
+</body>
+</html>

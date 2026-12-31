@@ -607,7 +607,7 @@ pub struct KeyDef {
 
 #### 設定パネル（`OverlayId::Settings`）テクスチャ・レイアウト仕様
 
-HTML モックを参照できない実装エージェントでもピクセル単位で再現できるよう、確定寸法をここへ集約する。
+承認済み参考 HTML モック: `docs/mockups/settings_mockup.html`（設定パネル）/ `docs/mockups/wrist_mockup.html`（手首ウォッチ `512 × 424`）。確定寸法は以下のとおり（HTML を参照しなくてもピクセル単位で再現可能）。
 
 - **テクスチャサイズ**: `1024 × 728 px`（BGRA8 premultiplied alpha、`VR_OVERLAY_FLAG_IS_PREMULTIPLIED = true`）。
   - **メインウィンドウ領域**: `x=0, y=0, w=1024, h=660`、角丸半径 `22px`、`panel_bg` + 上下ガラスシーングラデーション + `1px` ボーダー + 内側上下エッジハイライト（`backdrop-filter` ぼかし・ドロップシャドウなし）。
