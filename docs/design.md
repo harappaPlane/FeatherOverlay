@@ -665,6 +665,19 @@ pub struct KeyDef {
   4. 右下バッテリー表示は充電時も縮小せず **`18px` 統一**。左側の丸ドットを廃止（`--%` フォールバック時もなし）し、残量警告色（`<20%`: `palette.danger`、`<50%`: `palette.warning`、通常・充電時: `palette.text_primary`、不明 `--%`: `palette.text_secondary`）を `%` 文字自体に付与。充電時は `15px` 雷アイコン（`palette.charging`）を `%` の左 `4px` に配置。通常時は枠・背景なしのボーダーレス表示で、ホバー時（`surface_hover`）およびバッテリー詳細サテライト展開時（`accent` 20%）のみカプセル背景でハイライト。
   5. ドック（6 ボタン、うち `ToggleSettings` を含む 4 種がアクティブ状態を持つ）は下部ドットを廃止し、アイコン・塗り・ホバーをドックの上下中央（`cy = fy + fh * 0.5 = 372.0`）へ配置。起動中／展開中は背後にホバーと同じ円（半径 `28px`）を**テーマ `accent` 色・不透明度 14%** で塗りつぶし、アイコンは `accent` 色を維持。アクティブ上にホバー／押下したときは、`surface_hover` / `surface_pressed` を 14% 塗りの上に重ねて明確に見分けられるようにする。
 
+#### 手首バッテリー一覧サテライト（`OverlayId::WristBattery` / `424 × 424`）仕様
+
+- **テクスチャ・グリッド**: `424 × 424 px`、2 列 × 3 行グリッド（タイル `176 × 120 px`、角丸 `18px`、`GRID_X = [20, 212]`、`GRID_Y = [18, 152, 286]`）。4 行以上（7 台以上）のときは右端スクロールバー（`x = 406, y = 18, w = 6, h = 388`）を表示。
+- **リングゲージ**: タイル左上から中心 `(50, 60)`、半径 `33px`、線幅 `6.5px`、`LineCap::Round`。右を `0°` として時計回りに `126°` から `288°` 分を描画し、下側（`54°..126°`）を開口させる。
+  - 下地トラック: `palette.text_primary` の不透明度 `14%`。
+  - 残量アーク: `domain::normalize_battery(bat).1 / 100.0` に応じた角度分を既存の `battery_color`（充電中: `charging`、`<20%`: `danger`、`<50%`: `warning`、`>=50%`: `accent`）で上描き。`0%` のときは下地トラックのみ描画する。
+- **中央デバイスアイコン（自作ベクター形状）**: `crates/ui-renderer/src/icons/device_paths.rs` に定義されたオリジナル形状（Tabler Icons 由来ではない）を、`37 × 37 px`・線幅 `1.54px`・`palette.text_primary` でリング中心 `(50, 60)` に配置。スロット対応は `0 = Hmd`、`1 = ControllerLeft`、`2 = ControllerRight`、`3以降 = Tracker`。
+- **充電インジケーター**: `is_charging` のときはリング下部の開口中央 `(50, 92)` に小さい `IconId::Bolt`（`16 × 16 px`・線幅 `1.8px`・`palette.charging`）を描画する。
+- **右側 2 行テキスト（左端 `x = 100`、中心 `y = 60` へ光学中央揃え）**:
+  - 上段: 機器名（`16px`、`UiMedium`、`palette.text_secondary`、`baseline y + 52`）
+  - 下段: 残量（`22px`、`UiMedium`、`palette.text_primary`、`baseline y + 80`、`58%` のように `%` 付き）
+  - 従来の丸い色付きドットは廃止。手首時計側（`wrist/home.rs`）の電池表示は変更しない。
+
 ## 7. メインループ・ライフサイクル・`config.toml`・ホットリロード設計
 
 ### 7.1 スレッドトポロジー
