@@ -3,7 +3,7 @@ use glam::{Affine3A, Quat, Vec3};
 use crate::config::InputConfig;
 use crate::types::{ControllerSample, DEFAULT_OVERLAY_DISTANCE, OverlayId};
 
-use super::helpers::{
+use super::grab_smooth::{
     normalized_quat, safe_grab_bounds, smooth_grab_facing_pose, smooth_grab_pose,
 };
 

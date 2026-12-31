@@ -4,7 +4,6 @@ use crate::commands::{CommandBuffer, emit_haptic};
 use crate::math;
 use crate::types::{FrameInput, Hand, HapticKind, LaserVisual, OverlayId};
 
-use super::helpers::hand_idx;
 use super::interaction_choice::{HitChoice, best_choice};
 use super::{AppState, InteractionMode, bar_step};
 
@@ -57,12 +56,12 @@ impl AppState {
         let cur_ctrl = input.controller(self.active_hand);
         let other_ctrl = input.controller(other_hand);
 
-        let cur_choice = if kb_active[hand_idx(self.active_hand)] {
+        let cur_choice = if kb_active[self.active_hand.index()] {
             None
         } else {
             best_choice(self, self.active_hand, cur_ctrl)
         };
-        let other_choice = if kb_active[hand_idx(other_hand)] {
+        let other_choice = if kb_active[other_hand.index()] {
             None
         } else {
             best_choice(self, other_hand, other_ctrl)
@@ -74,7 +73,7 @@ impl AppState {
             other_choice.filter(|c| !matches!(c, HitChoice::Overlay(OverlayId::Keyboard, _)));
 
         let switched = non_kb_other.is_some()
-            && trigger_rising[hand_idx(other_hand)]
+            && trigger_rising[other_hand.index()]
             && !self.active_hand_busy();
         if switched {
             self.active_hand = other_hand;
@@ -87,7 +86,7 @@ impl AppState {
             self.mode = InteractionMode::Idle;
             return None;
         };
-        let rising = !switched && trigger_rising[hand_idx(hand)];
+        let rising = !switched && trigger_rising[hand.index()];
 
         let laser = match choice {
             HitChoice::Bar(window_id, hit) => {

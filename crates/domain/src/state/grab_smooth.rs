@@ -1,16 +1,8 @@
 use glam::{Affine3A, Quat, Vec3};
 
 use crate::config::InputConfig;
-use crate::types::{ControllerSample, Hand};
 
 use super::grab::GrabAnchor;
-
-pub(super) const fn hand_idx(hand: Hand) -> usize {
-    match hand {
-        Hand::Left => 0,
-        Hand::Right => 1,
-    }
-}
 
 pub(super) fn normalized_quat(q: Quat) -> Quat {
     let lsq = q.length_squared();
@@ -147,8 +139,4 @@ pub(super) fn smooth_grab_facing_pose(
         anchor.smoothed_pose = fallback;
         fallback
     }
-}
-
-pub(super) const fn sample_ready(ctrl: &ControllerSample) -> bool {
-    ctrl.valid && ctrl.actions_sampled
 }

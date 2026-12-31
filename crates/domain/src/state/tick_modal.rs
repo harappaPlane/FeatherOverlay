@@ -2,7 +2,6 @@ use crate::commands::CommandBuffer;
 use crate::math::RayHit;
 use crate::types::{FrameInput, Hand, LaserVisual, OverlayId};
 
-use super::helpers::hand_idx;
 use super::hit_classify::HandClosestHit;
 use super::{AppState, InteractionMode, bar_drag, bar_radial, wrist_drag_scroll, wrist_grab};
 
@@ -67,7 +66,7 @@ impl AppState {
     ) -> bool {
         if let Some((opp_hand, _, _)) = wrist_hit {
             let is_wrist = matches!(
-                closest_hits[hand_idx(opp_hand)],
+                closest_hits[opp_hand.index()],
                 Some(HandClosestHit::Wrist(_))
             );
             if is_wrist && (self.active_hand == opp_hand || !self.active_hand_busy()) {

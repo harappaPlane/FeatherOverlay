@@ -2,7 +2,6 @@ use crate::commands::CommandBuffer;
 use crate::config::AppConfig;
 use crate::types::{FrameInput, Hand, LaserVisual, WallClockKey};
 
-use super::helpers::hand_idx;
 use super::hit_classify;
 use super::{AppState, InteractionMode, bar_step, keyboard_step, wrist_hit_step, wrist_step};
 
@@ -56,7 +55,7 @@ impl AppState {
                     out,
                 );
                 lasers = kb_lasers;
-                lasers[hand_idx(mode_hand)] = modal_laser;
+                lasers[mode_hand.index()] = modal_laser;
             }
         } else {
             wrist_active = self.try_start_any_grab(input, wrist_hit, closest_hits, out);
@@ -73,7 +72,7 @@ impl AppState {
                 );
                 lasers = kb_lasers;
                 if let Some((opp_hand, target, hit)) = wrist_hit {
-                    let opp_idx = hand_idx(opp_hand);
+                    let opp_idx = opp_hand.index();
                     if !kb_active[opp_idx] {
                         if self.active_hand == opp_hand {
                             wrist_active = true;
@@ -101,7 +100,7 @@ impl AppState {
                     } else if let Some((h, laser)) =
                         self.step_idle_or_hover(input, trigger_rising, kb_active, out)
                     {
-                        lasers[hand_idx(h)] = laser;
+                        lasers[h.index()] = laser;
                     }
                 }
             }
