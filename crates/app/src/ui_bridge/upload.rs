@@ -4,7 +4,8 @@ use ui_renderer::RenderOutput;
 use vr_openvr::OverlayManager;
 use windows::Win32::Graphics::Direct3D11::ID3D11Texture2D;
 
-use super::{UiBridge, rgba_pm_to_bgra_region};
+use super::UiBridge;
+use super::bgra_region::rgba_pm_to_bgra_region;
 
 /// Fixed deterministic submission order for all 14 CPU-rendered UI overlays.
 pub(super) const UI_SUBMIT_ORDER: [OverlayId; 14] = [

@@ -9,7 +9,7 @@ use ui_renderer::{
 use vr_openvr::OverlayManager;
 use windows::Win32::Graphics::Direct3D11::ID3D11Texture2D;
 
-mod convert;
+mod bgra_region;
 mod desktop_bar;
 mod keyboard;
 mod keyboard_sync;
@@ -20,7 +20,7 @@ mod settings;
 mod upload;
 mod wrist;
 
-pub use convert::{rgba_pm_to_bgra_region, subregion_byte_offset, subregion_row_pitch};
+pub use bgra_region::{rgba_pm_to_bgra_region, subregion_byte_offset, subregion_row_pitch};
 pub use upload::ui_submit_bit;
 
 static SUBMIT_ERR_COUNT: AtomicU64 = AtomicU64::new(0);
