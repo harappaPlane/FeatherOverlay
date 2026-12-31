@@ -72,7 +72,7 @@ impl AppState {
             );
             if is_wrist && (self.active_hand == opp_hand || !self.active_hand_busy()) {
                 let opp = *self.controller(input, opp_hand);
-                if self.grab_rising(opp_hand, &opp) {
+                if self.hands.grab_rising(opp_hand, &opp) {
                     self.active_hand = opp_hand;
                     wrist_grab::start_wrist_grab(self, opp_hand, &opp, input, out);
                     return true;

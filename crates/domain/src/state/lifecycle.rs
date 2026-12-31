@@ -7,19 +7,6 @@ use crate::types::{ControllerSample, FrameInput, Hand, OverlayId};
 
 use super::AppState;
 
-pub(super) const fn edges_of(c: &ControllerSample) -> [bool; 5] {
-    if !c.valid {
-        return [false; 5];
-    }
-    [
-        c.grab_pressed && c.actions_sampled,
-        c.toggle_overlay,
-        c.toggle_keyboard,
-        c.switch_monitor,
-        c.reset_overlay_pose,
-    ]
-}
-
 pub(super) fn emit_vis(target: OverlayId, visible: bool, out: &mut CommandBuffer) {
     out.push(AppCommand::SetOverlayVisible { target, visible });
 }
@@ -40,13 +27,6 @@ impl AppState {
         match hand {
             Hand::Left => &input.left,
             Hand::Right => &input.right,
-        }
-    }
-
-    pub(super) fn prev_edges(&self, hand: Hand) -> [bool; 5] {
-        match hand {
-            Hand::Left => self.prev_left,
-            Hand::Right => self.prev_right,
         }
     }
 
@@ -95,20 +75,18 @@ impl AppState {
     }
 
     pub(super) fn handle_global_edges(&mut self, input: &FrameInput, out: &mut CommandBuffer) {
-        let le = edges_of(&input.left);
-        let re = edges_of(&input.right);
-        if (le[1] && !self.prev_left[1]) || (re[1] && !self.prev_right[1]) {
+        let [toggle_desktop, toggle_kb, cycle_monitor, reset_pose] =
+            self.hands.global_rising_edges(input);
+        if toggle_desktop {
             self.toggle_desktop(input.hmd_pose, out);
         }
-        if ((le[2] && !self.prev_left[2]) || (re[2] && !self.prev_right[2]))
-            && (self.keyboard_visible || self.is_desktop_visible())
-        {
+        if toggle_kb && (self.keyboard_visible || self.is_desktop_visible()) {
             self.set_keyboard_visible(!self.keyboard_visible, out);
         }
-        if (le[3] && !self.prev_left[3]) || (re[3] && !self.prev_right[3]) {
+        if cycle_monitor {
             self.cycle_focused_monitor(out);
         }
-        if (le[4] && !self.prev_left[4]) || (re[4] && !self.prev_right[4]) {
+        if reset_pose {
             self.reset_pose(input.hmd_pose, out);
         }
     }

@@ -20,7 +20,7 @@ pub(super) fn step_open(
 ) -> LaserVisual {
     let hand = ctx.hand;
     let window_id = ctx.window_id;
-    let (origin, dir) = state.controller_ray_for(hand, ctrl);
+    let (origin, dir) = state.hands.controller_ray_for(hand, ctrl);
     let plane_hit = math::ray_intersect_plane(origin, dir, ctx.radial_pose);
     let next_sel = match plane_hit {
         Some((_, local_xy, _, _)) => {

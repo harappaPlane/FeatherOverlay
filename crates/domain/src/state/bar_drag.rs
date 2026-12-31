@@ -80,6 +80,6 @@ pub(super) fn step_active_opacity_drag(
         pressed: active_action,
         dragging_opacity: true,
     };
-    let (origin, dir) = state.controller_ray_for(hand, &ctrl);
+    let (origin, dir) = state.hands.controller_ray_for(hand, &ctrl);
     math::compute_laser_visual(origin, dir, Vec3::from(input.hmd_pose.translation), hit)
 }

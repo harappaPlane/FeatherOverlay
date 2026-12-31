@@ -39,7 +39,7 @@ pub(super) fn start_monitor_press(
         selected: None,
         radial_pose: win.bar_pose,
     };
-    let (origin, dir) = state.controller_ray_for(hand, ctrl);
+    let (origin, dir) = state.hands.controller_ray_for(hand, ctrl);
     laser_with_hit(origin, dir, input, Some(hit))
 }
 

@@ -24,7 +24,7 @@ pub(super) fn step_closed(
         cancel_if_active(state, window_id, out);
         return LaserVisual::default();
     };
-    let (origin, dir) = state.controller_ray_for(hand, ctrl);
+    let (origin, dir) = state.hands.controller_ray_for(hand, ctrl);
     let bar_h = DESKTOP_BAR_WIDTH_METERS / DESKTOP_BAR_ASPECT_RATIO;
     if released {
         let within =
