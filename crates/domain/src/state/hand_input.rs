@@ -10,8 +10,7 @@ use super::helpers::{hand_idx, sample_ready};
 /// Per-hand input tracking, trigger/grab edge latches, and pointer smoothing state.
 #[derive(Debug, Clone, PartialEq)]
 pub(super) struct HandInputState {
-    prev_left: [bool; 5],
-    prev_right: [bool; 5],
+    prev_edges: [[bool; 5]; 2],
     prev_trigger_down: [bool; 2],
     prev_actions_sampled: [bool; 2],
     trigger_rearm: [bool; 2],
@@ -31,21 +30,13 @@ impl HandInputState {
     #[must_use]
     pub(super) fn new() -> Self {
         Self {
-            prev_left: [false; 5],
-            prev_right: [false; 5],
+            prev_edges: [[false; 5]; 2],
             prev_trigger_down: [false; 2],
             prev_actions_sampled: [true, true],
             trigger_rearm: [false; 2],
             grab_rearm: [false; 2],
             pointer_filters: [PointerFilter::default(); 2],
             filtered_rays: [None; 2],
-        }
-    }
-
-    const fn prev_edges(&self, hand: Hand) -> [bool; 5] {
-        match hand {
-            Hand::Left => self.prev_left,
-            Hand::Right => self.prev_right,
         }
     }
 
@@ -94,10 +85,10 @@ impl HandInputState {
         let le = edges_of(&input.left);
         let re = edges_of(&input.right);
         [
-            (le[1] && !self.prev_left[1]) || (re[1] && !self.prev_right[1]),
-            (le[2] && !self.prev_left[2]) || (re[2] && !self.prev_right[2]),
-            (le[3] && !self.prev_left[3]) || (re[3] && !self.prev_right[3]),
-            (le[4] && !self.prev_left[4]) || (re[4] && !self.prev_right[4]),
+            (le[1] && !self.prev_edges[0][1]) || (re[1] && !self.prev_edges[1][1]),
+            (le[2] && !self.prev_edges[0][2]) || (re[2] && !self.prev_edges[1][2]),
+            (le[3] && !self.prev_edges[0][3]) || (re[3] && !self.prev_edges[1][3]),
+            (le[4] && !self.prev_edges[0][4]) || (re[4] && !self.prev_edges[1][4]),
         ]
     }
 
@@ -109,7 +100,7 @@ impl HandInputState {
             && self.prev_actions_sampled[idx]
             && !self.grab_rearm[idx]
             && ctrl.grab_pressed
-            && !self.prev_edges(hand)[0]
+            && !self.prev_edges[idx][0]
     }
 
     /// Returns the cached filtered ray for `hand`, falling back to the raw controller ray.
@@ -138,13 +129,12 @@ impl HandInputState {
 
     /// Updates sampling/rearm latches using previous-frame edges, then stores current-frame edges.
     pub(super) fn finish_tick(&mut self, input: &FrameInput, cur_trigger_down: [bool; 2]) {
-        let prev_grab = [self.prev_left[0], self.prev_right[0]];
         for (idx, ctrl) in [&input.left, &input.right].into_iter().enumerate() {
             if !ctrl.valid {
                 if self.prev_trigger_down[idx] {
                     self.trigger_rearm[idx] = true;
                 }
-                if prev_grab[idx] {
+                if self.prev_edges[idx][0] {
                     self.grab_rearm[idx] = true;
                 }
                 if !ctrl.actions_sampled {
@@ -166,8 +156,7 @@ impl HandInputState {
                 self.prev_actions_sampled[idx] = ctrl.actions_sampled;
             }
         }
-        self.prev_left = edges_of(&input.left);
-        self.prev_right = edges_of(&input.right);
+        self.prev_edges = [edges_of(&input.left), edges_of(&input.right)];
         self.prev_trigger_down = cur_trigger_down;
     }
 }

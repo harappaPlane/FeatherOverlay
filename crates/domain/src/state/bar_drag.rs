@@ -19,7 +19,7 @@ pub(super) fn step_active_opacity_drag(
     else {
         return LaserVisual::default();
     };
-    let ctrl = *state.controller(input, hand);
+    let ctrl = input.controller(hand);
     let valid_window = state.desktop_visible
         && state.is_settings_open(window_id)
         && state.window(window_id).is_some_and(|w| !w.locked);
@@ -58,7 +58,7 @@ pub(super) fn step_active_opacity_drag(
         return LaserVisual::default();
     }
 
-    let hit = state.raycast_overlay(hand, &ctrl, OverlayId::DesktopBar(window_id));
+    let hit = state.raycast_overlay(hand, ctrl, OverlayId::DesktopBar(window_id));
     let mut active_action = state.window(window_id).and_then(|w| w.bar.pressed);
     if let Some(h) = hit {
         let pct = opacity_percent_from_uv(h.uv);
@@ -80,6 +80,6 @@ pub(super) fn step_active_opacity_drag(
         pressed: active_action,
         dragging_opacity: true,
     };
-    let (origin, dir) = state.hands.controller_ray_for(hand, &ctrl);
+    let (origin, dir) = state.hands.controller_ray_for(hand, ctrl);
     math::compute_laser_visual(origin, dir, Vec3::from(input.hmd_pose.translation), hit)
 }

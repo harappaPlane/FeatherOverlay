@@ -59,7 +59,7 @@ impl AppState {
         else {
             return;
         };
-        let ctrl = *self.controller(input, hand);
+        let ctrl = input.controller(hand);
         let mut anchor = GrabAnchor {
             target,
             local_dir,
@@ -111,7 +111,7 @@ impl AppState {
         let effective_trigger = trigger_down && !self.grab_scale_rearm;
         if let Some(s) = scale {
             if effective_trigger {
-                let updated = self.step_grab_scale_active(hand, target, &ctrl, None, s, out);
+                let updated = self.step_grab_scale_active(hand, target, ctrl, None, s, out);
                 self.mode = InteractionMode::Grabbing {
                     hand,
                     target,
@@ -149,7 +149,7 @@ impl AppState {
             return;
         }
         if effective_trigger {
-            if let Some(new_scale) = self.begin_grab_scale(hand, target, &ctrl, None, out) {
+            if let Some(new_scale) = self.begin_grab_scale(hand, target, ctrl, None, out) {
                 self.mode = InteractionMode::Grabbing {
                     hand,
                     target,
@@ -167,7 +167,7 @@ impl AppState {
         }
         let new_pose = step_grab_facing_hmd(
             &mut anchor,
-            &ctrl,
+            ctrl,
             input.hmd_pose,
             input.dt_secs,
             &self.config.input,

@@ -18,7 +18,7 @@ impl AppState {
         else {
             return LaserVisual::default();
         };
-        let ctrl = *self.controller(input, hand);
+        let ctrl = input.controller(hand);
         if !self.settings.visible || !ctrl.valid || !ctrl.actions_sampled {
             self.finish_settings_slider(out);
             return LaserVisual::default();
@@ -34,7 +34,7 @@ impl AppState {
             return LaserVisual::default();
         }
         let monitor_count = self.monitor_layout.monitors.len();
-        if let Some(hit) = self.raycast_settings_plane(hand, &ctrl)
+        if let Some(hit) = self.raycast_settings_plane(hand, ctrl)
             && let Some(row) =
                 slider_row_rect_in_viewport(id, &self.settings, monitor_count, &self.config)
         {
@@ -46,7 +46,7 @@ impl AppState {
                 pressed: Some(SettingsHitTarget::Slider(id)),
                 dragging_slider: Some(id),
             };
-            return super::settings_interact::settings_laser(self, hand, &ctrl, input, Some(hit));
+            return super::settings_interact::settings_laser(self, hand, ctrl, input, Some(hit));
         }
         LaserVisual::default()
     }

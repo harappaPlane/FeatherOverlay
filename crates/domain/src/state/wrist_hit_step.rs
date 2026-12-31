@@ -18,10 +18,10 @@ pub(super) fn step_wrist_hit(
     trigger_rising: bool,
     out: &mut CommandBuffer,
 ) -> LaserVisual {
-    let opp = *state.controller(input, opp_hand);
+    let opp = input.controller(opp_hand);
     state.pointer.scroll_accum = 0.0;
-    if state.hands.grab_rising(opp_hand, &opp) {
-        wrist_grab::start_wrist_grab(state, opp_hand, &opp, input, out);
+    if state.hands.grab_rising(opp_hand, opp) {
+        wrist_grab::start_wrist_grab(state, opp_hand, opp, input, out);
         return LaserVisual::default();
     }
     match target {
@@ -31,7 +31,7 @@ pub(super) fn step_wrist_hit(
                 state,
                 opp_hand,
                 hit,
-                &opp,
+                opp,
                 trigger_rising,
                 input.hmd_pose,
                 input.now_ms,
@@ -43,7 +43,7 @@ pub(super) fn step_wrist_hit(
                 state,
                 opp_hand,
                 hit.uv,
-                &opp,
+                opp,
                 trigger_rising,
                 out,
             );
@@ -53,7 +53,7 @@ pub(super) fn step_wrist_hit(
                 state,
                 opp_hand,
                 hit.uv,
-                &opp,
+                opp,
                 trigger_rising,
                 input.dt_secs,
                 out,
@@ -64,7 +64,7 @@ pub(super) fn step_wrist_hit(
                 state,
                 opp_hand,
                 hit.uv,
-                &opp,
+                opp,
                 trigger_rising,
                 input.dt_secs,
                 out,
@@ -72,7 +72,7 @@ pub(super) fn step_wrist_hit(
         }
         _ => {}
     }
-    let (origin, dir) = state.hands.controller_ray_for(opp_hand, &opp);
+    let (origin, dir) = state.hands.controller_ray_for(opp_hand, opp);
     crate::math::compute_laser_visual(
         origin,
         dir,
