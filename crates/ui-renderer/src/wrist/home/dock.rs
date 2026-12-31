@@ -2,7 +2,7 @@ use domain::{ThemePalette, WristButtonAction, WristButtonDef, button_px_rect};
 
 use crate::{GlassSurface, IconId};
 
-use super::super::WristRenderSnapshot;
+use super::super::{WristRenderSnapshot, text};
 
 fn dock_icon(action: WristButtonAction) -> IconId {
     match action {
@@ -25,18 +25,10 @@ pub(in super::super) fn draw_dock_button(
     let (x, y, w, h) = button_px_rect(def);
     let (fx, fy, fw, fh) = (x as f32, y as f32, w as f32, h as f32);
     let cx = fx + fw * 0.5;
-    let cy = fy + fh * 0.5 - 4.0;
+    let cy = fy + fh * 0.5;
     let disabled = def.action == WristButtonAction::AddWindow && !snap.can_add_window;
     let hovered = !disabled && snap.hovered == Some(def.action);
     let pressed = !disabled && snap.pressed == Some(def.action);
-    if hovered || pressed {
-        let fill = if pressed {
-            palette.surface_pressed
-        } else {
-            palette.surface_hover
-        };
-        surface.draw_circle(cx, cy, 28.0, fill);
-    }
     let active = match def.action {
         WristButtonAction::ToggleDesktop => snap.desktop_visible,
         WristButtonAction::ToggleKeyboard => snap.keyboard_visible,
@@ -44,6 +36,14 @@ pub(in super::super) fn draw_dock_button(
         WristButtonAction::ToggleSettings => snap.settings_visible,
         _ => false,
     };
+    if active {
+        surface.draw_circle(cx, cy, 28.0, text::with_alpha(palette.accent, 0.14));
+    }
+    if pressed {
+        surface.draw_circle(cx, cy, 28.0, palette.surface_pressed);
+    } else if hovered {
+        surface.draw_circle(cx, cy, 28.0, palette.surface_hover);
+    }
     let color = if active {
         palette.accent
     } else if disabled {
@@ -62,9 +62,6 @@ pub(in super::super) fn draw_dock_button(
         2.2,
         color,
     );
-    if active {
-        surface.draw_circle(cx, fy + fh - 8.0, 3.0, palette.accent);
-    }
 }
 
 pub(in super::super) fn dock_visual_changed(

@@ -75,6 +75,23 @@ pub(crate) fn battery_color(bat: DeviceBattery, palette: &ThemePalette) -> Rgba8
     }
 }
 
+pub(crate) fn battery_text_color(bat: DeviceBattery, palette: &ThemePalette) -> Rgba8 {
+    let (present, pct, is_charging) = normalize_battery(bat);
+    if !present {
+        return palette.text_secondary;
+    }
+    if is_charging {
+        return palette.text_primary;
+    }
+    if pct < 20 {
+        palette.danger
+    } else if pct < 50 {
+        palette.warning
+    } else {
+        palette.text_primary
+    }
+}
+
 pub(crate) fn battery_changed(a: DeviceBattery, b: DeviceBattery) -> bool {
     normalize_battery(a) != normalize_battery(b)
 }

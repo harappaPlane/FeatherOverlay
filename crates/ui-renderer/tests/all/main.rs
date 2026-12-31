@@ -26,6 +26,7 @@ mod wrist_battery_and_toast_renderer;
 mod wrist_block_vr_input_tests;
 mod wrist_diff_tests;
 mod wrist_media_renderer;
+mod wrist_refinement_tests;
 mod wrist_render_tests;
 mod wrist_satellite_cache_and_key_tests;
 mod wrist_toast_card_tests;
