@@ -1,5 +1,7 @@
 use crate::types::OverlayId;
 
+use super::hit_test::{WRIST_TEX_HEIGHT, WRIST_TEX_WIDTH};
+
 pub const WRIST_MEDIA_TEX_WIDTH: u32 = 512;
 pub const WRIST_MEDIA_TEX_HEIGHT: u32 = 116;
 pub const WRIST_BATTERY_TEX_WIDTH: u32 = 424;
@@ -7,7 +9,7 @@ pub const WRIST_BATTERY_TEX_HEIGHT: u32 = 424;
 pub const WRIST_TOAST_TEX_WIDTH: u32 = 424;
 pub const WRIST_TOAST_TEX_HEIGHT: u32 = 468;
 
-pub const SATELLITE_GAP_PX: f32 = 16.0;
+pub const SATELLITE_GAP_PX: f32 = 20.0;
 pub const SATELLITE_ANIM_DURATION_SECS: f32 = 0.15;
 pub const MEDIA_SLIDE_Y_M: f32 = 0.010;
 pub const BATTERY_SLIDE_X_M: f32 = 0.012;
@@ -118,6 +120,6 @@ pub const fn satellite_dimensions_px(target: OverlayId) -> (u32, u32) {
         OverlayId::WristMedia => (WRIST_MEDIA_TEX_WIDTH, WRIST_MEDIA_TEX_HEIGHT),
         OverlayId::WristBattery => (WRIST_BATTERY_TEX_WIDTH, WRIST_BATTERY_TEX_HEIGHT),
         OverlayId::WristToast => (WRIST_TOAST_TEX_WIDTH, WRIST_TOAST_TEX_HEIGHT),
-        _ => (512, 544),
+        _ => (WRIST_TEX_WIDTH, WRIST_TEX_HEIGHT),
     }
 }
