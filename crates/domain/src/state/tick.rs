@@ -123,4 +123,21 @@ impl AppState {
         self.sync_high_priority_and_laser(lasers, hp_hands, out);
         self.hands.finish_tick(input, cur_trigger_down);
     }
+
+    pub(super) fn handle_global_edges(&mut self, input: &FrameInput, out: &mut CommandBuffer) {
+        let [toggle_desktop, toggle_kb, cycle_monitor, reset_pose] =
+            self.hands.global_rising_edges(input);
+        if toggle_desktop {
+            self.toggle_desktop(input.hmd_pose, out);
+        }
+        if toggle_kb && (self.keyboard_visible || self.is_desktop_visible()) {
+            self.set_keyboard_visible(!self.keyboard_visible, out);
+        }
+        if cycle_monitor {
+            self.cycle_focused_monitor(out);
+        }
+        if reset_pose {
+            self.reset_pose(input.hmd_pose, out);
+        }
+    }
 }

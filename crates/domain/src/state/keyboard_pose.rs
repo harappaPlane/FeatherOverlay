@@ -1,26 +1,12 @@
 use glam::Affine3A;
 
-use crate::commands::{AppCommand, CommandBuffer};
+use crate::commands::CommandBuffer;
 use crate::keyboard_layout::{KeyboardLayout, LayoutSpec};
 use crate::math;
-use crate::types::{FrameInput, OverlayId};
+use crate::types::OverlayId;
 
 use super::AppState;
-
-pub(super) fn emit_vis(target: OverlayId, visible: bool, out: &mut CommandBuffer) {
-    out.push(AppCommand::SetOverlayVisible { target, visible });
-}
-
-pub(super) fn emit_pose(target: OverlayId, transform: Affine3A, out: &mut CommandBuffer) {
-    out.push(AppCommand::SetOverlayTransform { target, transform });
-}
-
-pub(super) fn emit_width(target: OverlayId, width_meters: f32, out: &mut CommandBuffer) {
-    out.push(AppCommand::SetOverlayWidth {
-        target,
-        width_meters,
-    });
-}
+use super::emit::emit_pose;
 
 impl AppState {
     pub(super) fn keyboard_spec(&self) -> LayoutSpec {
@@ -64,23 +50,6 @@ impl AppState {
         self.keyboard_pose = self.compute_keyboard_pose();
         if self.keyboard_visible {
             emit_pose(OverlayId::Keyboard, self.keyboard_pose, out);
-        }
-    }
-
-    pub(super) fn handle_global_edges(&mut self, input: &FrameInput, out: &mut CommandBuffer) {
-        let [toggle_desktop, toggle_kb, cycle_monitor, reset_pose] =
-            self.hands.global_rising_edges(input);
-        if toggle_desktop {
-            self.toggle_desktop(input.hmd_pose, out);
-        }
-        if toggle_kb && (self.keyboard_visible || self.is_desktop_visible()) {
-            self.set_keyboard_visible(!self.keyboard_visible, out);
-        }
-        if cycle_monitor {
-            self.cycle_focused_monitor(out);
-        }
-        if reset_pose {
-            self.reset_pose(input.hmd_pose, out);
         }
     }
 }

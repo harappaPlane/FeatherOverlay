@@ -4,7 +4,7 @@ use crate::desktop_bar::desktop_bar_relative_pose;
 use crate::monitor::MonitorLayout;
 use crate::types::{MAX_DESKTOP_WINDOWS, OverlayId};
 
-use super::lifecycle::{emit_pose, emit_width};
+use super::emit::{emit_pose, emit_width};
 use super::windows::size_for_monitor;
 use super::{AppState, InteractionMode};
 
