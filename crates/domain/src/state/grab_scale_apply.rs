@@ -6,8 +6,8 @@ use crate::math;
 use crate::types::OverlayId;
 
 use super::AppState;
+use super::emit::{emit_pose, emit_width};
 use super::grab_scale::{GrabScaleState, pose_usable};
-use super::lifecycle::{emit_pose, emit_width};
 use super::windows::size_for_monitor;
 use super::wrist_satellite_emit::refresh_visible_satellite_geometry;
 

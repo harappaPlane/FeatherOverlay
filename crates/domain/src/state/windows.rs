@@ -8,7 +8,7 @@ use crate::types::{
     DEFAULT_OVERLAY_DISTANCE, DesktopBarPopover, MAX_DESKTOP_WINDOWS, OverlayId, WindowId,
 };
 
-use super::lifecycle::{emit_pose, emit_vis, emit_width};
+use super::emit::{emit_pose, emit_vis, emit_width};
 use super::{AppState, DesktopWindowState, InteractionMode};
 
 const ADD_OFFSETS: [(f32, f32, f32); MAX_DESKTOP_WINDOWS] = [

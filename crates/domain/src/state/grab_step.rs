@@ -4,7 +4,6 @@ use crate::types::{ControllerSample, FrameInput, Hand, OverlayId};
 
 use super::grab::{GrabAnchor, begin_grab, step_grab_facing_hmd};
 use super::grab_scale::pose_usable;
-use super::helpers::hand_idx;
 use super::{AppState, InteractionMode};
 
 impl AppState {
@@ -79,7 +78,7 @@ impl AppState {
             );
             return;
         }
-        let trigger_down = cur_trigger_down[hand_idx(hand)];
+        let trigger_down = cur_trigger_down[hand.index()];
         let target_valid = match target {
             OverlayId::Desktop(id) => {
                 self.desktop_visible && self.window(id).is_some_and(|w| !w.locked)

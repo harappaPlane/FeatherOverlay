@@ -7,7 +7,7 @@ use crate::settings::SETTINGS_SPAWN_DISTANCE_METERS;
 use crate::types::{DEFAULT_OVERLAY_DISTANCE, MAX_DESKTOP_WINDOWS, OverlayId, WindowId};
 
 use super::AppState;
-use super::lifecycle::emit_pose;
+use super::emit::emit_pose;
 
 const GATHER_GAP_X: f32 = 0.12;
 const GATHER_GAP_Y: f32 = 0.14;

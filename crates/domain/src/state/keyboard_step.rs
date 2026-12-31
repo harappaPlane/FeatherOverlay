@@ -7,7 +7,6 @@ use crate::types::{FrameInput, Hand, HapticKind, LaserVisual};
 
 use super::AppState;
 use super::InteractionMode;
-use super::helpers::hand_idx;
 use super::hit_classify::{self, HandClosestHit};
 
 /// Evaluates both hands independently for VR keyboard hover, press, and release.
@@ -30,7 +29,7 @@ pub(super) fn step_keyboard_hands(
     let kb_ready = state.is_desktop_visible() && state.keyboard_visible;
 
     for hand in [Hand::Left, Hand::Right] {
-        let hi = hand_idx(hand);
+        let hi = hand.index();
         let kb_hit = if kb_ready && !non_kb_busy[hi] {
             closest_hits[hi].and_then(HandClosestHit::keyboard_hit)
         } else {
@@ -134,7 +133,7 @@ pub(super) fn finalize_lasers_and_high_priority(
     let hmd_pos = Vec3::from(input.hmd_pose.translation);
     let mut hp = [false; 2];
     for hand in [Hand::Left, Hand::Right] {
-        let hi = hand_idx(hand);
+        let hi = hand.index();
         let is_grabbing_hand = matches!(
             state.mode,
             InteractionMode::Grabbing { hand: gh, .. } if gh == hand

@@ -2,7 +2,6 @@ use crate::desktop_bar::is_desktop_bar_opaque_uv;
 use crate::math::RayHit;
 use crate::types::{FrameInput, Hand, OverlayId, WindowId};
 
-use super::helpers::hand_idx;
 use super::{AppState, InteractionMode};
 
 #[derive(Clone, Copy)]
@@ -59,7 +58,7 @@ pub(super) fn is_hit_valid(state: &AppState, hand: Hand, ch: HandClosestHit) -> 
 pub(super) fn non_keyboard_busy_hands(state: &AppState) -> [bool; 2] {
     let mut busy = [false; 2];
     if let Some(drag) = state.wrist.scroll_drag {
-        busy[hand_idx(drag.hand)] = true;
+        busy[drag.hand.index()] = true;
     }
     match state.mode {
         InteractionMode::ClickingOrDragging { hand, .. }
@@ -89,7 +88,7 @@ pub(super) fn non_keyboard_busy_hands(state: &AppState) -> [bool; 2] {
             hand,
             dragging_slider: Some(_),
             ..
-        } => busy[hand_idx(hand)] = true,
+        } => busy[hand.index()] = true,
         _ => {}
     }
     busy

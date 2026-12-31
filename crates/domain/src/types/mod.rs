@@ -61,6 +61,15 @@ impl Hand {
             Self::Right => Self::Left,
         }
     }
+
+    /// Returns `0` for `Left` and `1` for `Right`.
+    #[must_use]
+    pub const fn index(self) -> usize {
+        match self {
+            Self::Left => 0,
+            Self::Right => 1,
+        }
+    }
 }
 
 /// Mouse button emitted to Win32 `SendInput`.

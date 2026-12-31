@@ -4,7 +4,7 @@ use crate::commands::{AppCommand, CommandBuffer};
 use crate::desktop_bar::{DESKTOP_BAR_WIDTH_METERS, desktop_bar_relative_pose};
 use crate::types::OverlayId;
 
-use super::lifecycle::{emit_pose, emit_vis, emit_width};
+use super::emit::{emit_pose, emit_vis, emit_width};
 use super::{AppState, InteractionMode, bar_radial};
 
 impl AppState {

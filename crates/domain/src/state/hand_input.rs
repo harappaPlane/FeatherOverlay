@@ -5,8 +5,6 @@ use crate::math;
 use crate::pointer_filter::PointerFilter;
 use crate::types::{ControllerSample, FrameInput, Hand};
 
-use super::helpers::{hand_idx, sample_ready};
-
 /// Per-hand input tracking, trigger/grab edge latches, and pointer smoothing state.
 #[derive(Debug, Clone, PartialEq)]
 pub(super) struct HandInputState {
@@ -44,7 +42,7 @@ impl HandInputState {
     pub(super) fn update_pointer_filters(&mut self, input: &FrameInput, smoothing: f32) {
         let hands = [(Hand::Left, &input.left), (Hand::Right, &input.right)];
         for (hand, ctrl) in hands {
-            let idx = hand_idx(hand);
+            let idx = hand.index();
             if ctrl.valid {
                 let (origin, dir) = math::controller_ray(ctrl.pose);
                 let ray = self.pointer_filters[idx].filter(origin, dir, input.dt_secs, smoothing);
@@ -95,7 +93,7 @@ impl HandInputState {
     /// True only on a sampled grab transition from up to down without pending rearm.
     #[must_use]
     pub(super) fn grab_rising(&self, hand: Hand, ctrl: &ControllerSample) -> bool {
-        let idx = hand_idx(hand);
+        let idx = hand.index();
         sample_ready(ctrl)
             && self.prev_actions_sampled[idx]
             && !self.grab_rearm[idx]
@@ -106,7 +104,7 @@ impl HandInputState {
     /// Returns the cached filtered ray for `hand`, falling back to the raw controller ray.
     #[must_use]
     pub(super) fn controller_ray_for(&self, hand: Hand, ctrl: &ControllerSample) -> (Vec3, Vec3) {
-        self.filtered_rays[hand_idx(hand)].unwrap_or_else(|| math::controller_ray(ctrl.pose))
+        self.filtered_rays[hand.index()].unwrap_or_else(|| math::controller_ray(ctrl.pose))
     }
 
     /// Infers which hand owns `ctrl` by comparing its origin against the cached filtered rays.
@@ -159,6 +157,10 @@ impl HandInputState {
         self.prev_edges = [edges_of(&input.left), edges_of(&input.right)];
         self.prev_trigger_down = cur_trigger_down;
     }
+}
+
+const fn sample_ready(ctrl: &ControllerSample) -> bool {
+    ctrl.valid && ctrl.actions_sampled
 }
 
 const fn edges_of(c: &ControllerSample) -> [bool; 5] {

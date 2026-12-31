@@ -7,7 +7,6 @@ use crate::wrist;
 
 use super::grab::{GrabAnchor, begin_grab, step_grab};
 use super::grab_scale::{GrabScaleState, pose_usable};
-use super::helpers::hand_idx;
 use super::wrist_step::hand_role;
 use super::{AppState, InteractionMode};
 
@@ -102,7 +101,7 @@ pub(super) fn step_active_wrist_grab(
         return;
     }
     let anchor_pose = attached.wrist_anchor_pose();
-    let trigger_down = cur_trigger_down[hand_idx(hand)];
+    let trigger_down = cur_trigger_down[hand.index()];
     if state.grab_scale_rearm && !trigger_down {
         state.grab_scale_rearm = false;
     }

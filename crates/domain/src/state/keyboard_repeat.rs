@@ -3,7 +3,6 @@ use crate::config::KeyboardConfig;
 use crate::keyboard_layout::{KeyDef, KeyKind};
 use crate::types::Hand;
 
-use super::helpers::hand_idx;
 use super::keyboard::{KeyboardState, emit_key};
 use super::keyboard_types::KeyRepeatState;
 
@@ -57,7 +56,7 @@ impl KeyboardState {
             return None;
         }
         let mut rep = self.repeat?;
-        let still_held = self.pressed_keys[hand_idx(rep.hand)]
+        let still_held = self.pressed_keys[rep.hand.index()]
             .is_some_and(|pk| pk.key_idx == rep.key_idx && pk.kind == KeyKind::Normal);
         if !still_held {
             self.repeat = None;
