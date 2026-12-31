@@ -101,7 +101,7 @@ pub(super) fn closest_hit_for_hand(
     input: &FrameInput,
     wrist_hit: Option<(Hand, OverlayId, RayHit)>,
 ) -> Option<HandClosestHit> {
-    let ctrl = state.controller(input, hand);
+    let ctrl = input.controller(hand);
     if !ctrl.valid {
         return None;
     }

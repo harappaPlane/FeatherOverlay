@@ -18,16 +18,16 @@ impl AppState {
             if hand != self.active_hand && self.active_hand_busy() {
                 break;
             }
-            let ctrl = *self.controller(input, hand);
-            if self.hands.grab_rising(hand, &ctrl)
-                && let Some((target, overlay_hit)) = self.raycast_best(hand, &ctrl)
+            let ctrl = input.controller(hand);
+            if self.hands.grab_rising(hand, ctrl)
+                && let Some((target, overlay_hit)) = self.raycast_best(hand, ctrl)
                 && matches!(
                     target,
                     OverlayId::Desktop(_) | OverlayId::Keyboard | OverlayId::Settings
                 )
             {
                 let bar_blocks =
-                    self.raycast_desktop_bar_opaque(hand, &ctrl)
+                    self.raycast_desktop_bar_opaque(hand, ctrl)
                         .is_some_and(|(wid, bar_hit)| {
                             target == OverlayId::Desktop(wid)
                                 || bar_hit.distance <= overlay_hit.distance
@@ -38,7 +38,7 @@ impl AppState {
                     }
                     self.active_hand = hand;
                     self.pointer.scroll_accum = 0.0;
-                    self.start_grab(hand, target, &ctrl, out);
+                    self.start_grab(hand, target, ctrl, out);
                     return true;
                 }
             }
@@ -54,18 +54,18 @@ impl AppState {
         out: &mut CommandBuffer,
     ) -> Option<(Hand, LaserVisual)> {
         let other_hand = self.active_hand.other();
-        let cur_ctrl = *self.controller(input, self.active_hand);
-        let other_ctrl = *self.controller(input, other_hand);
+        let cur_ctrl = input.controller(self.active_hand);
+        let other_ctrl = input.controller(other_hand);
 
         let cur_choice = if kb_active[hand_idx(self.active_hand)] {
             None
         } else {
-            best_choice(self, self.active_hand, &cur_ctrl)
+            best_choice(self, self.active_hand, cur_ctrl)
         };
         let other_choice = if kb_active[hand_idx(other_hand)] {
             None
         } else {
-            best_choice(self, other_hand, &other_ctrl)
+            best_choice(self, other_hand, other_ctrl)
         };
 
         let non_kb_cur =
@@ -92,7 +92,7 @@ impl AppState {
         let laser = match choice {
             HitChoice::Bar(window_id, hit) => {
                 self.pointer.scroll_accum = 0.0;
-                bar_step::step_bar_hit(self, window_id, hand, &ctrl, hit, rising, input, out)
+                bar_step::step_bar_hit(self, window_id, hand, ctrl, hit, rising, input, out)
             }
             HitChoice::Overlay(OverlayId::Desktop(window_id), hit) => {
                 if rising {
@@ -136,7 +136,7 @@ impl AppState {
                         uv: hit.uv,
                     };
                 }
-                let (origin, dir) = self.hands.controller_ray_for(hand, &ctrl);
+                let (origin, dir) = self.hands.controller_ray_for(hand, ctrl);
                 math::compute_laser_visual(
                     origin,
                     dir,
@@ -146,7 +146,7 @@ impl AppState {
             }
             HitChoice::Overlay(OverlayId::Settings, hit) => {
                 self.pointer.scroll_accum = 0.0;
-                self.step_settings_hit(hand, &ctrl, hit, rising, input, out)
+                self.step_settings_hit(hand, ctrl, hit, rising, input, out)
             }
             HitChoice::Overlay(_, _) => {
                 self.pointer.scroll_accum = 0.0;

@@ -59,7 +59,7 @@ pub(super) fn step_monitor_radial(
     else {
         return LaserVisual::default();
     };
-    let ctrl = *state.controller(input, hand);
+    let ctrl = input.controller(hand);
     let monitor_count = state.monitor_layout.monitors.len();
     let valid = state.desktop_visible
         && state.window(window_id).is_some_and(|w| !w.locked)
@@ -80,9 +80,9 @@ pub(super) fn step_monitor_radial(
         radial_pose,
     };
     if radial_open {
-        step_open(state, input, out, &ctx, &ctrl, monitor_count, released)
+        step_open(state, input, out, &ctx, ctrl, monitor_count, released)
     } else {
-        step_closed(state, input, out, &ctx, &ctrl, monitor_count, released)
+        step_closed(state, input, out, &ctx, ctrl, monitor_count, released)
     }
 }
 

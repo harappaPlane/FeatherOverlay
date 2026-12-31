@@ -43,7 +43,7 @@ pub(super) fn update_wrist_and_raycast(
     out: &mut CommandBuffer,
 ) -> Option<(Hand, OverlayId, RayHit)> {
     let wrist_hand = state.config.wrist.hand;
-    let attached = state.controller(input, wrist_hand);
+    let attached = input.controller(wrist_hand);
     let hmd_pos = Vec3::from(input.hmd_pose.translation);
 
     let force_visible = matches!(
@@ -157,7 +157,7 @@ pub(super) fn update_wrist_and_raycast(
     wrist_satellites::step_wrist_satellites(state, wrist_hand, rel, width, input.dt_secs, out);
 
     let opp_hand = wrist_hand.other();
-    let opp = state.controller(input, opp_hand);
+    let opp = input.controller(opp_hand);
     if !opp.valid {
         return None;
     }

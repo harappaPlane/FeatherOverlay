@@ -3,7 +3,7 @@ use glam::Affine3A;
 use crate::commands::{AppCommand, CommandBuffer};
 use crate::keyboard_layout::{KeyboardLayout, LayoutSpec};
 use crate::math;
-use crate::types::{ControllerSample, FrameInput, Hand, OverlayId};
+use crate::types::{FrameInput, OverlayId};
 
 use super::AppState;
 
@@ -23,13 +23,6 @@ pub(super) fn emit_width(target: OverlayId, width_meters: f32, out: &mut Command
 }
 
 impl AppState {
-    pub(super) fn controller<'a>(&self, input: &'a FrameInput, hand: Hand) -> &'a ControllerSample {
-        match hand {
-            Hand::Left => &input.left,
-            Hand::Right => &input.right,
-        }
-    }
-
     pub(super) fn keyboard_spec(&self) -> LayoutSpec {
         LayoutSpec::for_preset(self.config.keyboard.layout, self.config.keyboard.size)
     }
