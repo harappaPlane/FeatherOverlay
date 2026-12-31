@@ -3,6 +3,10 @@ use glam::{Affine3A, Vec3};
 use crate::types::OverlayId;
 
 use super::satellites::{BATTERY_SLIDE_X_M, MEDIA_SLIDE_Y_M, SATELLITE_GAP_PX, TOAST_SLIDE_X_M};
+use super::{
+    WRIST_BATTERY_TEX_WIDTH, WRIST_MEDIA_TEX_HEIGHT, WRIST_TEX_HEIGHT, WRIST_TEX_WIDTH,
+    WRIST_TOAST_TEX_HEIGHT, WRIST_TOAST_TEX_WIDTH,
+};
 
 #[must_use]
 pub fn satellite_width_meters(target: OverlayId, wrist_width: f32) -> f32 {
@@ -21,9 +25,9 @@ pub fn satellite_local_offset(target: OverlayId, wrist_width: f32, eased: f32) -
     if !wrist_width.is_finite() || wrist_width <= 0.0 {
         return Vec3::ZERO;
     }
-    let px_to_m = wrist_width / 512.0;
-    let top_of_wrist = (544.0 * 0.5) * px_to_m;
-    let clock_dock_center_y = top_of_wrist - (424.0 * 0.5) * px_to_m;
+    let px_to_m = wrist_width / WRIST_TEX_WIDTH as f32;
+    let top_of_wrist = (WRIST_TEX_HEIGHT as f32 * 0.5) * px_to_m;
+    let clock_dock_center_y = 0.0;
     let e = if eased.is_finite() {
         eased.clamp(0.0, 1.0)
     } else {
@@ -33,19 +37,21 @@ pub fn satellite_local_offset(target: OverlayId, wrist_width: f32, eased: f32) -
     match target {
         OverlayId::WristMedia => Vec3::new(
             0.0,
-            top_of_wrist + (SATELLITE_GAP_PX + 116.0 * 0.5) * px_to_m - slide * MEDIA_SLIDE_Y_M,
+            top_of_wrist + (SATELLITE_GAP_PX + WRIST_MEDIA_TEX_HEIGHT as f32 * 0.5) * px_to_m
+                - slide * MEDIA_SLIDE_Y_M,
             0.0,
         ),
         OverlayId::WristBattery => Vec3::new(
-            wrist_width * 0.5 + (SATELLITE_GAP_PX + 424.0 * 0.5) * px_to_m
+            wrist_width * 0.5 + (SATELLITE_GAP_PX + WRIST_BATTERY_TEX_WIDTH as f32 * 0.5) * px_to_m
                 - slide * BATTERY_SLIDE_X_M,
             clock_dock_center_y,
             0.0,
         ),
         OverlayId::WristToast => Vec3::new(
-            -wrist_width * 0.5 - (SATELLITE_GAP_PX + 424.0 * 0.5) * px_to_m
+            -wrist_width * 0.5 - (SATELLITE_GAP_PX + WRIST_TOAST_TEX_WIDTH as f32 * 0.5) * px_to_m
                 + slide * TOAST_SLIDE_X_M,
-            (top_of_wrist - 424.0 * px_to_m) + (468.0 * 0.5) * px_to_m,
+            (top_of_wrist - WRIST_TEX_HEIGHT as f32 * px_to_m)
+                + (WRIST_TOAST_TEX_HEIGHT as f32 * 0.5) * px_to_m,
             0.0,
         ),
         _ => Vec3::ZERO,

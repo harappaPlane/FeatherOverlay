@@ -112,7 +112,7 @@ pub(super) fn draw_hmd_battery(
         if snap.batteries[1..].iter().any(|b| b.present) {
             let label = "--%";
             let text_w = fonts.measure_text(FontRole::UiRegular, 18.0, label);
-            let text_x = fx + fw - 12.0 - text_w;
+            let text_x = fx + (fw - text_w) * 0.5;
             surface.draw_text(
                 fonts,
                 FontRole::UiRegular,
@@ -130,12 +130,15 @@ pub(super) fn draw_hmd_battery(
     let mut buf = StackStr::<8>::new();
     let pct_text = text::format_percent(pct, &mut buf);
     let text_w = fonts.measure_text(FontRole::UiRegular, 18.0, pct_text);
-    let text_x = fx + fw - 12.0 - text_w;
     let cy = fy + fh * 0.5;
-    if bat.is_charging {
-        let bolt_x = text_x - 4.0 - 15.0;
-        surface.draw_icon(IconId::Bolt, bolt_x, cy - 7.5, 15.0, 1.8, palette.charging);
-    }
+    let text_x = if bat.is_charging {
+        let content_w = 15.0 + 4.0 + text_w;
+        let start_x = fx + (fw - content_w) * 0.5;
+        surface.draw_icon(IconId::Bolt, start_x, cy - 7.5, 15.0, 1.8, palette.charging);
+        start_x + 15.0 + 4.0
+    } else {
+        fx + (fw - text_w) * 0.5
+    };
     surface.draw_text(
         fonts,
         FontRole::UiRegular,

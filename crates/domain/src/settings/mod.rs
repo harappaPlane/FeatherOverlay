@@ -70,7 +70,6 @@ pub const SETTINGS_MAX_WIDTH_METERS: f32 = 2.00;
 pub struct SettingsState {
     pub visible: bool,
     pub pending_show: bool,
-    pub has_pose: bool,
     pub pose: Affine3A,
     pub width_meters: f32,
     pub active_category: SettingsCategory,
@@ -89,7 +88,6 @@ impl Default for SettingsState {
         Self {
             visible: false,
             pending_show: false,
-            has_pose: false,
             pose: Affine3A::IDENTITY,
             width_meters: SETTINGS_DEFAULT_WIDTH_METERS,
             active_category: SettingsCategory::Ui,

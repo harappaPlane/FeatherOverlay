@@ -2,9 +2,7 @@ use glam::Affine3A;
 
 use crate::commands::{AppCommand, CommandBuffer};
 use crate::math;
-use crate::settings::{
-    SETTINGS_DEFAULT_WIDTH_METERS, SETTINGS_SPAWN_DISTANCE_METERS, max_scroll_offset,
-};
+use crate::settings::{SETTINGS_SPAWN_DISTANCE_METERS, max_scroll_offset};
 use crate::types::OverlayId;
 
 use super::{AppState, InteractionMode};
@@ -55,11 +53,7 @@ impl AppState {
             return;
         }
         if visible {
-            if !self.settings.has_pose {
-                self.settings.pose = math::hmd_front_pose(hmd_pose, SETTINGS_SPAWN_DISTANCE_METERS);
-                self.settings.has_pose = true;
-                self.settings.width_meters = SETTINGS_DEFAULT_WIDTH_METERS;
-            }
+            self.settings.pose = math::hmd_front_pose(hmd_pose, SETTINGS_SPAWN_DISTANCE_METERS);
             self.settings.visible = true;
             out.push(AppCommand::SetOverlayTransform {
                 target: OverlayId::Settings,
