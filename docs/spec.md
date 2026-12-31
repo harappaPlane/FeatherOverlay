@@ -92,7 +92,7 @@ XSOverlay に代表される既存のデスクトップ閲覧ツールの代替�
   - パネル下部に visionOS 風フローティングオーナメント（`×` 閉じる丸ボタン＋ピル型グラブバー）を FeatherOverlay 共通の `panel_bg` と 1px ヘアライン枠で配置。
 - **ビジュアル言語（Apple HIG 構造 × FeatherOverlay 透過ガラス）**:
   - 2 ペイン構成（左サイドバーに `config.toml` と 1 対 1 対応する 7 カテゴリ：`ui` 外観 / `display` 表示 / `input` 入力 / `keyboard` キーボード / `wrist` 手首 / `notifications` 通知 / `performance` パフォーマンス、右ペインにスクロール可能な Grouped Inset List カード）。
-  - 既存の VR UI と統一した**透過 OpenVR クワッド（backdrop-filter ぼかしなし・ドロップシャドウなし）**、`1px` ヘアラインボーダー＋上下ガラスエッジハイライト、モノクロ細線アイコン（`stroke-width ~1.7`）＋単一テーマ `accent` 色＋アクティブドット（虹色スクワークルは不使用）。UI フォントはプロジェクト同梱の `IBM Plex Sans JP` を使用。
+  - 既存の VR UI と統一した**透過 OpenVR クワッド（backdrop-filter ぼかしなし・ドロップシャドウなし）**、`1px` ヘアライン枠＋上下ガラスエッジハイライト（内部グループカードは外枠なしの面明るさ差 `surface_muted` のみ）、左上に FeatherOverlay ロゴ（`assets/logo/icon.svg`）、モノクロ細線アイコン（`stroke-width ~1.7`）＋単一テーマ `accent` 色（サイドバー／テーマタイルの右側アクティブドット・見出し下説明文・虹色スクワークルは不使用）。UI フォントはプロジェクト同梱の `IBM Plex Sans JP` を使用。
 - **表示対象・特別ルール**:
   - 全 7 セクション（約 41 項目：`wrist.enabled` は UI 非表示）＋ `[notifications].blocked_apps`（VR 上では一覧確認と `×` ブロック解除のみ。保存時は既存一覧を必ず保持）。
   - **手首オフセット／回転（`wrist.offset_{x,y,z}`, `wrist.rotation_{x,y,z}_deg`）および `wrist.enabled` は UI から除外**: オフセット／回転は VR 内で手首を直接掴んで調整でき、`wrist.enabled` はオフにすると設定を開く歯車ボタンごと消えるため非表示（いずれも `config.toml` では引き続き編集可能。保存時は既存値を維持し、カテゴリ初期化時のみデフォルトへリセット）。

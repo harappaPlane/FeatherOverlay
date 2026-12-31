@@ -25,7 +25,7 @@ pub(super) fn draw_group(
         rect,
         SETTINGS_CARD_RADIUS,
         Some(palette.surface_muted),
-        Some((palette.border, 1.0)),
+        None,
     );
     let title = labels::group_title(snap.state.active_category, group_index, &strings.settings);
     p.text(

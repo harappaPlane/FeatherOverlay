@@ -55,24 +55,14 @@ pub(super) fn draw_header(
     let cat = snap.state.active_category;
     let vp = SETTINGS_CONTENT_VIEWPORT;
     let title = labels::category_title(cat, &strings.settings);
-    let subtitle = labels::category_subtitle(cat, &strings.settings);
     p.text(
         fonts,
         FontRole::UiMedium,
         21.0,
         title,
         SETTINGS_CONTENT_X,
-        40.0,
+        50.0,
         palette.text_primary,
-    );
-    p.text(
-        fonts,
-        FontRole::UiRegular,
-        12.0,
-        subtitle,
-        SETTINGS_CONTENT_X,
-        61.0,
-        palette.text_secondary,
     );
     p.line(vp.x, vp.y, vp.x + vp.w, vp.y, 1.0, palette.border);
 }

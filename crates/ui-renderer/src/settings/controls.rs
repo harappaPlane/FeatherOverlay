@@ -1,6 +1,7 @@
 use domain::{
     ControlKind, Rgba8, SettingId, SettingsHitTarget, SettingsRect, ThemePalette,
-    segment_option_rect, setting_control_kind, setting_value_ratio, switch_rect,
+    segment_group_rect, segment_option_rect, setting_control_kind, setting_value_ratio,
+    switch_rect,
 };
 
 use crate::i18n::UiStrings;
@@ -113,28 +114,41 @@ fn draw_segment(
     if disabled {
         p.alpha = (prev_alpha * 0.4).clamp(0.0, 1.0);
     }
+    let group = segment_group_rect(row, count);
+    let container = SettingsRect {
+        x: group.x - 3.0,
+        y: group.y - 3.0,
+        w: group.w + 6.0,
+        h: group.h + 6.0,
+    };
+    p.rounded_box(container, 10.0, Some(palette.surface_muted), None);
     for idx in 0..count {
         let r = segment_option_rect(row, count, idx);
         let is_selected = idx == selected;
         let hovered = snap.state.hovered == Some(SettingsHitTarget::Segment(id, idx));
         let pressed = snap.state.pressed == Some(SettingsHitTarget::Segment(id, idx));
-        let (fill, stroke) = if is_selected {
-            (
-                paint::with_alpha(palette.accent, 0.20),
-                Some((paint::with_alpha(palette.accent, 0.55), 1.0)),
-            )
+        let fill = if is_selected {
+            let amount = if hovered || pressed { 0.28 } else { 0.22 };
+            Some(paint::with_alpha(palette.accent, amount))
         } else if pressed {
-            (palette.surface_pressed, Some((palette.border_hover, 1.0)))
+            Some(palette.surface_pressed)
         } else if hovered {
-            (palette.surface_hover, Some((palette.border_hover, 1.0)))
+            Some(palette.surface_hover)
         } else {
-            (palette.surface, Some((palette.border, 1.0)))
+            None
         };
-        p.rounded_box(r, 9.0, Some(fill), stroke);
+        let stroke = if is_selected && (hovered || pressed) {
+            Some((palette.border_hover, 1.0))
+        } else {
+            None
+        };
+        if fill.is_some() || stroke.is_some() {
+            p.rounded_box(r, 8.0, fill, stroke);
+        }
         let label = labels::segment_label(id, idx, &strings.settings);
         if !label.is_empty() {
             let w = p.measure(fonts, FontRole::UiMedium, 13.0, label);
-            let color = if is_selected {
+            let color = if is_selected || hovered {
                 palette.text_primary
             } else {
                 palette.text_secondary

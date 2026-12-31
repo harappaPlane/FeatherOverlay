@@ -1,5 +1,5 @@
 use domain::{
-    SettingId, SettingsHitTarget, SettingsRect, ThemePalette, setting_value_ratio,
+    Rgba8, SettingId, SettingsHitTarget, SettingsRect, ThemePalette, setting_value_ratio,
     slider_track_rect,
 };
 
@@ -56,8 +56,9 @@ pub(super) fn draw(
     p.pill_progress(track, ratio, track_bg, palette.accent);
     let kx = track.x + track.w * ratio;
     let ky = track.y + track.h * 0.5;
-    let knob_r = if hovered || active { 8.0 } else { 7.0 };
-    p.circle(kx, ky, knob_r, palette.text_primary);
+    let knob_r = if hovered || active { 10.0 } else { 9.0 };
+    p.circle(kx, ky, knob_r, Rgba8::new(255, 255, 255, 255));
+    p.stroke_circle(kx, ky, knob_r, 1.0, Rgba8::new(0, 0, 0, 36));
     if hovered || active {
         p.stroke_circle(
             kx,

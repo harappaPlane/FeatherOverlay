@@ -617,7 +617,7 @@ pub struct KeyDef {
     - 間隔 `14px`。
     - グラブピルバー: 見た目幅 `148px` × 高さ `12px`（内部インジケーターバー `64×3px`、ヒット判定は高さ `48px`・幅 `176px` で掴みやすく確保）。ホバー時は幅・色を `accent` へ強調。
 - **2 ペイン構成（メインウィンドウ `1024 × 660` 内）**:
-  - **左サイドバー**: `w=224px`（`x=0..224`）、右端に `1px` 縦区切り線、背景 `surface_muted`。上部にヘッダー（アプリアイコン `28×28` + `FeatherOverlay` / 設定サブタイトル）、その下に `config.toml` と 1 対 1 の 7 カテゴリ行（高さ `44px`・角丸 `12px`・モノクロ細線アイコン `stroke-width ~1.7` + ラベル、アクティブ行は `accent` 12% 背景 + `accent` 26% 枠 + 右端 `5px` ドット）。
+  - **左サイドバー**: `w=224px`（`x=0..224`）、右端に `1px` 縦区切り線、背景 `surface_muted`。上部にヘッダー（`assets/logo/icon.svg` 由来の FeatherOverlay ベクターロゴ `28×28` + `FeatherOverlay` / 設定サブタイトル）、その下に `config.toml` と 1 対 1 の 7 カテゴリ行（高さ `44px`・角丸 `12px`・モノクロ細線アイコン `stroke-width ~1.7` + ラベル、アクティブ行は `accent` 12% 背景 + `accent` 26% 枠、右端ドットなし）。
     1. `ui`（外観 / Appearance）
     2. `display`（表示 / Display）
     3. `input`（入力 / Input）
@@ -626,8 +626,9 @@ pub struct KeyDef {
     6. `notifications`（通知 / Notifications）
     7. `performance`（パフォーマンス / Performance）
   - **右コンテンツペイン**: `w=800px`（`x=224..1024`）。
-    - 固定ヘッダー（カテゴリタイトル `20–22px Medium` + 1 行説明 `12px`、`1px` 下区切り線）。
-    - スクロール可能な Grouped Inset List（左右パディング `28px`、カード角丸 `14–16px`、背景 `surface_muted`、枠 `1px`、行高さ `52px`、行間 `1px` ヘアライン区切り）。
+    - 固定ヘッダー（カテゴリタイトル `21px Medium` のみ。見出し下の 1 行説明文なし、`1px` 下区切り線）。
+    - スクロール可能な Grouped Inset List（左右パディング `28px`、カード角丸 `14–16px`、背景 `surface_muted`・**外枠線なし（面の明るさ差のみ）**、行高さ `52px`、行間 `1px` ヘアライン区切り）。
+    - コントロール細部: スライダーつまみは白 `#FFFFFF`（+ 薄い暗色ヘアライン枠 `rgba(0,0,0,0.14)`、`paper` テーマでも視認性を確保）、セグメントコントロールは一体型 `surface_muted` コンテナ内に収める。
     - 各カテゴリ末尾に「初期値に戻す（カテゴリ単位）」ボタン（`danger` カラーテキスト）。
     - 右上「保存済み」バッジは**描画しない**（スライダー解放／確定時にサイレント自動保存）。
 - **空間配置・操作**:
@@ -637,7 +638,7 @@ pub struct KeyDef {
   - `crates/domain/src/settings/` は `Copy` 値のみを保持（`visible`, `pose`, `width_meters`, `active_category`, `scroll_offset`, `hovered_item`, `active_slider`, `theme_count`, `blocked_apps_count`, `monitor_count`）。`domain::tick` 内でのヒープ確保は 0 回を維持。
   - 動的文字列・色情報（`theme_names`, `theme_swatches: &[(name, panel_rgb, accent_rgb)]`, `blocked_apps`, 接続モニター解像度配列）はレンダリング専用の `SettingsSnapshot` として `ui-renderer` / `app` 側で受け渡し、`AppCommand::SelectTheme { index }` / `AppCommand::UnblockNotificationApp { index }` / `AppCommand::RedrawSettings` / `AppCommand::SaveConfigAsync` のインデックス駆動コマンドで連携。
 - **固有 UI コンポーネントと連動ルール**:
-  - **テーマピッカー**: `themes.toml` から動的生成。各カードに `ThemeSpec.panel_bg` RGB と `ThemeSpec.accent` RGB の 2 トーン円形スウォッチ（`28×28`、1px 枠）を自動描画。カード内左右 `20px` パディング（`SETTINGS_CARD_INNER_X = 272`, `SETTINGS_CARD_INNER_WIDTH = 704`）を他設定行と統一。画像アセット不要でカスタムテーマを追加可能。
+  - **テーマピッカー**: `themes.toml` から動的生成。各カードに `ThemeSpec.panel_bg` RGB と `ThemeSpec.accent` RGB の 2 トーン円形スウォッチ（`28×28`、1px 枠）を自動描画。アクティブタイルは `accent` 12% 背景＋枠で示し右端ドットは置かない。カード内左右 `20px` パディング（`SETTINGS_CARD_INNER_X = 272`, `SETTINGS_CARD_INNER_WIDTH = 704`）を他設定行と統一。画像アセット不要でカスタムテーマを追加可能。
   - **`reduce_transparency` と `panel_opacity`**: `reduce_transparency == true` のとき実効アルファが `REDUCE_TRANSPARENCY_MIN_ALPHA (224)` 以上にクランプされるため、`panel_opacity` 行を半透明グレーアウトして操作無効化し、グループフッターに理由を表示。
   - **初期モニター（`display.initial_monitor`）**: 接続モニター（`1..=8`, `MAX_MONITORS = 8`）を折り返しタイルグリッドで配置（1〜3 台: 3 列、4〜8 台: 4 列 × 2 行、横スクロールなし、カード内左右 `20px` パディング統一）。各タイルに番号・解像度・プライマリドットを表示。
   - **キーボードリピート**: `repeat_enabled == false` のときは `repeat_delay_ms` と `repeat_interval_ms` をグレーアウト無効化。`repeat_interval_ms` は ms と秒間回数（例：`50ms（20回/秒）` / `50 ms (20/s)`）を併記。

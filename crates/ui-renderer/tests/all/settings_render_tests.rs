@@ -7,6 +7,7 @@ use ui_renderer::{DirtyRect, FontCache, SettingsRenderer};
 
 mod blocked_apps;
 mod category_pages;
+mod declutter;
 mod grids_and_lists;
 mod scroll_clipping;
 mod state_variants;

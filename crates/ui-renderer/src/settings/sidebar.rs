@@ -1,14 +1,15 @@
 use domain::{
-    ALL_SETTINGS_CATEGORIES, SettingsCategory, SettingsHitTarget, SettingsRect, ThemePalette,
+    ALL_SETTINGS_CATEGORIES, SettingsCategory, SettingsHitTarget, ThemePalette,
     sidebar_category_rect,
 };
 
 use crate::i18n::UiStrings;
-use crate::{FontCache, FontRole, IconId};
+use crate::{FontCache, FontRole};
 
 use super::SettingsSnapshot;
 use super::labels;
 use super::paint::{self, Painter};
+use super::sidebar_logo;
 
 pub(super) fn draw(
     p: &mut Painter<'_>,
@@ -32,19 +33,7 @@ fn draw_header(
     strings: &UiStrings,
 ) {
     let settings = &strings.settings;
-    let badge = SettingsRect {
-        x: 20.0,
-        y: 24.0,
-        w: 28.0,
-        h: 28.0,
-    };
-    p.rounded_box(
-        badge,
-        8.0,
-        Some(paint::with_alpha(palette.accent, 0.16)),
-        Some((paint::with_alpha(palette.accent, 0.35), 1.0)),
-    );
-    p.icon(IconId::Palette, 25.0, 29.0, 18.0, 1.7, palette.accent);
+    sidebar_logo::draw(p.pixmap, 20.0, 24.0, 28.0);
     p.text(
         fonts,
         FontRole::UiMedium,
@@ -111,12 +100,4 @@ fn draw_category_row(
         rect.y + 27.5,
         palette.text_primary,
     );
-    if active {
-        p.circle(
-            rect.x + rect.w - 16.0,
-            rect.y + rect.h * 0.5,
-            2.5,
-            palette.accent,
-        );
-    }
 }

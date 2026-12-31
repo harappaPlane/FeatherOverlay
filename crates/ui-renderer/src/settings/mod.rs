@@ -24,6 +24,7 @@ mod paint;
 mod paint_decor;
 mod paint_paths;
 mod sidebar;
+mod sidebar_logo;
 mod slider;
 mod theme_grid;
 mod value_fmt;

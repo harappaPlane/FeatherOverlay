@@ -15,18 +15,6 @@ pub(super) fn category_title(cat: SettingsCategory, s: &SettingsStrings) -> &str
     }
 }
 
-pub(super) fn category_subtitle(cat: SettingsCategory, s: &SettingsStrings) -> &str {
-    match cat {
-        SettingsCategory::Ui => &s.cat_ui_sub,
-        SettingsCategory::Display => &s.cat_display_sub,
-        SettingsCategory::Input => &s.cat_input_sub,
-        SettingsCategory::Keyboard => &s.cat_keyboard_sub,
-        SettingsCategory::Wrist => &s.cat_wrist_sub,
-        SettingsCategory::Notifications => &s.cat_notifications_sub,
-        SettingsCategory::Performance => &s.cat_performance_sub,
-    }
-}
-
 pub(super) const fn category_icon(cat: SettingsCategory) -> IconId {
     match cat {
         SettingsCategory::Ui => IconId::Palette,

@@ -47,15 +47,8 @@ pub(super) fn draw(
         );
         let sx = tile.x + 14.0;
         let sy = tile.y + (tile.h - 28.0) * 0.5;
-        p.two_tone_circle(
-            sx + 14.0,
-            sy + 14.0,
-            14.0,
-            panel,
-            accent,
-            Rgba8::new(255, 255, 255, 90),
-        );
-        let max_w = (tile.w - 54.0 - 28.0).max(0.0);
+        p.two_tone_circle(sx + 14.0, sy + 14.0, 14.0, panel, accent, palette.border);
+        let max_w = (tile.w - 54.0 - 14.0).max(0.0);
         let mut name_buf = StackStr::<48>::new();
         let (name, _) = truncate_with_ellipsis(
             fonts,
@@ -74,13 +67,5 @@ pub(super) fn draw(
             tile.y + 34.0,
             palette.text_primary,
         );
-        if active {
-            p.circle(
-                tile.x + tile.w - 18.0,
-                tile.y + tile.h * 0.5,
-                3.0,
-                palette.accent,
-            );
-        }
     }
 }
