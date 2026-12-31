@@ -1,161 +1,97 @@
-use crate::common;
-
-use common::{
-    aim_at_wrist_button, ray_missing_all, single_monitor, tap_wrist_button, wrist_cfg_zero_offset,
-    wrist_frame, wrist_left_facing_hmd,
+use crate::common::settings_support::{
+    aim_at_settings, category_center_uv, find_settings_hit, open_settings_rig, settings_tick,
+    tap_settings,
 };
-use domain::wrist::{apply_quick_setting, hit_test_wrist, wrist_world_transform};
-use domain::{
-    AppCommand, AppConfig, AppState, QUICK_SETTINGS_BUTTONS, QUICK_SETTINGS_ROW_COUNT,
-    WRIST_EXPANDED_PLATE_RECT, WristButtonAction, WristView, button_px_rect, new_command_buffer,
+use domain::settings::{
+    SettingId, SettingsCategory, SettingsHitTarget, apply_setting_toggle, max_scroll_offset,
 };
-use glam::Vec2;
+use domain::{AppCommand, AppConfig};
 
-fn center_uv(def: &domain::WristButtonDef) -> Vec2 {
-    Vec2::new((def.u_min + def.u_max) * 0.5, (def.v_min + def.v_max) * 0.5)
+fn save_count(cmds: &[AppCommand]) -> usize {
+    cmds.iter()
+        .filter(|c| **c == AppCommand::SaveConfigAsync)
+        .count()
 }
 
 #[test]
-fn quick_settings_seven_row_layout_contains_block_vr_input_without_overlap() {
-    assert_eq!(QUICK_SETTINGS_ROW_COUNT, 7);
-    let (rx, ry, rw, rh) = WRIST_EXPANDED_PLATE_RECT;
-    assert_eq!((rx, ry, rw, rh), (0, 0, 512, 528));
-    assert_eq!(ry + rh, 528);
-
-    let target = QUICK_SETTINGS_BUTTONS
-        .iter()
-        .find(|d| d.action == WristButtonAction::ToggleBlockVrInput)
-        .expect("quick settings must include ToggleBlockVrInput");
-
-    for (i, a) in QUICK_SETTINGS_BUTTONS.iter().enumerate() {
-        let (x, y, w, h) = button_px_rect(a);
-        assert!(
-            x >= rx && y >= ry && x + w <= rx + rw && y + h <= ry + rh,
-            "button {} outside expanded plate: ({x},{y},{w},{h})",
-            a.label
-        );
-        assert_eq!(
-            hit_test_wrist(center_uv(a), WristView::QuickSettings),
-            Some(a.action),
-            "center hit failed for {}",
-            a.label
-        );
-        for b in QUICK_SETTINGS_BUTTONS.iter().skip(i + 1) {
-            let (bx, by, bw, bh) = button_px_rect(b);
-            let overlap = x < bx + bw && x + w > bx && y < by + bh && y + h > by;
-            assert!(!overlap, "{} overlaps {}", a.label, b.label);
-        }
-    }
-
-    assert_eq!(
-        hit_test_wrist(center_uv(target), WristView::QuickSettings),
-        Some(WristButtonAction::ToggleBlockVrInput)
-    );
-}
-
-#[test]
-fn apply_quick_setting_toggles_block_vr_input_in_both_directions() {
+fn apply_setting_toggle_block_vr_input_in_both_directions() {
     let mut cfg = AppConfig::default();
     assert!(!cfg.input.block_vr_input);
 
-    assert!(apply_quick_setting(
-        WristButtonAction::ToggleBlockVrInput,
-        &mut cfg
-    ));
+    let flags = apply_setting_toggle(SettingId::InputBlockVrInput, &mut cfg);
+    assert!(flags.changed);
     assert!(cfg.input.block_vr_input);
     assert_eq!(cfg.validate(), Ok(()));
 
-    assert!(apply_quick_setting(
-        WristButtonAction::ToggleBlockVrInput,
-        &mut cfg
-    ));
+    let flags = apply_setting_toggle(SettingId::InputBlockVrInput, &mut cfg);
+    assert!(flags.changed);
     assert!(!cfg.input.block_vr_input);
     assert_eq!(cfg.validate(), Ok(()));
 }
 
 #[test]
-fn wrist_click_toggles_block_vr_input_and_saves_once_per_release() {
-    let cfg = wrist_cfg_zero_offset();
-    let mut state = AppState::new(cfg, single_monitor());
-    let mut cmds = new_command_buffer();
-    let left = wrist_left_facing_hmd();
-    state.tick(&wrist_frame(100, left, ray_missing_all()), &cfg, &mut cmds);
-    assert!(state.wrist.visible, "wrist must be visible before tapping");
-
-    let mut t = 100_u64;
-    tap_wrist_button(
+fn settings_block_vr_input_toggle_saves_once_on_release() {
+    let (cfg, mut state, mut cmds, left, mut t) = open_settings_rig();
+    tap_settings(
         &mut state,
         &cfg,
         left,
-        WristButtonAction::ToggleQuickSettings,
         &mut t,
         &mut cmds,
+        category_center_uv(SettingsCategory::Input),
     );
-    assert_eq!(state.wrist.view, WristView::QuickSettings);
+    assert_eq!(state.settings.active_category, SettingsCategory::Input);
     assert!(!state.effective_config().input.block_vr_input);
-
-    let wrist_world = wrist_world_transform(left.pose, &cfg.wrist);
-    let mut right = aim_at_wrist_button(
-        wrist_world,
-        &cfg,
-        WristButtonAction::ToggleBlockVrInput,
-        WristView::QuickSettings,
+    state.settings.scroll_offset = max_scroll_offset(
+        SettingsCategory::Input,
+        state.settings.theme_count,
+        state.monitor_layout.monitors.len(),
+        state.settings.blocked_apps_count,
+        &state.config,
     );
-    let mut save_count = 0usize;
+
+    let uv = find_settings_hit(
+        &state.settings,
+        &state.config,
+        state.monitor_layout.monitors.len(),
+        |hit| hit == SettingsHitTarget::Toggle(SettingId::InputBlockVrInput),
+    )
+    .expect("block_vr_input toggle");
+    let mut right = aim_at_settings(&state, uv);
+    let mut saves = 0usize;
 
     // Press and hold across multiple 90Hz ticks: no toggle or save until release.
     right.trigger_value = 0.9;
     for _ in 0..3_u64 {
-        t += 11;
-        state.tick(&wrist_frame(t, left, right), &cfg, &mut cmds);
-        save_count += cmds
-            .iter()
-            .filter(|c| matches!(c, AppCommand::SaveConfigAsync))
-            .count();
+        settings_tick(&mut state, &cfg, &mut cmds, left, right, &mut t);
+        saves += save_count(&cmds);
         assert!(!state.effective_config().input.block_vr_input);
     }
-    assert_eq!(save_count, 0, "must not save before trigger release");
+    assert_eq!(saves, 0, "must not save before trigger release");
 
     // Release toggles false -> true and emits SaveConfigAsync exactly once.
     right.trigger_value = 0.0;
-    t += 11;
-    state.tick(&wrist_frame(t, left, right), &cfg, &mut cmds);
-    save_count += cmds
-        .iter()
-        .filter(|c| matches!(c, AppCommand::SaveConfigAsync))
-        .count();
+    settings_tick(&mut state, &cfg, &mut cmds, left, right, &mut t);
+    saves += save_count(&cmds);
     assert!(state.effective_config().input.block_vr_input);
-    assert_eq!(save_count, 1);
+    assert_eq!(saves, 1);
 
-    // Held release must not re-fire; second tap toggles true -> false and saves again.
+    // Held release must not re-fire.
     for _ in 0..2_u64 {
-        t += 11;
-        state.tick(&wrist_frame(t, left, right), &cfg, &mut cmds);
-        save_count += cmds
-            .iter()
-            .filter(|c| matches!(c, AppCommand::SaveConfigAsync))
-            .count();
+        settings_tick(&mut state, &cfg, &mut cmds, left, right, &mut t);
+        saves += save_count(&cmds);
         assert!(state.effective_config().input.block_vr_input);
     }
-    assert_eq!(save_count, 1);
+    assert_eq!(saves, 1);
 
+    // Second tap toggles true -> false and saves exactly once more.
     right.trigger_value = 0.9;
-    for _ in 0..2_u64 {
-        t += 11;
-        state.tick(&wrist_frame(t, left, right), &cfg, &mut cmds);
-        save_count += cmds
-            .iter()
-            .filter(|c| matches!(c, AppCommand::SaveConfigAsync))
-            .count();
-        assert!(state.effective_config().input.block_vr_input);
-    }
+    settings_tick(&mut state, &cfg, &mut cmds, left, right, &mut t);
+    saves += save_count(&cmds);
     right.trigger_value = 0.0;
-    t += 11;
-    state.tick(&wrist_frame(t, left, right), &cfg, &mut cmds);
-    save_count += cmds
-        .iter()
-        .filter(|c| matches!(c, AppCommand::SaveConfigAsync))
-        .count();
+    settings_tick(&mut state, &cfg, &mut cmds, left, right, &mut t);
+    saves += save_count(&cmds);
     assert!(!state.effective_config().input.block_vr_input);
-    assert_eq!(save_count, 2, "second release must save exactly once");
+    assert_eq!(saves, 2, "second release must save exactly once");
+    assert!(state.settings.visible);
 }

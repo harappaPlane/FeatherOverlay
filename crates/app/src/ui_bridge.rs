@@ -3,8 +3,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use domain::{KeyboardLayoutKind, KeyboardSize, MAX_DESKTOP_WINDOWS, OverlayId, ThemePalette};
 use platform_win::{D3dContext, DelayedReleaseQueue};
 use ui_renderer::{
-    DesktopBarRenderer, FontCache, KeyboardRenderer, RenderOutput, WristBatteryRenderer,
-    WristMediaRenderer, WristRenderer, WristToastRenderer,
+    DesktopBarRenderer, FontCache, KeyboardRenderer, RenderOutput, SettingsRenderer,
+    WristBatteryRenderer, WristMediaRenderer, WristRenderer, WristToastRenderer,
 };
 use vr_openvr::OverlayManager;
 use windows::Win32::Graphics::Direct3D11::ID3D11Texture2D;
@@ -16,6 +16,7 @@ mod keyboard_sync;
 mod satellite_cpu;
 mod satellite_textures;
 mod satellites;
+mod settings;
 mod upload;
 mod wrist;
 
@@ -23,6 +24,11 @@ pub use convert::{rgba_pm_to_bgra_region, subregion_byte_offset, subregion_row_p
 pub use upload::ui_submit_bit;
 
 static SUBMIT_ERR_COUNT: AtomicU64 = AtomicU64::new(0);
+
+const _: () = assert!(
+    (1536 * 620 * 4)
+        >= ((domain::SETTINGS_TEX_WIDTH as usize) * (domain::SETTINGS_TEX_HEIGHT as usize) * 4)
+);
 
 /// CPU-side UI upload bridge and D3D11 texture lifecycle owner.
 pub struct UiBridge {
@@ -42,6 +48,9 @@ pub struct UiBridge {
     wrist_media_texture: Option<ID3D11Texture2D>,
     wrist_battery_texture: Option<ID3D11Texture2D>,
     wrist_toast_texture: Option<ID3D11Texture2D>,
+    settings_renderer: SettingsRenderer,
+    settings_texture: Option<ID3D11Texture2D>,
+    settings_upload_failed: bool,
     desktop_bar_renderers: [Option<DesktopBarRenderer>; MAX_DESKTOP_WINDOWS],
     desktop_bar_textures: [Option<ID3D11Texture2D>; MAX_DESKTOP_WINDOWS],
     desktop_bar_delayed_releases: DelayedReleaseQueue<ID3D11Texture2D>,
@@ -87,6 +96,9 @@ impl UiBridge {
             wrist_media_texture: None,
             wrist_battery_texture: None,
             wrist_toast_texture: None,
+            settings_renderer: SettingsRenderer::new(),
+            settings_texture: None,
+            settings_upload_failed: false,
             desktop_bar_renderers: [const { None }; MAX_DESKTOP_WINDOWS],
             desktop_bar_textures: [const { None }; MAX_DESKTOP_WINDOWS],
             desktop_bar_delayed_releases: DelayedReleaseQueue::default(),

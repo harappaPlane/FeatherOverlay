@@ -79,14 +79,6 @@ pub const WRIST_TOAST_VISIBLE_SLOTS: usize = 3;
 /// Number of battery detail rows visible at once on the right wrist satellite.
 pub const WRIST_BATTERY_VISIBLE_ROWS: usize = 3;
 
-/// 手首ウォッチの 2 ビュー遷移。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
-pub enum WristView {
-    #[default]
-    Home,
-    QuickSettings,
-}
-
 /// 0アロケーション固定長トースト種別（String 禁止）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ToastKind {
@@ -134,24 +126,13 @@ impl WristToast {
 /// 手首ウォッチ UI 上の操作ターゲット兼アクション。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum WristButtonAction {
-    // 6ボタン独立ピルドック
     AddWindow,
     ToggleDesktop,
     ToggleKeyboard,
     ResetPose,
     ToggleMediaPlayer,
-    ToggleQuickSettings,
-    // バッテリー詳細トグル（Home 右下 88x60 領域）
+    ToggleSettings,
     ToggleBatteryDetail,
-    // 7行完結 QuickSettings
-    CycleTheme,
-    ToggleReduceTransparency,
-    AdjustDiagonal(i8),
-    ToggleKeyboardLayout,
-    CycleKeyboardSize,
-    ToggleWristHand,
-    ToggleBlockVrInput,
-    ToggleLanguage,
 }
 
 pub type WristHitTarget = WristButtonAction;

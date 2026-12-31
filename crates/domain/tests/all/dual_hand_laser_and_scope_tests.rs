@@ -8,7 +8,7 @@ use common::{
 use domain::wrist::wrist_world_transform;
 use domain::{
     AppCommand, AppConfig, AppState, ControllerSample, Hand, KeyboardLayoutKind, LaserVisual,
-    WristButtonAction, WristView, new_command_buffer,
+    WristButtonAction, new_command_buffer,
 };
 use glam::Vec2;
 
@@ -137,12 +137,7 @@ fn dual_lasers_work_with_wrist_and_both_hands_on_desktop_only_active_drives_curs
     let left_holder = wrist_left_facing_hmd();
     let world = wrist_world_transform(left_holder.pose, &cfg.wrist);
     state.desktop_visible = false;
-    let right_wrist = aim_at_wrist_button(
-        world,
-        &cfg,
-        WristButtonAction::ToggleQuickSettings,
-        WristView::Home,
-    );
+    let right_wrist = aim_at_wrist_button(world, &cfg, WristButtonAction::ToggleSettings);
     state.tick(&wrist_frame(10, left_holder, right_wrist), &cfg, &mut cmds);
     track_lasers(&cmds, &mut vis);
     assert_eq!(vis, [false, true]);

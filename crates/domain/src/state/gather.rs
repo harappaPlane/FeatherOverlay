@@ -3,6 +3,7 @@ use glam::{Affine3A, Vec3};
 use crate::commands::CommandBuffer;
 use crate::desktop_bar::desktop_bar_relative_pose;
 use crate::math;
+use crate::settings::SETTINGS_SPAWN_DISTANCE_METERS;
 use crate::types::{DEFAULT_OVERLAY_DISTANCE, MAX_DESKTOP_WINDOWS, OverlayId, WindowId};
 
 use super::AppState;
@@ -103,6 +104,10 @@ impl AppState {
             self.set_keyboard_visible(false, out);
         }
         self.cancel_active_interaction(out);
+        if self.settings.visible {
+            self.settings.pose = math::hmd_front_pose(hmd_pose, SETTINGS_SPAWN_DISTANCE_METERS);
+            emit_pose(OverlayId::Settings, self.settings.pose, out);
+        }
 
         if self.gather_active {
             self.cancel_gather(out);

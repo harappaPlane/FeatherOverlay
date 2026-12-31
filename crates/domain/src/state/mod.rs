@@ -28,6 +28,11 @@ mod radial_closed;
 mod radial_geom;
 mod radial_open;
 mod raycast;
+mod settings_actions;
+mod settings_effects;
+mod settings_interact;
+mod settings_slider;
+mod settings_step;
 mod sync;
 mod tick;
 mod tick_modal;
@@ -51,6 +56,7 @@ use glam::{Affine3A, Vec3};
 use crate::config::AppConfig;
 use crate::monitor::MonitorLayout;
 use crate::pointer_filter::PointerFilter;
+use crate::settings::SettingsState;
 use crate::types::{
     DesktopBarPopover, FrameInput, Hand, MAX_DESKTOP_WINDOWS, WallClockKey, WindowId, WristToast,
 };
@@ -86,6 +92,7 @@ pub struct AppState {
     pub pointer: PointerState,
     pub keyboard: KeyboardState,
     pub wrist: WristState,
+    pub settings: SettingsState,
     pub pointer_filters: [PointerFilter; 2],
     pub filtered_rays: [Option<(Vec3, Vec3)>; 2],
     last_high_priority: bool,
@@ -124,6 +131,7 @@ impl AppState {
             pointer: PointerState::default(),
             keyboard: KeyboardState::default(),
             wrist,
+            settings: SettingsState::default(),
             pointer_filters: [PointerFilter::default(); 2],
             filtered_rays: [None; 2],
             last_high_priority: false,

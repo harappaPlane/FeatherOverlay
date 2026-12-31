@@ -9,7 +9,7 @@ use super::wrist_actions::execute_wrist_action;
 use super::{AppState, InteractionMode};
 
 fn effective_wrist_hit(state: &AppState, uv: Vec2) -> Option<WristButtonAction> {
-    let hit = wrist::hit_test_wrist(uv, state.wrist.view)?;
+    let hit = wrist::hit_test_wrist(uv)?;
     if hit == WristButtonAction::AddWindow && !state.can_add_window() {
         return None;
     }
@@ -17,7 +17,6 @@ fn effective_wrist_hit(state: &AppState, uv: Vec2) -> Option<WristButtonAction> 
 }
 
 /// Processes pointer hover/click on the wrist watch overlay while isolating OS input.
-/// Returns `true` when `ToggleWristHand` switched the active wrist hand this tick.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn step_wrist_interaction(
     state: &mut AppState,
@@ -28,14 +27,13 @@ pub(super) fn step_wrist_interaction(
     hmd_pose: Affine3A,
     now_ms: u64,
     out: &mut CommandBuffer,
-) -> bool {
+) {
     let prev_hovered = state.wrist.hovered_btn;
     let mut hovered = effective_wrist_hit(state, hit.uv);
     let mut pressed = match state.mode {
         InteractionMode::WristInteracting { pressed_btn, .. } => pressed_btn,
         _ => None,
     };
-    let mut hand_switched = false;
     let mut confirmed = false;
 
     if pressed.is_none() && trigger_rising {
@@ -49,18 +47,6 @@ pub(super) fn step_wrist_interaction(
     {
         execute_wrist_action(state, opp_hand, action, hmd_pose, now_ms, out);
         confirmed = true;
-        hand_switched = action == WristButtonAction::ToggleWristHand;
-        if state.config.wrist.hand == opp_hand {
-            state.wrist.hovered_btn = None;
-            state.wrist.pressed_btn = None;
-            state.wrist.dirty = true;
-            state.mode = if state.is_desktop_visible() {
-                InteractionMode::Idle
-            } else {
-                InteractionMode::Hidden
-            };
-            return hand_switched;
-        }
         hovered = effective_wrist_hit(state, hit.uv);
     }
 
@@ -77,5 +63,4 @@ pub(super) fn step_wrist_interaction(
         hovered_btn: hovered,
         pressed_btn: pressed,
     };
-    hand_switched
 }

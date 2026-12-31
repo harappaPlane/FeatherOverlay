@@ -69,12 +69,16 @@ impl AppState {
             if !matches!(
                 self.mode,
                 InteractionMode::Grabbing {
-                    target: OverlayId::Wrist,
+                    target: OverlayId::Wrist | OverlayId::Settings,
                     ..
-                }
+                } | InteractionMode::SettingsInteracting { .. }
             ) {
                 self.flush_keyboard_scale_save(out);
-                self.mode = InteractionMode::Hidden;
+                self.mode = if self.settings.visible {
+                    InteractionMode::Idle
+                } else {
+                    InteractionMode::Hidden
+                };
                 self.high_priority_hands = [false; 2];
             }
         } else {
@@ -96,9 +100,9 @@ impl AppState {
             if !matches!(
                 self.mode,
                 InteractionMode::Grabbing {
-                    target: OverlayId::Wrist,
+                    target: OverlayId::Wrist | OverlayId::Settings,
                     ..
-                }
+                } | InteractionMode::SettingsInteracting { .. }
             ) {
                 self.mode = InteractionMode::Idle;
             }
@@ -146,7 +150,7 @@ impl AppState {
     pub(super) fn cancel_active_interaction(&mut self, out: &mut CommandBuffer) {
         bar_radial::cancel_any_active(self, out);
         self.grab_scale_rearm = false;
-        let fallback = if self.is_desktop_visible() {
+        let fallback = if self.is_desktop_visible() || self.settings.visible {
             InteractionMode::Idle
         } else {
             InteractionMode::Hidden
@@ -184,8 +188,31 @@ impl AppState {
                 out.push(AppCommand::SaveConfigAsync);
                 self.mode = fallback;
             }
-            InteractionMode::Grabbing { .. }
-            | InteractionMode::BarInteracting {
+            InteractionMode::SettingsInteracting { .. } => {
+                if self.settings.slider_dirty {
+                    out.push(AppCommand::SaveConfigAsync);
+                }
+                self.settings.slider_dirty = false;
+                self.settings.active_slider = None;
+                self.settings.hovered = None;
+                self.settings.pressed = None;
+                self.settings.dirty = true;
+                self.mode = fallback;
+            }
+            InteractionMode::Grabbing {
+                target: OverlayId::Settings,
+                ..
+            } => {
+                if self.settings.slider_dirty {
+                    out.push(AppCommand::SaveConfigAsync);
+                    self.settings.slider_dirty = false;
+                }
+                self.mode = fallback;
+            }
+            InteractionMode::Grabbing { .. } => {
+                self.mode = fallback;
+            }
+            InteractionMode::BarInteracting {
                 dragging_opacity: true,
                 ..
             } => {

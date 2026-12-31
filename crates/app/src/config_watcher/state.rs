@@ -2,9 +2,9 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 
 use arc_swap::ArcSwap;
-use domain::{AppConfig, ThemeName, ThemePalette};
+use domain::{AppConfig, ThemeName, ThemePalette, ThemeSpec};
 
-use crate::theme_loader::ThemeCatalog;
+use crate::theme_loader::{ThemeCatalog, ThemeSwatchEntry};
 
 /// Consistent resolved runtime configuration and theme state published atomically.
 #[derive(Debug, Clone, PartialEq)]
@@ -12,6 +12,8 @@ pub struct RuntimeBundle {
     pub config: AppConfig,
     pub palette: ThemePalette,
     pub theme_names: Vec<String>,
+    pub theme_swatches: Arc<[ThemeSwatchEntry]>,
+    pub active_theme_spec: ThemeSpec,
     pub theme_generation: u64,
     pub blocked_apps: Arc<[String]>,
     pub notifications_generation: u64,
@@ -40,7 +42,7 @@ pub(super) fn lock_catalog(control: &SharedControl) -> MutexGuard<'_, ThemeCatal
         .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
-fn lock_state(control: &SharedControl) -> MutexGuard<'_, ControlState> {
+pub(super) fn lock_state(control: &SharedControl) -> MutexGuard<'_, ControlState> {
     control
         .state
         .lock()
@@ -66,17 +68,21 @@ fn build_bundle(
     } else {
         previous.notifications_generation
     };
+    let theme_swatches: Arc<[ThemeSwatchEntry]> = Arc::from(catalog.theme_swatches());
+    let active_theme_spec = catalog.active_spec(cfg.ui.theme.as_str());
     RuntimeBundle {
         config: cfg,
         palette,
         theme_names: catalog.theme_names(),
+        theme_swatches,
+        active_theme_spec,
         theme_generation,
         blocked_apps,
         notifications_generation,
     }
 }
 
-fn apply_bundle(
+pub(super) fn apply_bundle(
     cfg: AppConfig,
     blocked_apps: Arc<[String]>,
     catalog: &ThemeCatalog,
@@ -141,10 +147,14 @@ pub(super) fn publish_themes(
     let mut catalog = lock_catalog(control);
     let previous = bundle_store.load_full();
     let palette = new_catalog.resolve(&previous.config.ui);
+    let theme_swatches: Arc<[ThemeSwatchEntry]> = Arc::from(new_catalog.theme_swatches());
+    let active_theme_spec = new_catalog.active_spec(previous.config.ui.theme.as_str());
     let bundle = RuntimeBundle {
         config: previous.config,
         palette,
         theme_names: new_catalog.theme_names(),
+        theme_swatches,
+        active_theme_spec,
         theme_generation: previous.theme_generation.wrapping_add(1),
         blocked_apps: Arc::clone(&previous.blocked_apps),
         notifications_generation: previous.notifications_generation,

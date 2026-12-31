@@ -1,6 +1,7 @@
 use glam::{Affine3A, Quat, Vec2, Vec3};
 
 use crate::desktop_bar::{DesktopBarState, alpha_to_opacity_percent};
+use crate::settings::{SettingId, SettingsHitTarget};
 use crate::types::{DesktopBarAction, Hand, MouseBtn, OverlayId, WindowId, WristButtonAction};
 
 use super::grab_scale::GrabScaleState;
@@ -68,6 +69,12 @@ pub enum InteractionMode {
         hovered: Option<DesktopBarAction>,
         pressed: Option<DesktopBarAction>,
         dragging_opacity: bool,
+    },
+    SettingsInteracting {
+        hand: Hand,
+        hovered: Option<SettingsHitTarget>,
+        pressed: Option<SettingsHitTarget>,
+        dragging_slider: Option<SettingId>,
     },
     MonitorRadial {
         hand: Hand,

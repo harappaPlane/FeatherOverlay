@@ -1,9 +1,7 @@
 use glam::{Affine3A, EulerRot, Quat, Vec3};
 
-use crate::config::{AppConfig, WristConfig};
-use crate::types::{
-    DeviceBattery, KeyboardLayoutKind, KeyboardSize, MAX_TRACKED_DEVICES, WristButtonAction,
-};
+use crate::config::WristConfig;
+use crate::types::{DeviceBattery, MAX_TRACKED_DEVICES};
 
 /// Computes the controller-relative transform for the wrist watch overlay.
 #[must_use]
@@ -52,55 +50,6 @@ pub fn update_wrist_visibility(
         cfg.show_angle_deg
     };
     dot >= deg.to_radians().cos() - 1e-6
-}
-
-/// Applies a quick-settings button action directly to `cfg`. Returns `true` if `cfg` changed.
-pub fn apply_quick_setting(action: WristButtonAction, cfg: &mut AppConfig) -> bool {
-    match action {
-        WristButtonAction::ToggleReduceTransparency => {
-            cfg.ui.reduce_transparency = !cfg.ui.reduce_transparency;
-            true
-        }
-        WristButtonAction::AdjustDiagonal(delta) => {
-            let raw =
-                ((cfg.display.diagonal_meters + f32::from(delta) * 0.1) * 100.0).round() / 100.0;
-            if !raw.is_finite() {
-                return false;
-            }
-            let clamped = raw.clamp(0.2, 10.0);
-            let changed = (clamped - cfg.display.diagonal_meters).abs() > 1e-5;
-            cfg.display.diagonal_meters = clamped;
-            changed
-        }
-        WristButtonAction::ToggleKeyboardLayout => {
-            cfg.keyboard.layout = match cfg.keyboard.layout {
-                KeyboardLayoutKind::Jis => KeyboardLayoutKind::Us,
-                KeyboardLayoutKind::Us => KeyboardLayoutKind::Jis,
-            };
-            true
-        }
-        WristButtonAction::CycleKeyboardSize => {
-            cfg.keyboard.size = match cfg.keyboard.size {
-                KeyboardSize::Minimum => KeyboardSize::Compact,
-                KeyboardSize::Compact => KeyboardSize::FullSize,
-                KeyboardSize::FullSize => KeyboardSize::Minimum,
-            };
-            true
-        }
-        WristButtonAction::ToggleWristHand => {
-            cfg.wrist.hand = cfg.wrist.hand.other();
-            true
-        }
-        WristButtonAction::ToggleBlockVrInput => {
-            cfg.input.block_vr_input = !cfg.input.block_vr_input;
-            true
-        }
-        WristButtonAction::ToggleLanguage => {
-            cfg.ui.language = cfg.ui.language.toggle();
-            true
-        }
-        _ => false,
-    }
 }
 
 /// Normalizes a [`DeviceBattery`] sample into `(present, percent_0_to_100, is_charging)`

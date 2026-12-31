@@ -1,6 +1,9 @@
 use glam::{Affine3A, Vec3};
 
 use crate::commands::{CommandBuffer, emit_haptic};
+use crate::settings::{
+    SETTINGS_DEFAULT_WIDTH_METERS, SETTINGS_MAX_WIDTH_METERS, SETTINGS_MIN_WIDTH_METERS,
+};
 use crate::types::{ControllerSample, Hand, HapticKind, OverlayId};
 
 use super::AppState;
@@ -20,6 +23,7 @@ pub(super) const fn scale_bounds(target: OverlayId) -> (f32, f32) {
     match target {
         OverlayId::Desktop(_) => (0.2, 10.0),
         OverlayId::Keyboard => (0.2, 3.0),
+        OverlayId::Settings => (SETTINGS_MIN_WIDTH_METERS, SETTINGS_MAX_WIDTH_METERS),
         _ => (0.05, 0.40),
     }
 }
@@ -57,6 +61,12 @@ impl AppState {
                 finite_clamp(diag, 0.2, 10.0, 1.38)
             }
             OverlayId::Keyboard => finite_clamp(self.config.keyboard.width_meters, 0.2, 3.0, 0.8),
+            OverlayId::Settings => finite_clamp(
+                self.settings.width_meters,
+                SETTINGS_MIN_WIDTH_METERS,
+                SETTINGS_MAX_WIDTH_METERS,
+                SETTINGS_DEFAULT_WIDTH_METERS,
+            ),
             _ => finite_clamp(self.config.wrist.width_meters, 0.05, 0.40, 0.12),
         }
     }

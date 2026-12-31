@@ -48,7 +48,8 @@ pub const fn classify_exec_cmd(cmd: &AppCommand) -> ExecCmdBucket {
         | AppCommand::RedrawWristMedia
         | AppCommand::RedrawWristBattery
         | AppCommand::RedrawWristToast
-        | AppCommand::RedrawDesktopBar(_) => ExecCmdBucket::Ui,
+        | AppCommand::RedrawDesktopBar(_)
+        | AppCommand::RedrawSettings => ExecCmdBucket::Ui,
         AppCommand::AttachWindowMonitor { .. } | AppCommand::DetachWindow { .. } => {
             ExecCmdBucket::Attach
         }
@@ -68,6 +69,8 @@ pub const fn classify_exec_cmd(cmd: &AppCommand) -> ExecCmdBucket {
         | AppCommand::MediaControl(_)
         | AppCommand::SaveConfigAsync
         | AppCommand::CycleTheme
+        | AppCommand::SelectTheme { .. }
+        | AppCommand::UnblockNotificationApp { .. }
         | AppCommand::DismissOsNotification { .. } => ExecCmdBucket::Other,
     }
 }

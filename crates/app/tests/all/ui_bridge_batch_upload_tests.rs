@@ -17,6 +17,7 @@ fn ui_submit_bit_assigns_unique_single_bits_for_all_ui_overlays() {
         OverlayId::DesktopBar(5),
         OverlayId::DesktopBar(6),
         OverlayId::DesktopBar(7),
+        OverlayId::Settings,
     ];
 
     let mut seen = 0u32;
@@ -26,7 +27,8 @@ fn ui_submit_bit_assigns_unique_single_bits_for_all_ui_overlays() {
         assert_eq!(seen & bit, 0, "duplicate bit for {id:?}");
         seen |= bit;
     }
-    assert_eq!(seen.count_ones(), 13);
+    assert_eq!(seen.count_ones(), 14);
+    assert_eq!(ui_submit_bit(OverlayId::Settings), Some(1 << 13));
 
     assert_eq!(ui_submit_bit(OverlayId::Desktop(0)), None);
     assert_eq!(ui_submit_bit(OverlayId::DesktopBar(8)), None);

@@ -9,7 +9,7 @@ use common::{
     ray_missing_all as miss,
 };
 use domain::wrist::wrist_world_transform;
-use domain::{Hand, InteractionMode, KeyboardLayoutKind, OverlayId, WristButtonAction, WristView};
+use domain::{Hand, InteractionMode, KeyboardLayoutKind, OverlayId, WristButtonAction};
 use glam::Vec2;
 
 #[test]
@@ -35,12 +35,7 @@ fn opposite_hand_hover_never_switches_active_hand() {
     let (wcfg, mut s, mut cmds, holder) = wrist_setup();
     s.active_hand = Hand::Left;
     let world = wrist_world_transform(holder.pose, &wcfg.wrist);
-    let hover = aim_at_wrist_button(
-        world,
-        &wcfg,
-        WristButtonAction::ToggleQuickSettings,
-        WristView::Home,
-    );
+    let hover = aim_at_wrist_button(world, &wcfg, WristButtonAction::ToggleSettings);
     for i in 0..300_u64 {
         step(&mut s, &wcfg, &mut cmds, 1000 + i * 11, holder, hover);
         assert_eq!(s.active_hand, Hand::Left);

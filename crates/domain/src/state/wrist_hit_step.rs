@@ -24,11 +24,10 @@ pub(super) fn step_wrist_hit(
         wrist_grab::start_wrist_grab(state, opp_hand, &opp, input, out);
         return LaserVisual::default();
     }
-    let mut hand_switched = false;
     match target {
         OverlayId::Wrist => {
             wrist_satellite_interact::prepare_wrist_surface(state);
-            hand_switched = wrist_interact::step_wrist_interaction(
+            wrist_interact::step_wrist_interaction(
                 state,
                 opp_hand,
                 hit,
@@ -72,9 +71,6 @@ pub(super) fn step_wrist_hit(
             );
         }
         _ => {}
-    }
-    if hand_switched {
-        return LaserVisual::default();
     }
     let (origin, dir) = state.controller_ray_for(opp_hand, &opp);
     crate::math::compute_laser_visual(

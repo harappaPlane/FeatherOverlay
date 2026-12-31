@@ -4,7 +4,7 @@ use common::{aim_at_wrist_button, single_monitor};
 use domain::wrist::{wrist_gaze_dot, wrist_world_transform};
 use domain::{
     AppCommand, AppConfig, AppState, ControllerSample, DOCK_BUTTONS, FrameInput, OverlayId,
-    WristButtonAction, WristView, new_command_buffer,
+    WristButtonAction, new_command_buffer,
 };
 use glam::{Affine3A, Quat, Vec3};
 
@@ -78,8 +78,8 @@ fn wrist_authority_uses_raw_pose_for_gaze_raycast_and_action() {
     assert!(state.wrist.visible);
 
     // Aiming the opposite hand's tip pose at the raw-anchored wrist hits a button.
-    let action = WristButtonAction::ToggleQuickSettings;
-    let mut right = aim_at_wrist_button(raw_world, &cfg, action, WristView::Home);
+    let action = WristButtonAction::ToggleSettings;
+    let mut right = aim_at_wrist_button(raw_world, &cfg, action);
     let mut now_ms = 122_u64;
     for trig in [0.9_f32, 0.9, 0.0] {
         right.trigger_value = trig;
@@ -88,11 +88,12 @@ fn wrist_authority_uses_raw_pose_for_gaze_raycast_and_action() {
         if trig > 0.5 {
             assert_eq!(state.wrist.hovered_btn, Some(action));
             assert_eq!(state.wrist.pressed_btn, Some(action));
-            assert_eq!(state.wrist.view, WristView::Home);
+            assert!(!state.settings.visible);
         }
     }
-    assert_eq!(state.wrist.view, WristView::QuickSettings);
+    assert!(state.settings.visible);
     assert!(cmds.contains(&AppCommand::RedrawWristUi));
+    assert!(cmds.contains(&AppCommand::RedrawSettings));
 }
 
 #[test]
@@ -127,7 +128,7 @@ fn dock_has_six_fixed_buttons_and_excludes_switch_monitor() {
         (WristButtonAction::ToggleKeyboard, 179),
         (WristButtonAction::ResetPose, 261),
         (WristButtonAction::ToggleMediaPlayer, 343),
-        (WristButtonAction::ToggleQuickSettings, 425),
+        (WristButtonAction::ToggleSettings, 425),
     ];
     for (action, x) in expected {
         let def = DOCK_BUTTONS

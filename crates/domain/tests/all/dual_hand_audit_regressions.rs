@@ -7,8 +7,7 @@ use common::{
 };
 use domain::wrist::wrist_world_transform;
 use domain::{
-    AppCommand, AppConfig, AppState, ControllerSample, Hand, WristButtonAction, WristView,
-    new_command_buffer,
+    AppCommand, AppConfig, AppState, ControllerSample, WristButtonAction, new_command_buffer,
 };
 use glam::Vec2;
 
@@ -78,36 +77,32 @@ fn stale_hits_do_not_emit_ghost_laser_on_delete_lock_or_wrist_flip() {
     assert!(!vis[0], "ghost laser on locked window");
     assert!(!s.high_priority_hands()[0]);
 
-    // 3. Wrist hand flip hides laser immediately without ghosting.
+    // 3. Disabling the wrist hides the laser immediately without ghosting.
     let wcfg = wrist_cfg_zero_offset();
     let mut s = AppState::new(wcfg, single_monitor());
     s.desktop_visible = false;
     (t, vis) = (0, [false, false]);
     let holder = wrist_left_facing_hmd();
     let world = wrist_world_transform(holder.pose, &wcfg.wrist);
-    let mut right_btn = aim_at_wrist_button(
-        world,
-        &wcfg,
-        WristButtonAction::ToggleQuickSettings,
-        WristView::Home,
-    );
+    let mut right_btn = aim_at_wrist_button(world, &wcfg, WristButtonAction::ToggleSettings);
     right_btn.trigger_value = 0.9;
     step(&mut s, &wcfg, &mut cmds, &mut t, holder, right_btn);
     right_btn.trigger_value = 0.0;
     step(&mut s, &wcfg, &mut cmds, &mut t, holder, right_btn);
-    assert_eq!(s.wrist.view, WristView::QuickSettings);
-    let mut right_flip = aim_at_wrist_button(
-        world,
-        &wcfg,
-        WristButtonAction::ToggleWristHand,
-        WristView::QuickSettings,
-    );
-    right_flip.trigger_value = 0.9;
-    step(&mut s, &wcfg, &mut cmds, &mut t, holder, right_flip);
-    right_flip.trigger_value = 0.0;
-    step(&mut s, &wcfg, &mut cmds, &mut t, holder, right_flip);
+    assert!(s.settings.visible);
+    let mut close_btn = right_btn;
+    close_btn.trigger_value = 0.9;
+    step(&mut s, &wcfg, &mut cmds, &mut t, holder, close_btn);
+    close_btn.trigger_value = 0.0;
+    step(&mut s, &wcfg, &mut cmds, &mut t, holder, close_btn);
+    assert!(!s.settings.visible);
+    step(&mut s, &wcfg, &mut cmds, &mut t, holder, close_btn);
     track_lasers(&cmds, &mut vis);
-    assert_eq!(s.config.wrist.hand, Hand::Right);
-    assert!(!vis[1], "ghost laser after wrist hand flip");
+    assert!(vis[1], "wrist laser should be visible before disabling");
+    let mut disabled = wcfg;
+    disabled.wrist.enabled = false;
+    step(&mut s, &disabled, &mut cmds, &mut t, holder, close_btn);
+    track_lasers(&cmds, &mut vis);
+    assert!(!vis[1], "ghost laser after wrist disabled");
     assert!(!s.high_priority_hands()[1]);
 }

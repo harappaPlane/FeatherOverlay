@@ -40,6 +40,7 @@ pub enum OverlayId {
     WristMedia,
     WristBattery,
     WristToast,
+    Settings,
 }
 
 /// Controller or wrist-mount handedness.

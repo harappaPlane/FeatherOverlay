@@ -101,5 +101,6 @@ pub(super) fn recover_device(
     state.wrist.media_dirty = true;
     state.wrist.battery_dirty = true;
     state.wrist.toast_dirty = true;
+    state.settings.dirty = true;
     mark_all_bars_dirty(state);
 }

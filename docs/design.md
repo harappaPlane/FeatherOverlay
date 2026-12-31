@@ -177,12 +177,16 @@ pub const INITIAL_COMMAND_CAPACITY: usize = 64;
 /// 起動時に 1 回確保し毎ティック clear() して再利用するコマンドバッファ（0 アロケーション・容量超過パニック防止）
 pub type CommandBuffer = Vec<AppCommand>;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum OverlayId {
-    Desktop,
+    Desktop(WindowId),
+    DesktopBar(WindowId),
     Keyboard,
     Wrist,
-    RemotePeer(u8), // Phase 2: 0..6
+    WristMedia,
+    WristBattery,
+    WristToast,
+    Settings,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -236,18 +240,15 @@ pub struct FrameInput {
     pub batteries: [DeviceBattery; MAX_TRACKED_DEVICES],
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum WristButtonAction {
+    AddWindow,
     ToggleDesktop,
-    SwitchMonitor,
-    ResetPose,
     ToggleKeyboard,
-    ToggleQuickSettings,
-    CycleCaptureFps,
-    AdjustDiagonal(i8),  // +1: +0.1m, -1: -0.1m
-    AdjustOpacity(i8),   // +1: +0.1,  -1: -0.1
-    ToggleWristHand,
-    ToggleKeyboardLayout,
+    ResetPose,
+    ToggleMediaPlayer,
+    ToggleSettings,
+    ToggleBatteryDetail,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -262,14 +263,27 @@ pub enum AppCommand {
     SetOverlayVisible { target: OverlayId, visible: bool },
     SetOverlayWidth { target: OverlayId, width_meters: f32 },
     SetOverlayAlpha { target: OverlayId, alpha: f32 },
-    UpdateLaser(LaserVisual),
+    UpdateLaser { hand: Hand, visual: LaserVisual },
     SetHighPriorityActionSet { active: bool },
-    SwitchMonitor { index: usize },
-    SetKeyboardLayout(KeyboardLayoutKind),
+    AttachWindowMonitor { window_id: WindowId, monitor_idx: usize, fps: u32 },
+    DetachWindow { window_id: WindowId },
+    SetWindowFps { window_id: WindowId, fps: u32 },
+    SetKeyboardLayout { kind: KeyboardLayoutKind, size: KeyboardSize },
     RedrawKeyboardKey { key_idx: u8, state: KeyVisualState },
+    RedrawKeyboardFull,
     RedrawWristUi,
-    RedrawDesktopBar,
+    RedrawWristMedia,
+    RedrawWristBattery,
+    RedrawWristToast,
+    RedrawDesktopBar(WindowId),
+    RedrawSettings,
+    SelectTheme { index: usize },
+    UnblockNotificationApp { index: usize },
+    MediaControl(MediaControlCmd),
     SaveConfigAsync,
+    CycleTheme,
+    TriggerHaptic { hand: Hand, kind: HapticKind },
+    DismissOsNotification { os_id: u32 },
 }
 ```
 
@@ -589,6 +603,68 @@ pub struct KeyDef {
 - 起動時および `keyboard.layout` 変更時に 1 回だけ `1024 × 384` ピクセルの BGRA8 ベース画像を CPU バッファ上にレンダリングし、D3D11 テクスチャ（`D3D11_USAGE_DEFAULT`）へ転送する。
 - ホバー・押下・Sticky 状態が変化したキーが発生した場合のみ、対象キーの矩形領域（`dirty_rect`）だけを `tiny-skia` で部分再描画し、`ID3D11DeviceContext::UpdateSubresource` の `D3D11_BOX` 指定で該当矩形のみ GPU テクスチャへアップロードし、`SetOverlayTexture` を呼び出す。定常フレームでキーボード状態に変化がなければ描画コストは完全にゼロとなる。
 
+### 6.5 専用設定パネル（`OverlayId::Settings`）および手首ウォッチ UI 刷新設計
+
+#### 設定パネル（`OverlayId::Settings`）テクスチャ・レイアウト仕様
+
+承認済み参考 HTML モック: `docs/mockups/settings_mockup.html`（設定パネル）/ `docs/mockups/wrist_mockup.html`（手首ウォッチ `512 × 424`）。確定寸法は以下のとおり（HTML を参照しなくてもピクセル単位で再現可能）。
+
+- **テクスチャサイズ**: `1024 × 728 px`（BGRA8 premultiplied alpha、`VR_OVERLAY_FLAG_IS_PREMULTIPLIED = true`）。
+  - **メインウィンドウ領域**: `x=0, y=0, w=1024, h=660`、角丸半径 `22px`、`panel_bg` + 上下ガラスシーングラデーション + `1px` ボーダー + 内側上下エッジハイライト（`backdrop-filter` ぼかし・ドロップシャドウなし）。
+  - **下部余白（透過・入力パススルー）**: `y=660..680`（ギャップ `20px`）。
+  - **下部フローティングオーナメント**: `y=680..728`（高さ `48px`、水平中央揃え）。
+    - `×` 閉じる丸ボタン: `38×38`（ヒット判定 `48×48` 確保）、`panel_bg` + `1px` ボーダー。
+    - 間隔 `14px`。
+    - グラブピルバー: 見た目幅 `148px` × 高さ `12px`（内部インジケーターバー `64×3px`、ヒット判定は高さ `48px`・幅 `176px` で掴みやすく確保）。ホバー時は幅・色を `accent` へ強調。
+- **2 ペイン構成（メインウィンドウ `1024 × 660` 内）**:
+  - **左サイドバー**: `w=224px`（`x=0..224`）、右端に `1px` 縦区切り線、背景 `surface_muted`。上部にヘッダー（`assets/logo/icon.svg` 由来の FeatherOverlay ベクターロゴ `28×28` + `FeatherOverlay` / 設定サブタイトル）、その下に `config.toml` と 1 対 1 の 7 カテゴリ行（高さ `44px`・角丸 `12px`・モノクロ細線アイコン `stroke-width ~1.7` + ラベル、アクティブ行は `accent` 12% 背景 + `accent` 26% 枠、右端ドットなし）。
+    1. `ui`（外観 / Appearance）
+    2. `display`（表示 / Display）
+    3. `input`（入力 / Input）
+    4. `keyboard`（キーボード / Keyboard）
+    5. `wrist`（手首 / Wrist）
+    6. `notifications`（通知 / Notifications）
+    7. `performance`（パフォーマンス / Performance）
+  - **右コンテンツペイン**: `w=800px`（`x=224..1024`）。
+    - 固定ヘッダー（カテゴリタイトル `21px Medium` のみ。見出し下の 1 行説明文なし、`1px` 下区切り線）。
+    - スクロール可能な Grouped Inset List（左右パディング `28px`、カード角丸 `14–16px`、背景 `surface_muted`・**外枠線なし（面の明るさ差のみ）**、行高さ `52px`、行間 `1px` ヘアライン区切り）。
+    - コントロール細部: スライダーつまみは白 `#FFFFFF`（+ 薄い暗色ヘアライン枠 `rgba(0,0,0,0.14)`、`paper` テーマでも視認性を確保）、セグメントコントロールは一体型 `surface_muted` コンテナ内に収める。
+    - 各カテゴリ末尾に「初期値に戻す（カテゴリ単位）」ボタン（`danger` カラーテキスト）。
+    - 右上「保存済み」バッジは**描画しない**（スライダー解放／確定時にサイレント自動保存）。
+- **空間配置・操作**:
+  - 初回表示時は HMD 正面 `1.2m`、横幅 `0.90m`（`width_meters = 0.90`）でスポーン。
+  - デスクトップ／キーボードと同様にグラブ移動およびスケーリングに対応（右下角に控えめなリサイズグリップ曲線 cues を描画）。
+- **ゼロアロケーション境界（Functional Core / Imperative Shell）**:
+  - `crates/domain/src/settings/` は `Copy` 値のみを保持（`visible`, `pose`, `width_meters`, `active_category`, `scroll_offset`, `hovered_item`, `active_slider`, `theme_count`, `blocked_apps_count`, `monitor_count`）。`domain::tick` 内でのヒープ確保は 0 回を維持。
+  - 動的文字列・色情報（`theme_names`, `theme_swatches: &[(name, panel_rgb, accent_rgb)]`, `blocked_apps`, 接続モニター解像度配列）はレンダリング専用の `SettingsSnapshot` として `ui-renderer` / `app` 側で受け渡し、`AppCommand::SelectTheme { index }` / `AppCommand::UnblockNotificationApp { index }` / `AppCommand::RedrawSettings` / `AppCommand::SaveConfigAsync` のインデックス駆動コマンドで連携。
+- **固有 UI コンポーネントと連動ルール**:
+  - **テーマピッカー**: `themes.toml` から動的生成。各カードに `ThemeSpec.panel_bg` RGB と `ThemeSpec.accent` RGB の 2 トーン円形スウォッチ（`28×28`、1px 枠）を自動描画。アクティブタイルは `accent` 12% 背景＋枠で示し右端ドットは置かない。カード内左右 `20px` パディング（`SETTINGS_CARD_INNER_X = 272`, `SETTINGS_CARD_INNER_WIDTH = 704`）を他設定行と統一。画像アセット不要でカスタムテーマを追加可能。
+  - **`reduce_transparency` と `panel_opacity`**: `reduce_transparency == true` のとき実効アルファが `REDUCE_TRANSPARENCY_MIN_ALPHA (224)` 以上にクランプされるため、`panel_opacity` 行を半透明グレーアウトして操作無効化し、グループフッターに理由を表示。
+  - **初期モニター（`display.initial_monitor`）**: 接続モニター（`1..=8`, `MAX_MONITORS = 8`）を折り返しタイルグリッドで配置（1〜3 台: 3 列、4〜8 台: 4 列 × 2 行、横スクロールなし、カード内左右 `20px` パディング統一）。各タイルに番号・解像度・プライマリドットを表示。
+  - **キーボードリピート**: `repeat_enabled == false` のときは `repeat_delay_ms` と `repeat_interval_ms` をグレーアウト無効化。`repeat_interval_ms` は ms と秒間回数（例：`50ms（20回/秒）` / `50 ms (20/s)`）を併記。
+  - **UI 除外項目（手首オフセット／回転・`wrist.enabled`）**: `wrist.offset_{x,y,z}`・`wrist.rotation_{x,y,z}_deg`・`wrist.enabled` は UI に露出しない（`wrist.enabled` を OFF にすると歯車ボタンが消え VR 内から復帰できなくなるため。`config.toml` では変更可能で、保存時は既存値を維持しカテゴリ初期化時のみデフォルトへリセット）。
+  - **ブロック済み通知アプリ（`[notifications].blocked_apps`）**: 一覧表示と `×` 解除のみ（新規追加は通知カードのブロック導線から行う）。
+  - **相互依存不変条件の自動クランプ（`domain::settings::clamp`）**:
+    - `trigger_release_threshold <= trigger_press_threshold - 0.05`（どちらのスライダーを動かしても反対側を自動クランプ。UI スライダー範囲は操作不能防止のため `press: 0.50..=0.90`, `release: 0.10..=0.85` に制限する一方、`config.toml` / `AppConfig::validate()` は引き続き `press: 0.50..=0.99`, `release: 0.10..=0.94` を許容し、パネルを開いただけや無関係設定の変更では `> 0.90` の値を書き換えない）
+    - `grab_min_distance < grab_max_distance`（最低 `0.1m` 差を確保、または反対側を自動クランプ）
+    - `wrist.hide_angle_deg >= wrist.show_angle_deg + 5.0`
+- **フォントサブセット更新**:
+  - `assets/fonts/IBMPlexSansJP-{Regular,Medium}.ttf` はサブセットフォントのため、`assets/locales/{ja,en}.json` に設定画面文言を追加した後、`scripts/subset_fonts.py` で再生成する。
+
+#### 手首ウォッチ UI 刷新（`512 × 424`）仕様
+
+- **テクスチャサイズ**: `512 × 544` → **`512 × 424 px`**（面積 -22.1%）。
+  - 上部時計プレート: `x=0, y=0, w=512, h=300`（角丸 `28px`、現行高さを維持）。
+  - ギャップ: `y=300..320`（`20px`、透明・入力パススルー）。
+  - 下部ドック: `x=0, y=320, w=512, h=104`（角丸 `52px`、ピル型）。
+  - 旧下部 `120px` の未使用透明領域（`y=424..544`）を削除。
+- **細部調整（改訂版）**:
+  1. 下部透明余白 `120px` をカットし `is_wrist_opaque_uv` / `hit_test_wrist` から `WristView::QuickSettings` 分岐を廃止。
+  2. `Sora-Light` `92px` 数字と `73.6px` コロン `:` について、コロンを約 `7px` 上方向へ光学補正しつつ**水平中心を `x = 256.0` に固定**（`hh` は `colon_x - 3.0 - w_hh`、`mm` は `colon_x + w_colon + 3.0`）。分が変わっても `hh` と `:` が横に動かない。
+  3. 左上日付の配置を `x=28, top=24`（`22px`）へ調整し角丸との余白バランスを改善。
+  4. 右下バッテリー表示は充電時も縮小せず **`18px` 統一**。左側の丸ドットを廃止（`--%` フォールバック時もなし）し、残量警告色（`<20%`: `palette.danger`、`<50%`: `palette.warning`、通常・充電時: `palette.text_primary`、不明 `--%`: `palette.text_secondary`）を `%` 文字自体に付与。充電時は `15px` 雷アイコン（`palette.charging`）を `%` の左 `4px` に配置。通常時は枠・背景なしのボーダーレス表示で、ホバー時（`surface_hover`）およびバッテリー詳細サテライト展開時（`accent` 20%）のみカプセル背景でハイライト。
+  5. ドック（6 ボタン、うち `ToggleSettings` を含む 4 種がアクティブ状態を持つ）は下部ドットを廃止し、アイコン・塗り・ホバーをドックの上下中央（`cy = fy + fh * 0.5 = 372.0`）へ配置。起動中／展開中は背後にホバーと同じ円（半径 `28px`）を**テーマ `accent` 色・不透明度 14%** で塗りつぶし、アイコンは `accent` 色を維持。アクティブ上にホバー／押下したときは、`surface_hover` / `surface_pressed` を 14% 塗りの上に重ねて明確に見分けられるようにする。
+
 ## 7. メインループ・ライフサイクル・`config.toml`・ホットリロード設計
 
 ### 7.1 スレッドトポロジー
@@ -633,10 +709,18 @@ loop {
 ### 7.4 `config.toml` 完全スキーマ定義とバリデーション規則
 
 ```toml
+[ui]
+theme = "charcoal"               # themes.toml 登録テーマ名（動的列挙）
+language = "ja"                  # "ja" | "en"
+panel_opacity = 1.0              # パネル背景不透明度 [0.3 ..= 1.0]
+reduce_transparency = false      # true で実効アルファ >= 224 (約88%) にクランプ
+border_strength = 1.0            # ボーダー強度 [0.0 ..= 2.0]
+
 [display]
 initial_monitor = 0              # 0 = プライマリモニター (usize, 範囲外は 0 にフォールバック)
-diagonal_meters = 1.38           # 対角サイズ (m) [0.3 ..= 5.0] (16:9 で横幅約 1.2m 相当)
+diagonal_meters = 1.38           # 対角サイズ (m) [0.2 ..= 10.0] (16:9 で横幅約 1.2m 相当)
 opacity = 1.0                    # 透明度 [0.1 ..= 1.0]
+show_laser_beam = false          # レーザー光線常時表示
 
 [performance]
 input_fps = 90                   # 入力・姿勢ポーリング周波数 [30 ..= 240]
@@ -645,33 +729,52 @@ idle_fps = 15                    # 非表示時スロットリング周波数 [5
 
 [input]
 trigger_press_threshold = 0.80   # クリック押下閾値 [0.5 ..= 0.99]
-trigger_release_threshold = 0.60 # クリック解放閾値 [0.1 ..= press - 0.05]
+trigger_release_threshold = 0.60 # クリック解放閾値 [0.1 ..= min(0.94, press - 0.05)]
 double_click_window_ms = 300     # ダブルクリック安定化制限時間 [50 ..= 800]
 double_click_snap_radius_px = 12 # ダブルクリック同一座標スナップ半径 [0 ..= 50]
 scroll_sensitivity = 1.0         # スクロール感度 [0.1 ..= 10.0]
 stick_deadzone = 0.15            # サムスティックデッドゾーン [0.05 ..= 0.5]
 grab_depth_speed = 1.2           # グラブ中奥行き調整速度 (m/s) [0.2 ..= 5.0]
+grab_scale_speed = 2.0           # グラブ中スケール調整速度 [0.5 ..= 5.0]
 grab_min_distance = 0.3          # 最短配置距離 (m) [0.2 ..= 1.0]
-grab_max_distance = 4.0          # 最長配置距離 (m) [1.0 ..= 10.0]
+grab_max_distance = 4.0          # 最長配置距離 (m) [1.0 ..= 10.0] (< min 不可)
+grab_smoothing = 0.65            # グラブ手ぶれ補正 [0.0 ..= 0.95]
+pointer_smoothing = 0.70         # ポインター手ぶれ補正 [0.0 ..= 0.95]
+haptics_enabled = true           # ハプティクス有効化
+haptics_intensity = 0.60         # ハプティクス強度 [0.0 ..= 1.0]
+block_vr_input = false           # VR 入力ブロックトグル
+radial_hold_ms = 280             # ラジアルメニュー長押し時間 (ms) [100 ..= 1000]
+radial_deadzone_px = 56          # ラジアルメニューデッドゾーン (px) [20 ..= 120]
 
 [keyboard]
 layout = "jis"                   # "jis" | "us"
-width_meters = 0.8               # キーボード横幅 [0.3 ..= 2.0]
+size = "compact"                 # "minimum" | "compact" | "full-size"
+width_meters = 0.8               # キーボード横幅 [0.2 ..= 3.0]
 tilt_degrees = 25.0              # チルト角度 [0.0 ..= 60.0]
+haptics_intensity = 0.60         # キーボード打鍵ハプティクス強度 [0.0 ..= 1.0]
+repeat_enabled = true            # 長押しキーリピート有効化
+repeat_delay_ms = 400            # リピート開始遅延 (ms) [100 ..= 2000]
+repeat_interval_ms = 50          # リピート間隔 (ms) [20 ..= 500]
 
 [wrist]
 enabled = true                   # 手首ウォッチ UI 有効化
 hand = "left"                    # "left" | "right" (ウォッチ装着腕)
-width_meters = 0.12              # 手首オーバーレイ横幅 (m) [0.06 ..= 0.25]
-offset_x = 0.0                   # コントローラーローカル X オフセット (m)
-offset_y = 0.04                  # コントローラーローカル Y オフセット (m)
-offset_z = -0.08                 # コントローラーローカル Z オフセット (m)
-rotation_x_deg = 30.0            # ローカル X 軸傾斜角度
-rotation_y_deg = 0.0             # ローカル Y 軸傾斜角度
-rotation_z_deg = 0.0             # ローカル Z 軸傾斜角度
+width_meters = 0.12              # 手首オーバーレイ横幅 (m) [0.05 ..= 0.40]
+offset_x = 0.0                   # [設定UI非表示・保存時維持] ローカル X オフセット (m) [-1.0 ..= 1.0]
+offset_y = 0.04                  # [設定UI非表示・保存時維持] ローカル Y オフセット (m) [-1.0 ..= 1.0]
+offset_z = 0.06                  # [設定UI非表示・保存時維持] ローカル Z オフセット (m) [-1.0 ..= 1.0]
+rotation_x_deg = -80.0           # [設定UI非表示・保存時維持] ローカル X 軸傾斜角度 [-180.0 ..= 180.0]
+rotation_y_deg = 0.0             # [設定UI非表示・保存時維持] ローカル Y 軸傾斜角度 [-180.0 ..= 180.0]
+rotation_z_deg = 0.0             # [設定UI非表示・保存時維持] ローカル Z 軸傾斜角度 [-180.0 ..= 180.0]
 show_angle_deg = 50.0            # 視線表示開始角度閾値 (deg) [20.0 ..= 80.0]
 hide_angle_deg = 65.0            # 視線非表示化角度閾値 (deg) [show_angle + 5.0 ..= 90.0]
 battery_poll_sec = 15            # バッテリー残量・充電状態ポーリング周期 (秒) [5 ..= 60]
+media_player_visible = false     # メディアプレイヤーサテライト表示
+
+[notifications]
+enabled = true                   # Windows 通知転送有効化
+haptics_intensity = 0.60         # 通知ハプティクス強度 [0.0 ..= 1.0]
+blocked_apps = []                # ブロック済みアプリ識別子一覧 (AppConfig外・atomic_write_config_with_blockedで保持)
 
 # --- Phase 2: P2P 画面共有設定 ---
 [p2p]

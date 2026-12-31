@@ -35,6 +35,7 @@ impl UiBridge {
         self.keyboard_tex_dims = (0, 0);
         self.keyboard_delayed_releases.drain_all();
         self.wrist_texture = None;
+        self.release_settings_texture();
         for slot in &mut self.desktop_bar_textures {
             *slot = None;
         }

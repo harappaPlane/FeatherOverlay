@@ -2,17 +2,16 @@ use crate::common::bar_sim::{bar_sample, click_bar, px_rect_center_uv, settings_
 use crate::common::hand_switch_support::{
     bar_dragging, bar_state, grabbing, no_wrist_cfg, setup, step, step_r, wrist_setup,
 };
-use crate::common::{aim_at_wrist_uv, ray_aimed_at_desktop as aim, tap_wrist_button};
+use crate::common::{
+    aim_at_wrist_uv, ray_aimed_at_desktop as aim, ray_missing_all, tap_wrist_button, wrist_frame,
+};
 use domain::DesktopBarAction::ToggleSettings as TS;
 use domain::Hand::Right;
 use domain::InteractionMode::{Grabbing, Idle};
 use domain::OverlayId::{Desktop, Wrist};
-use domain::WristButtonAction::{AdjustDiagonal, ToggleQuickSettings};
-use domain::WristView::QuickSettings;
-use domain::wrist::{hit_test_wrist, wrist_world_transform};
-use domain::{
-    AppCommand, AppConfig, AppState, CommandBuffer, OPACITY_SLIDER_HIT_PX, QUICK_SETTINGS_BUTTONS,
-};
+use domain::WristButtonAction::ToggleSettings;
+use domain::wrist::wrist_world_transform;
+use domain::{AppCommand, AppConfig, AppState, CommandBuffer, OPACITY_SLIDER_HIT_PX};
 use glam::Vec2;
 
 fn setup_busy_bar_press() -> (AppConfig, AppState, CommandBuffer) {
@@ -95,33 +94,23 @@ fn unsampled_release_and_disable_exit_wrist_grab_with_save() {
 }
 
 #[test]
-fn quick_settings_minus_button_returns_negative_action_and_decreases_diagonal() {
-    let minus = QUICK_SETTINGS_BUTTONS
-        .iter()
-        .find(|b| b.action == AdjustDiagonal(-1))
-        .expect("minus button");
-    let minus_uv = Vec2::new(
-        (minus.u_min + minus.u_max) * 0.5,
-        (minus.v_min + minus.v_max) * 0.5,
-    );
-    let hit = hit_test_wrist(minus_uv, QuickSettings);
-    assert_eq!(hit, Some(AdjustDiagonal(-1)));
-
+fn wrist_settings_gear_tap_opens_panel_without_os_input() {
     let (cfg, mut s, mut cmds, left) = wrist_setup();
     let mut t = 100_u64;
-    tap_wrist_button(&mut s, &cfg, left, ToggleQuickSettings, &mut t, &mut cmds);
-    assert_eq!(s.wrist.view, QuickSettings);
-    let before = s.effective_config().display.diagonal_meters;
-    let world = wrist_world_transform(left.pose, &cfg.wrist);
-    let mut press = aim_at_wrist_uv(world, &cfg, minus_uv);
-    for trig in [0.9_f32, 0.0] {
-        press.trigger_value = trig;
-        t += 20;
-        step(&mut s, &cfg, &mut cmds, t, left, press);
-    }
-    let after = s.effective_config().display.diagonal_meters;
-    assert!(after < before, "before={before} after={after}");
-    assert!(cmds.contains(&AppCommand::SaveConfigAsync));
+    let mut recorded = tap_wrist_button(&mut s, &cfg, left, ToggleSettings, &mut t, &mut cmds);
+    t += 11;
+    s.tick(&wrist_frame(t, left, ray_missing_all()), &cfg, &mut cmds);
+    recorded.extend_from_slice(&cmds);
+    assert!(s.settings.visible && s.is_settings_panel_visible());
+    assert!(recorded.contains(&AppCommand::RedrawSettings));
+    assert!(recorded.contains(&AppCommand::SetOverlayVisible {
+        target: domain::OverlayId::Settings,
+        visible: true,
+    }));
+    assert!(!recorded.iter().any(|c| matches!(
+        c,
+        AppCommand::MoveMouseAbs { .. } | AppCommand::MouseButton { .. }
+    )));
 }
 
 #[test]

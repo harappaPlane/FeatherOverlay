@@ -96,6 +96,12 @@ pub enum AppCommand {
     TriggerHaptic { hand: Hand, kind: HapticKind },
     /// Dismisses a Windows OS notification by its listener id.
     DismissOsNotification { os_id: u32 },
+    /// Requests a full redraw of the floating settings panel texture.
+    RedrawSettings,
+    /// Selects a theme by index from the settings theme picker.
+    SelectTheme { index: usize },
+    /// Removes a blocked notification app entry by index.
+    UnblockNotificationApp { index: usize },
 }
 
 /// Pushes a haptic command when haptics are enabled with positive intensity.

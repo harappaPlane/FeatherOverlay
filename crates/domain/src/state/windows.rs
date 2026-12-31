@@ -177,12 +177,16 @@ impl AppState {
             if !matches!(
                 self.mode,
                 InteractionMode::Grabbing {
-                    target: OverlayId::Wrist,
+                    target: OverlayId::Wrist | OverlayId::Settings,
                     ..
-                }
+                } | InteractionMode::SettingsInteracting { .. }
             ) {
                 self.flush_keyboard_scale_save(out);
-                self.mode = InteractionMode::Hidden;
+                self.mode = if self.settings.visible {
+                    InteractionMode::Idle
+                } else {
+                    InteractionMode::Hidden
+                };
                 self.high_priority_hands = [false; 2];
             }
         } else if self.keyboard_visible {

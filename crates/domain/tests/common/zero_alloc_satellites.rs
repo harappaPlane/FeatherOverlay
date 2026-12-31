@@ -1,7 +1,7 @@
 use domain::{
     AppCommand::{RedrawWristBattery, RedrawWristMedia, SetOverlayVisible},
     AppConfig, AppState, CommandBuffer, ControllerSample, OverlayId, WallClockKey,
-    WristButtonAction, WristView,
+    WristButtonAction,
 };
 
 use super::ray_missing_all;
@@ -30,7 +30,7 @@ pub(super) fn run_battery_and_media(
         cfg,
         cmds,
         &rig,
-        (WristButtonAction::ToggleBatteryDetail, WristView::Home),
+        WristButtonAction::ToggleBatteryDetail,
         now_ms,
     );
     assert!(state.wrist.battery_open);
@@ -60,7 +60,7 @@ pub(super) fn run_battery_and_media(
         cfg,
         cmds,
         &rig,
-        (WristButtonAction::ToggleBatteryDetail, WristView::Home),
+        WristButtonAction::ToggleBatteryDetail,
         now_ms,
     );
     assert!(!state.wrist.battery_open);
@@ -90,7 +90,7 @@ pub(super) fn run_battery_and_media(
         cfg,
         cmds,
         &rig,
-        (WristButtonAction::ToggleMediaPlayer, WristView::Home),
+        WristButtonAction::ToggleMediaPlayer,
         now_ms,
     ));
     assert!(state.config.wrist.media_player_visible && state.wrist.media_open);
@@ -122,7 +122,7 @@ pub(super) fn run_battery_and_media(
         cfg,
         cmds,
         &rig,
-        (WristButtonAction::ToggleMediaPlayer, WristView::Home),
+        WristButtonAction::ToggleMediaPlayer,
         now_ms,
     ));
     assert!(!state.config.wrist.media_player_visible && !state.wrist.media_open);

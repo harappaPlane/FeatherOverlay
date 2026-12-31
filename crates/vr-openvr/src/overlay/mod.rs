@@ -25,7 +25,7 @@ pub use lifecycle::{
     content_overlay_ids, is_premultiplied_overlay, overlay_slot_index,
 };
 
-/// Manages the lifecycle, transforms, visibility, and textures of up to 25 flat OpenVR overlays.
+/// Manages the lifecycle, transforms, visibility, and textures of up to 26 flat OpenVR overlays.
 ///
 /// Holds an [`Arc<VrContext>`] so [`OverlayManager::drop`] always destroys all overlays
 /// before [`VrContext::drop`] invokes `VR_ShutdownInternal` and unloads `openvr_api.dll`.
@@ -125,8 +125,9 @@ impl OverlayManager {
         unsafe { clear_overlay_texture(self.ctx.overlay_fn(), handle) }
     }
 
-    /// Clears bound textures on all 21 content overlays (`Desktop(0..8)`, `DesktopBar(0..8)`,
-    /// `Keyboard`, `Wrist`, `WristMedia`, `WristBattery`, `WristToast`) for safe shutdown or reset.
+    /// Clears bound textures on all 22 content overlays (`Desktop(0..8)`, `DesktopBar(0..8)`,
+    /// `Keyboard`, `Wrist`, `WristMedia`, `WristBattery`, `WristToast`, `Settings`) for safe
+    /// shutdown or reset.
     pub fn clear_all_textures(&self) -> VrResult<()> {
         let mut first_err = None;
         for id in content_overlay_ids() {

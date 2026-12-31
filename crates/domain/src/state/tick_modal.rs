@@ -18,6 +18,11 @@ impl AppState {
                 hand,
                 dragging_opacity: true,
                 ..
+            }
+            | InteractionMode::SettingsInteracting {
+                hand,
+                dragging_slider: Some(_),
+                ..
             } => Some(hand),
             _ => None,
         }
@@ -40,6 +45,14 @@ impl AppState {
             (bar_drag::step_active_opacity_drag(self, input, out), false)
         } else if matches!(self.mode, InteractionMode::MonitorRadial { .. }) {
             (bar_radial::step_monitor_radial(self, input, out), false)
+        } else if matches!(
+            self.mode,
+            InteractionMode::SettingsInteracting {
+                dragging_slider: Some(_),
+                ..
+            }
+        ) {
+            (self.step_active_settings_slider(input, out), false)
         } else {
             wrist_drag_scroll::step_active_scroll_drag(self, input, out)
         }
@@ -66,7 +79,7 @@ impl AppState {
                 }
             }
         }
-        if self.is_desktop_visible() {
+        if self.is_desktop_visible() || self.settings.visible {
             let _ = self.try_start_overlay_grab(input, out);
         }
         false

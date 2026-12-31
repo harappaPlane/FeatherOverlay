@@ -10,7 +10,7 @@ use domain::{
     AppCommand, AppState, BAR_POPOVER_CARD_PX, ControllerSample, DESKTOP_BAR_ASPECT_RATIO,
     DESKTOP_BAR_TEX_HEIGHT, DESKTOP_BAR_TEX_WIDTH, DESKTOP_BAR_WIDTH_METERS, DesktopBarAction,
     DesktopBarPopover, HapticKind, InteractionMode, MAX_DESKTOP_WINDOWS, OverlayId, WindowId,
-    WristButtonAction, WristView, desktop_bar_relative_pose, new_command_buffer,
+    WristButtonAction, desktop_bar_relative_pose, new_command_buffer,
 };
 use glam::{Affine3A, Vec2, Vec3};
 
@@ -146,12 +146,7 @@ fn add_window_hover_haptic_suppressed_at_max_limit_and_keyboard_syncs_after_gath
 
     t += 11;
     state.tick(&wrist_frame(t, left, ray_missing_all()), &cfg, &mut cmds);
-    let add_ray = aim_at_wrist_button(
-        wrist_world,
-        &cfg,
-        WristButtonAction::AddWindow,
-        WristView::Home,
-    );
+    let add_ray = aim_at_wrist_button(wrist_world, &cfg, WristButtonAction::AddWindow);
     t += 11;
     state.tick(&wrist_frame(t, left, add_ray), &cfg, &mut cmds);
     assert_eq!(state.wrist.hovered_btn, None);

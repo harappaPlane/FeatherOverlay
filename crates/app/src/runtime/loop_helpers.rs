@@ -29,10 +29,15 @@ pub(super) fn sync_theme_if_changed(
         state.wrist.battery_dirty = true;
         state.wrist.toast_dirty = true;
         res.executor.sync_keyboard_modifiers_for_state(state);
-        res.executor
-            .redraw_keyboard_for_theme(res.capture_hub.d3d(), &res.overlays);
+        if state.keyboard_visible {
+            res.executor
+                .redraw_keyboard_for_theme(res.capture_hub.d3d(), &res.overlays);
+        }
         res.executor
             .redraw_all_desktop_bars(res.capture_hub.d3d(), &res.overlays, state);
+        if state.settings.visible {
+            state.settings.dirty = true;
+        }
     }
 }
 
@@ -45,7 +50,7 @@ pub(super) fn sleep_for_remaining(
     let active = is_active_loop_mode(
         state.visible_window_count(),
         state.keyboard_visible,
-        state.wrist.visible,
+        state.wrist.visible || state.settings.visible,
     );
     let target_interval = target_frame_interval(active, perf);
     let remaining = target_interval.saturating_sub(tick_start.elapsed());
@@ -170,6 +175,7 @@ pub(super) fn poll_monitors_and_recover(
                 state.wrist.media_dirty = true;
                 state.wrist.battery_dirty = true;
                 state.wrist.toast_dirty = true;
+                state.settings.dirty = true;
                 recovery::mark_all_bars_dirty(state);
             }
             Err(err) if ui_rebuild_backoff.record_failure(now_ms) => {
@@ -179,6 +185,20 @@ pub(super) fn poll_monitors_and_recover(
                 // Backoff suppresses repeated failures until the next retry window.
             }
         }
+    } else if state.settings.visible
+        && res.executor.settings_needs_retry()
+        && ui_rebuild_backoff.should_attempt(now_ms)
+    {
+        state.settings.dirty = true;
+        if ui_rebuild_backoff.record_failure(now_ms) {
+            log::warn!("[overlay] settings texture/upload failed; retrying");
+        }
+        active = true;
+    }
+    if !res.executor.needs_ui_texture_rebuild()
+        && (!state.settings.visible || !res.executor.settings_needs_retry())
+    {
+        ui_rebuild_backoff.reset();
     }
     active
 }

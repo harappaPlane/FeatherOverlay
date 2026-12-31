@@ -36,8 +36,8 @@ pub(super) fn draw_clock(
         FontRole::UiRegular,
         22.0,
         date_text,
-        32.0,
-        36.0,
+        28.0,
+        42.0,
         date_color,
         None,
     );
@@ -45,10 +45,12 @@ pub(super) fn draw_clock(
     let (hh, mm) = text::format_hhmm(snap.clock);
     let digits_px = 92.0;
     let colon_px = 73.6;
+    let colon_margin = 3.0;
     let w_hh = fonts.measure_text(FontRole::ClockLight, digits_px, hh.as_str());
     let w_colon = fonts.measure_text(FontRole::ClockLight, colon_px, ":");
-    let w_mm = fonts.measure_text(FontRole::ClockLight, digits_px, mm.as_str());
-    let x0 = 256.0 - (w_hh + w_colon + w_mm) * 0.5;
+    let colon_x = 256.0 - w_colon * 0.5;
+    let hh_x = colon_x - colon_margin - w_hh;
+    let mm_x = colon_x + w_colon + colon_margin;
     let baseline = 178.0;
     let primary = palette.text_primary;
     let shadow = Some(palette.text_shadow);
@@ -57,7 +59,7 @@ pub(super) fn draw_clock(
         FontRole::ClockLight,
         digits_px,
         hh.as_str(),
-        x0,
+        hh_x,
         baseline,
         primary,
         shadow,
@@ -67,8 +69,8 @@ pub(super) fn draw_clock(
         FontRole::ClockLight,
         colon_px,
         ":",
-        x0 + w_hh,
-        baseline,
+        colon_x,
+        baseline - 7.0,
         text::with_alpha(primary, 0.6),
         shadow,
     );
@@ -77,7 +79,7 @@ pub(super) fn draw_clock(
         FontRole::ClockLight,
         digits_px,
         mm.as_str(),
-        x0 + w_hh + w_colon,
+        mm_x,
         baseline,
         primary,
         shadow,
@@ -101,62 +103,47 @@ pub(super) fn draw_hmd_battery(
         } else if hovered {
             palette.surface_hover
         } else {
-            text::with_alpha(palette.accent, 0.22)
+            text::with_alpha(palette.accent, 0.20)
         };
         surface.draw_pill(RectF::new(fx, fy, fw, fh), fill);
     }
     let bat = snap.batteries[0];
     if !bat.present {
         if snap.batteries[1..].iter().any(|b| b.present) {
-            surface.draw_circle(fx + 16.0, fy + 30.0, 6.0, palette.text_secondary);
+            let label = "--%";
+            let text_w = fonts.measure_text(FontRole::UiRegular, 18.0, label);
+            let text_x = fx + fw - 12.0 - text_w;
             surface.draw_text(
                 fonts,
                 FontRole::UiRegular,
                 18.0,
-                "--%",
-                fx + 30.0,
-                fy + 37.0,
+                label,
+                text_x,
+                fy + 34.5,
                 palette.text_secondary,
                 None,
             );
         }
         return;
     }
-    let color = text::battery_color(bat, palette);
     let pct = domain::normalize_battery(bat).1;
     let mut buf = StackStr::<8>::new();
     let pct_text = text::format_percent(pct, &mut buf);
+    let text_w = fonts.measure_text(FontRole::UiRegular, 18.0, pct_text);
+    let text_x = fx + fw - 12.0 - text_w;
+    let cy = fy + fh * 0.5;
     if bat.is_charging {
-        surface.draw_circle(fx + 12.0, fy + 30.0, 5.0, color);
-        surface.draw_icon(
-            IconId::Bolt,
-            fx + 19.0,
-            fy + 23.0,
-            14.0,
-            1.8,
-            palette.charging,
-        );
-        surface.draw_text(
-            fonts,
-            FontRole::UiRegular,
-            15.0,
-            pct_text,
-            fx + 34.0,
-            fy + 36.0,
-            palette.text_primary,
-            None,
-        );
-    } else {
-        surface.draw_circle(fx + 16.0, fy + 30.0, 6.0, color);
-        surface.draw_text(
-            fonts,
-            FontRole::UiRegular,
-            18.0,
-            pct_text,
-            fx + 30.0,
-            fy + 37.0,
-            palette.text_primary,
-            None,
-        );
+        let bolt_x = text_x - 4.0 - 15.0;
+        surface.draw_icon(IconId::Bolt, bolt_x, cy - 7.5, 15.0, 1.8, palette.charging);
     }
+    surface.draw_text(
+        fonts,
+        FontRole::UiRegular,
+        18.0,
+        pct_text,
+        text_x,
+        fy + 34.5,
+        text::battery_text_color(bat, palette),
+        None,
+    );
 }

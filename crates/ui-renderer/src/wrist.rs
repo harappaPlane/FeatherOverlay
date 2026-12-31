@@ -1,8 +1,7 @@
 use domain::{
-    AppState, DeviceBattery, Hand, KeyboardLayoutKind, KeyboardSize, MAX_TRACKED_DEVICES,
-    ThemeName, ThemePalette, WRIST_CARD_RADIUS_PX, WRIST_DOCK_PLATE_RECT,
-    WRIST_EXPANDED_PLATE_RECT, WRIST_TEX_HEIGHT, WRIST_TEX_WIDTH, WRIST_UPPER_PLATE_RECT,
-    WallClockKey, WristButtonAction, WristView,
+    AppState, DeviceBattery, MAX_TRACKED_DEVICES, ThemePalette, WRIST_CARD_RADIUS_PX,
+    WRIST_DOCK_PLATE_RECT, WRIST_TEX_HEIGHT, WRIST_TEX_WIDTH, WRIST_UPPER_PLATE_RECT, WallClockKey,
+    WristButtonAction,
 };
 
 use crate::{DirtyRect, FontCache, GlassSurface, RectF, RenderOutput};
@@ -10,7 +9,6 @@ use crate::{DirtyRect, FontCache, GlassSurface, RectF, RenderOutput};
 mod diff;
 mod home;
 pub(crate) mod text;
-mod views;
 
 fn rect_from_tuple((x, y, w, h): (u32, u32, u32, u32)) -> RectF {
     RectF::new(x as f32, y as f32, w as f32, h as f32)
@@ -20,7 +18,6 @@ fn rect_from_tuple((x, y, w, h): (u32, u32, u32, u32)) -> RectF {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct WristRenderSnapshot {
     pub clock: WallClockKey,
-    pub view: WristView,
     pub hovered: Option<WristButtonAction>,
     pub pressed: Option<WristButtonAction>,
     pub media_player_visible: bool,
@@ -29,13 +26,7 @@ pub struct WristRenderSnapshot {
     pub desktop_visible: bool,
     pub keyboard_visible: bool,
     pub can_add_window: bool,
-    pub theme_name: ThemeName,
-    pub reduce_transparency: bool,
-    pub diagonal_meters: f32,
-    pub keyboard_layout: KeyboardLayoutKind,
-    pub keyboard_size: KeyboardSize,
-    pub wrist_hand: Hand,
-    pub block_vr_input: bool,
+    pub settings_visible: bool,
     pub language: domain::Language,
 }
 
@@ -46,7 +37,6 @@ impl WristRenderSnapshot {
         let cfg = state.effective_config();
         Self {
             clock,
-            view: state.wrist.view,
             hovered: state.wrist.hovered_btn,
             pressed: state.wrist.pressed_btn,
             media_player_visible: state.wrist.media_open,
@@ -55,19 +45,13 @@ impl WristRenderSnapshot {
             desktop_visible: state.is_desktop_visible(),
             keyboard_visible: state.keyboard_visible,
             can_add_window: state.can_add_window(),
-            theme_name: cfg.ui.theme,
-            reduce_transparency: cfg.ui.reduce_transparency,
-            diagonal_meters: cfg.display.diagonal_meters,
-            keyboard_layout: cfg.keyboard.layout,
-            keyboard_size: cfg.keyboard.size,
-            wrist_hand: cfg.wrist.hand,
-            block_vr_input: cfg.input.block_vr_input,
+            settings_visible: state.settings.visible,
             language: cfg.ui.language,
         }
     }
 }
 
-/// Offscreen `tiny-skia` renderer for the wrist watch overlay (`512 x 544`).
+/// Offscreen `tiny-skia` renderer for the wrist watch overlay (`512 x 424`).
 pub struct WristRenderer {
     surface: GlassSurface,
     last_snapshot: Option<WristRenderSnapshot>,
@@ -82,11 +66,11 @@ impl Default for WristRenderer {
 }
 
 impl WristRenderer {
-    /// Creates a new `512 x 544` glass surface renderer.
+    /// Creates a new `512 x 424` glass surface renderer.
     #[must_use]
     pub fn new() -> Self {
         let surface = GlassSurface::new(WRIST_TEX_WIDTH, WRIST_TEX_HEIGHT)
-            .expect("512x544 wrist surface dimensions are valid");
+            .expect("512x424 wrist surface dimensions are valid");
         Self {
             surface,
             last_snapshot: None,
@@ -122,12 +106,9 @@ impl WristRenderer {
     ) -> RenderOutput<'_> {
         let full = self.last_snapshot.is_none()
             || self.last_palette != Some(*palette)
-            || self.last_snapshot.is_some_and(|prev| {
-                prev.view != snap.view
-                    || prev.theme_name != snap.theme_name
-                    || prev.reduce_transparency != snap.reduce_transparency
-                    || prev.language != snap.language
-            });
+            || self
+                .last_snapshot
+                .is_some_and(|prev| prev.language != snap.language);
         if !full && let Some(prev) = self.last_snapshot {
             let dirty = diff::apply_partial(&mut self.surface, &prev, snap, palette, fonts);
             self.last_snapshot = Some(*snap);
@@ -152,33 +133,14 @@ impl WristRenderer {
         fonts: &mut FontCache,
     ) {
         self.surface.clear_base();
-        match snap.view {
-            WristView::Home => {
-                self.surface.draw_base_glass_panel(
-                    rect_from_tuple(WRIST_UPPER_PLATE_RECT),
-                    WRIST_CARD_RADIUS_PX,
-                    palette,
-                );
-                self.surface.draw_base_glass_panel(
-                    rect_from_tuple(WRIST_DOCK_PLATE_RECT),
-                    52.0,
-                    palette,
-                );
-            }
-            WristView::QuickSettings => {
-                self.surface.draw_base_glass_panel(
-                    rect_from_tuple(WRIST_EXPANDED_PLATE_RECT),
-                    WRIST_CARD_RADIUS_PX,
-                    palette,
-                );
-            }
-        }
+        self.surface.draw_base_glass_panel(
+            rect_from_tuple(WRIST_UPPER_PLATE_RECT),
+            WRIST_CARD_RADIUS_PX,
+            palette,
+        );
+        self.surface
+            .draw_base_glass_panel(rect_from_tuple(WRIST_DOCK_PLATE_RECT), 52.0, palette);
         self.surface.reset_work_from_base();
-        match snap.view {
-            WristView::Home => home::draw_home(&mut self.surface, snap, palette, fonts),
-            WristView::QuickSettings => {
-                views::draw_quick_settings(&mut self.surface, snap, palette, fonts);
-            }
-        }
+        home::draw_home(&mut self.surface, snap, palette, fonts);
     }
 }

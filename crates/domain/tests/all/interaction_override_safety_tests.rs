@@ -1,7 +1,7 @@
 use crate::common;
 
 use common::{
-    aim_at_keyboard_key, aim_at_wrist_uv, frame, ray_aimed_at_desktop as aim,
+    aim_at_keyboard_key, aim_at_wrist_button, frame, ray_aimed_at_desktop as aim,
     ray_missing_all as miss, single_monitor, tap_wrist_button as tap, wrist_cfg_zero_offset,
     wrist_frame, wrist_left_facing_hmd,
 };
@@ -10,10 +10,10 @@ use domain::InteractionMode::{ClickingOrDragging, Grabbing, WristInteracting};
 use domain::KeyboardLayoutKind::Jis;
 use domain::MouseBtn::Left;
 use domain::OverlayId::{Desktop, Keyboard};
-use domain::WristButtonAction::{CycleKeyboardSize, ToggleQuickSettings, ToggleWristHand};
+use domain::WristButtonAction::{ToggleBatteryDetail, ToggleSettings};
 use domain::{
-    AppConfig, AppState, CommandBuffer, ControllerSample, Hand, MonitorLayout,
-    QUICK_SETTINGS_BUTTONS, WristView, new_command_buffer, wrist::wrist_world_transform,
+    AppConfig, AppState, CommandBuffer, ControllerSample, MonitorLayout, new_command_buffer,
+    wrist::wrist_world_transform,
 };
 use glam::Vec2;
 
@@ -56,24 +56,26 @@ fn wrist_actions_and_grab_override_safety_regressions() {
     let mut t = 100_u64;
     state.tick(&wrist_frame(t, left, miss()), &cfg, &mut cmds);
     assert!(state.wrist.visible);
-    let settings = ToggleQuickSettings;
+    let settings = ToggleSettings;
     tap(&mut state, &cfg, left, settings, &mut t, &mut cmds);
-    assert!(state.wrist.view == WristView::QuickSettings && state.wrist.pressed_btn.is_none());
-    let size_btn = QUICK_SETTINGS_BUTTONS
-        .iter()
-        .find(|b| b.action == CycleKeyboardSize)
-        .expect("cycle keyboard size button");
-    let center = Vec2::new(
-        (size_btn.u_min + size_btn.u_max) * 0.5,
-        (size_btn.v_min + size_btn.v_max) * 0.5,
-    );
+    assert!(state.settings.visible && state.wrist.pressed_btn.is_none());
+    assert!(!matches!(
+        state.mode,
+        WristInteracting {
+            pressed_btn: Some(_),
+            ..
+        }
+    ));
     let wrist_world = wrist_world_transform(left.pose, &cfg.wrist);
     t += 20;
-    let hover = aim_at_wrist_uv(wrist_world, &cfg, center);
+    let hover = aim_at_wrist_button(wrist_world, &cfg, ToggleBatteryDetail);
     state.tick(&wrist_frame(t, left, hover), &cfg, &mut cmds);
-    assert_eq!(state.wrist.hovered_btn, Some(CycleKeyboardSize));
-    tap(&mut state, &cfg, left, ToggleWristHand, &mut t, &mut cmds);
-    assert_eq!(state.config.wrist.hand, Hand::Right);
+    assert_eq!(state.wrist.hovered_btn, Some(ToggleBatteryDetail));
+    let mut disabled = cfg;
+    disabled.wrist.enabled = false;
+    t += 11;
+    state.tick(&wrist_frame(t, left, hover), &disabled, &mut cmds);
+    assert!(!state.wrist.visible);
     assert!(!matches!(state.mode, WristInteracting { .. }));
     assert!(state.wrist.hovered_btn.is_none() && state.wrist.pressed_btn.is_none());
 

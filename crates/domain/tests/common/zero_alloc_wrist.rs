@@ -1,7 +1,6 @@
 use domain::{
     AppCommand::{RedrawWristUi, SaveConfigAsync},
     AppConfig, AppState, CommandBuffer, ControllerSample, WallClockKey, WristButtonAction,
-    WristView,
 };
 
 use super::aim_at_wrist_button;
@@ -21,13 +20,12 @@ pub(super) fn tap_at(
     cfg: &AppConfig,
     cmds: &mut CommandBuffer,
     rig: &TapRig,
-    target: (WristButtonAction, WristView),
+    action: WristButtonAction,
     now_ms: &mut u64,
 ) -> bool {
-    let (action, view) = target;
     let mut saves = false;
     for trig in [0.9_f32, 0.0] {
-        let mut ray = aim_at_wrist_button(rig.wrist_world, cfg, action, view);
+        let mut ray = aim_at_wrist_button(rig.wrist_world, cfg, action);
         ray.trigger_value = trig;
         tick_at(
             state,
@@ -94,47 +92,4 @@ pub(super) fn run_wrist_scenarios(
         None,
     );
     assert!(!cmds.contains(&RedrawWristUi));
-
-    // Language toggle from QuickSettings: press/hold quiet, release saves + redraws.
-    for trig in [0.9_f32, 0.0] {
-        let mut c = aim_at_wrist_button(
-            wrist_world,
-            cfg,
-            WristButtonAction::ToggleQuickSettings,
-            WristView::Home,
-        );
-        c.trigger_value = trig;
-        tick_at(state, cfg, cmds, wrist_left, c, now_ms, clock1, None);
-    }
-    assert_eq!(state.wrist.view, WristView::QuickSettings);
-    let before = state.config.ui.language;
-    let mut c = aim_at_wrist_button(
-        wrist_world,
-        cfg,
-        WristButtonAction::ToggleLanguage,
-        WristView::QuickSettings,
-    );
-    c.trigger_value = 0.9;
-    tick_at(state, cfg, cmds, wrist_left, c, now_ms, clock1, None);
-    assert_eq!(state.config.ui.language, before);
-    c.trigger_value = 0.0;
-    tick_at(state, cfg, cmds, wrist_left, c, now_ms, clock1, None);
-    assert_ne!(state.config.ui.language, before);
-    assert!(cmds.contains(&SaveConfigAsync));
-    assert!(cmds.contains(&RedrawWristUi));
-    fired.toggle_language += 1;
-
-    // Pad the fixed 10,000-tick simulation window (110,000 ms total).
-    while *now_ms < 110_000 {
-        tick_at(
-            state,
-            cfg,
-            cmds,
-            wrist_left,
-            ray_missing_all(),
-            now_ms,
-            clock1,
-            None,
-        );
-    }
 }

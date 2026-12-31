@@ -1,22 +1,18 @@
 #![allow(dead_code)]
 
-use domain::{
-    DeviceBattery, Hand, KeyboardLayoutKind, KeyboardSize, Language, MAX_TRACKED_DEVICES,
-    ThemeName, ThemePalette, WallClockKey, WristView,
-};
+use domain::{DeviceBattery, Language, MAX_TRACKED_DEVICES, ThemePalette, WallClockKey};
 use ui_renderer::{DirtyRect, FontCache, WristRenderSnapshot, WristRenderer};
 
 pub const WIDTH: u32 = 512;
-pub const HEIGHT: u32 = 544;
+pub const HEIGHT: u32 = 424;
 
 pub fn clock(hour: u8, minute: u8) -> WallClockKey {
     WallClockKey::new(12, 21, 1, hour, minute)
 }
 
-pub fn snapshot(view: WristView, clock: WallClockKey) -> WristRenderSnapshot {
+pub fn snapshot(clock: WallClockKey) -> WristRenderSnapshot {
     WristRenderSnapshot {
         clock,
-        view,
         hovered: None,
         pressed: None,
         media_player_visible: false,
@@ -25,13 +21,7 @@ pub fn snapshot(view: WristView, clock: WallClockKey) -> WristRenderSnapshot {
         desktop_visible: true,
         keyboard_visible: false,
         can_add_window: true,
-        block_vr_input: false,
-        theme_name: ThemeName::from("charcoal").expect("theme name"),
-        reduce_transparency: false,
-        diagonal_meters: 1.38,
-        keyboard_layout: KeyboardLayoutKind::Jis,
-        keyboard_size: KeyboardSize::Compact,
-        wrist_hand: Hand::Left,
+        settings_visible: false,
         language: Language::Ja,
     }
 }

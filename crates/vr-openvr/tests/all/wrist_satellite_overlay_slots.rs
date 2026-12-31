@@ -6,13 +6,13 @@ use vr_openvr::overlay::{
 };
 
 #[test]
-fn overlay_constants_reserve_25_slots_with_satellites_before_dual_lasers() {
-    assert_eq!(OVERLAY_SLOT_COUNT, 25);
-    assert_eq!(CONTENT_OVERLAY_COUNT, 21);
-    assert_eq!(LASER_LEFT_SLOT_INDEX, 21);
-    assert_eq!(LASER_LEFT_DOT_SLOT_INDEX, 22);
-    assert_eq!(LASER_RIGHT_SLOT_INDEX, 23);
-    assert_eq!(LASER_RIGHT_DOT_SLOT_INDEX, 24);
+fn overlay_constants_reserve_26_slots_with_satellites_before_lasers() {
+    assert_eq!(OVERLAY_SLOT_COUNT, 26);
+    assert_eq!(CONTENT_OVERLAY_COUNT, 22);
+    assert_eq!(LASER_LEFT_SLOT_INDEX, 22);
+    assert_eq!(LASER_LEFT_DOT_SLOT_INDEX, 23);
+    assert_eq!(LASER_RIGHT_SLOT_INDEX, 24);
+    assert_eq!(LASER_RIGHT_DOT_SLOT_INDEX, 25);
     assert_eq!(LASER_SLOT_INDEX, LASER_LEFT_SLOT_INDEX);
     assert_eq!(LASER_DOT_SLOT_INDEX, LASER_LEFT_DOT_SLOT_INDEX);
     assert_eq!(CONTENT_OVERLAY_COUNT, LASER_SLOT_INDEX);
@@ -34,6 +34,10 @@ fn wrist_satellite_slot_indices_sit_between_wrist_and_laser() {
     }
     assert_eq!(overlay_slot_index(OverlayId::Keyboard), Some(16));
     assert!(media < battery && battery < toast);
+
+    let settings = overlay_slot_index(OverlayId::Settings).expect("Settings slot");
+    assert_eq!(settings, 21);
+    assert!(toast < settings && settings < LASER_SLOT_INDEX);
 }
 
 #[test]
@@ -42,6 +46,7 @@ fn wrist_satellite_surfaces_require_premultiplied_alpha() {
         OverlayId::WristMedia,
         OverlayId::WristBattery,
         OverlayId::WristToast,
+        OverlayId::Settings,
     ] {
         assert!(is_premultiplied_overlay(id), "{id:?} must be premultiplied");
     }
@@ -50,10 +55,10 @@ fn wrist_satellite_surfaces_require_premultiplied_alpha() {
 }
 
 #[test]
-fn content_overlay_ids_cover_all_21_content_slots_uniquely() {
+fn content_overlay_ids_cover_all_22_content_slots_uniquely() {
     let ids = content_overlay_ids();
     assert_eq!(ids.len(), CONTENT_OVERLAY_COUNT);
-    assert_eq!(ids.len(), 21);
+    assert_eq!(ids.len(), 22);
 
     for id in [
         OverlayId::Keyboard,
@@ -61,6 +66,7 @@ fn content_overlay_ids_cover_all_21_content_slots_uniquely() {
         OverlayId::WristMedia,
         OverlayId::WristBattery,
         OverlayId::WristToast,
+        OverlayId::Settings,
     ] {
         assert!(ids.contains(&id), "missing {id:?}");
     }
@@ -75,7 +81,7 @@ fn content_overlay_ids_cover_all_21_content_slots_uniquely() {
         assert!(!seen[slot], "duplicate slot {slot} for {id:?}");
         seen[slot] = true;
     }
-    assert_eq!(seen.iter().filter(|&&used| used).count(), 21);
+    assert_eq!(seen.iter().filter(|&&used| used).count(), 22);
     assert!(!seen[LASER_LEFT_SLOT_INDEX]);
     assert!(!seen[LASER_LEFT_DOT_SLOT_INDEX]);
     assert!(!seen[LASER_RIGHT_SLOT_INDEX]);

@@ -6,9 +6,9 @@ use common::wrist_support::{
 };
 use common::{drawn, palette_with, premul_ok};
 use domain::{
-    DeviceBattery, KeyboardLayoutKind, KeyboardSize, Language, Rgba8, ThemeName, ThemePalette,
+    DeviceBattery, KeyboardLayoutKind, KeyboardSize, Language, Rgba8, ThemePalette,
     WRIST_CLOCK_DIRTY_RECT, WRIST_GAP_Y_RANGE, WRIST_HOME_BATTERY_DIRTY_RECT, WallClockKey,
-    WristButtonAction, WristView,
+    WristButtonAction,
 };
 use ui_renderer::{
     DesktopBarRenderSnapshot, DesktopBarRenderer, DirtyRect, FontCache, KeyboardRenderer,
@@ -20,22 +20,9 @@ const THEMES: [&str; 4] = ["charcoal", "paper", "stone", "midnight"];
 fn bat(level: f32, is_charging: bool) -> DeviceBattery {
     DeviceBattery { present: true, level, is_charging }
 }
+#[rustfmt::skip]
 fn bar_snapshot(opacity_percent: u8) -> DesktopBarRenderSnapshot {
-    DesktopBarRenderSnapshot {
-        window_id: 0,
-        locked: false,
-        settings_open: true,
-        current_monitor_idx: 0,
-        monitor_count: 3,
-        fps: 30,
-        opacity_percent,
-        hovered: None,
-        pressed: None,
-        language: Language::Ja,
-        radial_open: false,
-        radial_selected: None,
-        radial_deadzone_px: domain::RADIAL_DEADZONE_DEFAULT_PX,
-    }
+    DesktopBarRenderSnapshot { window_id: 0, locked: false, settings_open: true, current_monitor_idx: 0, monitor_count: 3, fps: 30, opacity_percent, hovered: None, pressed: None, language: Language::Ja, radial_open: false, radial_selected: None, radial_deadzone_px: domain::RADIAL_DEADZONE_DEFAULT_PX }
 }
 fn contrast_ratio(fg: Rgba8, panel: Rgba8, bg: [u8; 3]) -> f64 {
     let a = f32::from(panel.a()) / 255.0;
@@ -62,7 +49,7 @@ fn font_cache_prewarms_wrist_clock_battery_and_slider_glyphs() {
     let initial = fonts.cached_glyph_count();
     assert!(initial > 0, "FontCache::new must prewarm glyphs");
     let mut renderer = WristRenderer::new();
-    let mut snap = snapshot(WristView::Home, clock(12, 34));
+    let mut snap = snapshot(clock(12, 34));
     snap.batteries[0] = bat(0.85, false);
     let _ = render_frame(&mut renderer, &snap, &palette, &mut fonts);
     assert_eq!(fonts.cached_glyph_count(), initial);
@@ -101,19 +88,15 @@ fn wrist_minute_partial_updates_match_full_render_byte_for_byte_with_zero_garbag
     let palette = palette_with("charcoal", false, 1.0);
     let mut renderer = WristRenderer::new();
     let mut fonts = FontCache::new();
+    #[rustfmt::skip]
     let states = [
-        (12, 21, 0, 0, 0),
-        (12, 22, 1, 9, 59),
-        (12, 23, 2, 10, 0),
-        (12, 24, 3, 12, 34),
-        (12, 25, 4, 18, 47),
-        (12, 26, 5, 23, 59),
-        (12, 27, 6, 8, 8),
+        (12, 21, 0, 0, 0), (12, 22, 1, 9, 59), (12, 23, 2, 10, 0), (12, 24, 3, 12, 34),
+        (12, 25, 4, 18, 47), (12, 26, 5, 23, 59), (12, 27, 6, 8, 8),
     ];
     let (m, d, w, h, min) = states[0];
-    let mut snap = snapshot(WristView::Home, WallClockKey::new(m, d, w, h, min));
+    let mut snap = snapshot(WallClockKey::new(m, d, w, h, min));
     let (mut prev, dirty) = render_frame(&mut renderer, &snap, &palette, &mut fonts);
-    assert_eq!(dirty, DirtyRect::full(512, 544));
+    assert_eq!(dirty, DirtyRect::full(512, 424));
     let clock_rect = WRIST_CLOCK_DIRTY_RECT;
     for &(m, d, w, h, min) in &states[1..] {
         snap.clock = WallClockKey::new(m, d, w, h, min);
@@ -134,7 +117,7 @@ fn wrist_battery_hover_round_trip_has_zero_leak_outside_dirty_rect() {
     let palette = palette_with("charcoal", false, 1.0);
     let mut renderer = WristRenderer::new();
     let mut fonts = FontCache::new();
-    let mut snap = snapshot(WristView::Home, clock(12, 34));
+    let mut snap = snapshot(clock(12, 34));
     snap.batteries[0] = bat(0.85, false);
     let (base, _) = render_frame(&mut renderer, &snap, &palette, &mut fonts);
     let rect = WRIST_HOME_BATTERY_DIRTY_RECT;
@@ -178,13 +161,11 @@ fn all_four_themes_premultiplied_no_dark_fringe_and_contrast_with_reduce_transpa
         assert!(red_worst > normal_worst || red_worst >= 7.0, "{theme}");
         for reduce in [false, true] {
             let palette = palette_with(theme, reduce, 1.0);
-            let mut snap = snapshot(WristView::Home, clock(12, 34));
-            snap.theme_name = ThemeName::from(theme).expect("theme");
-            snap.reduce_transparency = reduce;
+            let mut snap = snapshot(clock(12, 34));
             snap.media_player_visible = true;
             let mut wrist = WristRenderer::new();
             let (frame, dirty) = render_frame(&mut wrist, &snap, &palette, &mut fonts);
-            assert_eq!(dirty, DirtyRect::full(512, 544));
+            assert_eq!(dirty, DirtyRect::full(512, 424));
             check_premul(&format!("{theme}/{reduce} wrist"), &frame);
             let (g0, g1) = WRIST_GAP_Y_RANGE;
             // Outer gap boundary rows are the 1px AA plate borders; interior must be clear.

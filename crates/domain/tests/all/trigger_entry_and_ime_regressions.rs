@@ -1,9 +1,13 @@
 use crate::common;
+use crate::common::settings_support::{
+    aim_at_settings, category_center_uv, find_settings_hit, settings_tick, tap_settings,
+};
 
 use common::{
     aim_at_keyboard_key, frame, ray_aimed_at_desktop, ray_missing_all, single_monitor,
     tap_wrist_button, wrist_cfg_zero_offset, wrist_frame, wrist_left_facing_hmd,
 };
+use domain::settings::{SettingId, SettingsCategory, SettingsHitTarget};
 use domain::{
     AppCommand, AppConfig, AppState, ControllerSample, Hand, InteractionMode, KeyboardLayout,
     KeyboardLayoutKind, KeyboardSize, MouseBtn, OverlayId, WristButtonAction, new_command_buffer,
@@ -93,7 +97,7 @@ fn held_trigger_entry_prevents_misfire_on_desktop_and_keyboard() {
 }
 
 #[test]
-fn toggle_keyboard_layout_jis_to_us_releases_ime_toggle() {
+fn settings_keyboard_layout_switch_jis_to_us_releases_ime_toggle() {
     let mut cfg = wrist_cfg_zero_offset();
     let mut state = AppState::new(cfg, single_monitor());
     let mut cmds = new_command_buffer();
@@ -105,28 +109,42 @@ fn toggle_keyboard_layout_jis_to_us_releases_ime_toggle() {
         &mut state,
         &cfg,
         left,
-        WristButtonAction::ToggleQuickSettings,
+        WristButtonAction::ToggleSettings,
         &mut t,
         &mut cmds,
     );
+    assert!(state.settings.visible);
 
-    // Held JIS ImeToggle (0x29) before wrist ToggleKeyboardLayout JIS -> US
+    // Held JIS ImeToggle (0x29) before settings KeyboardLayout JIS -> US.
     let jis_ime = KeyboardLayout::for_kind(KeyboardLayoutKind::Jis)
         .keys()
         .iter()
         .find(|k| k.label == "半/全")
         .expect("JIS IME key");
-    state
-        .keyboard
-        .press_key_for_hand(Hand::Right, jis_ime, KeyboardLayoutKind::Jis, &mut cmds);
-    let toggle_cmds = tap_wrist_button(
+    tap_settings(
         &mut state,
         &cfg,
         left,
-        WristButtonAction::ToggleKeyboardLayout,
         &mut t,
         &mut cmds,
+        category_center_uv(SettingsCategory::Keyboard),
     );
+    let us_uv = find_settings_hit(
+        &state.settings,
+        &state.config,
+        state.monitor_layout.monitors.len(),
+        |hit| hit == SettingsHitTarget::Segment(SettingId::KeyboardLayout, 1),
+    )
+    .expect("US layout segment");
+    let mut segment = aim_at_settings(&state, us_uv);
+    segment.trigger_value = 0.9;
+    settings_tick(&mut state, &cfg, &mut cmds, left, segment, &mut t);
+    state
+        .keyboard
+        .press_key_for_hand(Hand::Right, jis_ime, KeyboardLayoutKind::Jis, &mut cmds);
+    segment.trigger_value = 0.0;
+    settings_tick(&mut state, &cfg, &mut cmds, left, segment, &mut t);
+    let toggle_cmds = cmds.clone();
     assert_eq!(
         state.effective_config().keyboard.layout,
         KeyboardLayoutKind::Us

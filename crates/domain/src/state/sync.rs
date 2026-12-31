@@ -106,6 +106,7 @@ impl AppState {
         }
         let prev = self.config;
         self.config = *cfg;
+        self.settings.dirty = true;
         if !cfg.keyboard.repeat_enabled {
             self.keyboard.clear_repeat();
         }

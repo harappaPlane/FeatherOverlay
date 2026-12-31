@@ -7,6 +7,7 @@ pub mod language_wire;
 pub mod pointer_haptics_support;
 pub mod radial_sim;
 pub mod satellite_support;
+pub mod settings_support;
 pub mod sim;
 pub mod zero_alloc_base;
 pub mod zero_alloc_grab_scale;
@@ -14,14 +15,15 @@ pub mod zero_alloc_grab_scale_kb_wrist;
 pub mod zero_alloc_multi_window;
 pub mod zero_alloc_radial;
 pub mod zero_alloc_satellites;
+pub mod zero_alloc_settings;
+pub mod zero_alloc_settings_controls;
 pub mod zero_alloc_sim;
 pub mod zero_alloc_toast;
 pub mod zero_alloc_wrist;
 
-use domain::wrist::wrist_buttons_for_view;
 use domain::{
     AppCommand, AppConfig, AppState, ControllerSample, FrameInput, KeyboardLayout,
-    KeyboardLayoutKind, MonitorLayout, MonitorRect, WristButtonAction, WristView,
+    KeyboardLayoutKind, MonitorLayout, MonitorRect, WristButtonAction,
 };
 use glam::{Affine3A, Vec2, Vec3};
 
@@ -142,10 +144,11 @@ pub fn aim_at_wrist_button(
     wrist_world: Affine3A,
     cfg: &AppConfig,
     action: WristButtonAction,
-    view: WristView,
 ) -> ControllerSample {
-    let defs = wrist_buttons_for_view(view);
-    let btn = defs.iter().find(|b| b.action == action).expect("wrist btn");
+    let btn = domain::HOME_BUTTONS
+        .iter()
+        .find(|b| b.action == action)
+        .expect("wrist btn");
     let uv = Vec2::new((btn.u_min + btn.u_max) * 0.5, (btn.v_min + btn.v_max) * 0.5);
     aim_at_wrist_uv(wrist_world, cfg, uv)
 }
@@ -158,7 +161,7 @@ pub fn tap_wrist_button(
     cmds: &mut domain::CommandBuffer,
 ) -> Vec<AppCommand> {
     let wrist_world = domain::wrist::wrist_world_transform(left.pose, &cfg.wrist);
-    let mut right = aim_at_wrist_button(wrist_world, cfg, action, state.wrist.view);
+    let mut right = aim_at_wrist_button(wrist_world, cfg, action);
     let mut recorded = Vec::new();
     for trig in [0.9_f32, 0.0] {
         right.trigger_value = trig;

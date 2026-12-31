@@ -21,7 +21,10 @@ impl AppState {
             let ctrl = *self.controller(input, hand);
             if self.grab_rising(hand, &ctrl)
                 && let Some((target, overlay_hit)) = self.raycast_best(hand, &ctrl)
-                && matches!(target, OverlayId::Desktop(_) | OverlayId::Keyboard)
+                && matches!(
+                    target,
+                    OverlayId::Desktop(_) | OverlayId::Keyboard | OverlayId::Settings
+                )
             {
                 let bar_blocks =
                     self.raycast_desktop_bar_opaque(hand, &ctrl)
@@ -140,6 +143,10 @@ impl AppState {
                     Vec3::from(input.hmd_pose.translation),
                     Some(hit),
                 )
+            }
+            HitChoice::Overlay(OverlayId::Settings, hit) => {
+                self.pointer.scroll_accum = 0.0;
+                self.step_settings_hit(hand, &ctrl, hit, rising, input, out)
             }
             HitChoice::Overlay(_, _) => {
                 self.pointer.scroll_accum = 0.0;

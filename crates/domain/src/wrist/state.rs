@@ -3,7 +3,7 @@ use glam::Affine3A;
 use crate::types::{
     DeviceBattery, Hand, MAX_TRACKED_DEVICES, MediaTickState, OverlayId,
     WRIST_BATTERY_VISIBLE_ROWS, WallClockKey, WristButtonAction, WristMediaHit, WristToast,
-    WristToastHit, WristView,
+    WristToastHit,
 };
 
 use super::satellites::SatelliteAnim;
@@ -23,7 +23,6 @@ pub struct WristScrollDrag {
 pub struct WristState {
     pub visible: bool,
     pub pending_show: bool,
-    pub view: WristView,
     pub hovered_btn: Option<WristButtonAction>,
     pub pressed_btn: Option<WristButtonAction>,
     pub last_clock_key: Option<WallClockKey>,
@@ -62,7 +61,6 @@ impl Default for WristState {
         Self {
             visible: false,
             pending_show: false,
-            view: WristView::Home,
             hovered_btn: None,
             pressed_btn: None,
             last_clock_key: None,
@@ -99,15 +97,6 @@ impl Default for WristState {
 }
 
 impl WristState {
-    pub fn toggle_quick_settings(&mut self) {
-        self.view = if self.view == WristView::QuickSettings {
-            WristView::Home
-        } else {
-            WristView::QuickSettings
-        };
-        self.dirty = true;
-    }
-
     pub fn push_toast(&mut self, toast: WristToast, now_ms: u64) {
         self.toast_list.push_at(toast, now_ms);
         self.toast_dirty = true;

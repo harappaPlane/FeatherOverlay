@@ -1,6 +1,6 @@
 use app::{UiBridge, rgba_pm_to_bgra_region, subregion_byte_offset, subregion_row_pitch};
 use domain::{
-    AppConfig, AppState, MonitorLayout, MonitorRect, ThemeName, ThemePalette, UiConfig,
+    AppConfig, AppState, MonitorLayout, MonitorRect, ThemePalette, UiConfig,
     WRIST_CLOCK_DIRTY_RECT, WRIST_TEX_HEIGHT, WRIST_TEX_WIDTH, WallClockKey,
 };
 use ui_renderer::{DirtyRect, WristRenderSnapshot};
@@ -149,6 +149,7 @@ fn render_wrist_output_full_then_empty_then_clock_partial_then_theme_full() {
     let charcoal = ThemePalette::builtin("charcoal", &ui).expect("charcoal");
     let paper = ThemePalette::builtin("paper", &ui).expect("paper");
     let mut bridge = UiBridge::new(charcoal, 0);
+    assert_eq!((WRIST_TEX_WIDTH, WRIST_TEX_HEIGHT), (512, 424));
 
     let full = {
         let out = bridge.render_wrist_output(&snap);
@@ -175,7 +176,6 @@ fn render_wrist_output_full_then_empty_then_clock_partial_then_theme_full() {
     assert_eq!(partial, DirtyRect::from_tuple(WRIST_CLOCK_DIRTY_RECT));
 
     assert!(bridge.sync_theme(paper, 1));
-    snap.theme_name = ThemeName::from("paper").expect("paper");
     let themed = {
         let out = bridge.render_wrist_output(&snap);
         out.dirty
