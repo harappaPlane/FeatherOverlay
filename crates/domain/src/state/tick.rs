@@ -1,30 +1,12 @@
 use crate::commands::CommandBuffer;
 use crate::config::AppConfig;
-use crate::math;
 use crate::types::{FrameInput, Hand, LaserVisual, WallClockKey};
 
 use super::helpers::hand_idx;
 use super::hit_classify;
-use super::lifecycle::edges_of;
 use super::{AppState, InteractionMode, bar_step, keyboard_step, wrist_hit_step, wrist_step};
 
 impl AppState {
-    fn update_pointer_filters(&mut self, input: &FrameInput) {
-        let smoothing = self.config.input.pointer_smoothing;
-        let hands = [(Hand::Left, &input.left), (Hand::Right, &input.right)];
-        for (hand, ctrl) in hands {
-            let idx = hand_idx(hand);
-            if ctrl.valid {
-                let (origin, dir) = math::controller_ray(ctrl.pose);
-                let ray = self.pointer_filters[idx].filter(origin, dir, input.dt_secs, smoothing);
-                self.filtered_rays[idx] = Some(ray);
-            } else {
-                self.pointer_filters[idx].reset();
-                self.filtered_rays[idx] = None;
-            }
-        }
-    }
-
     /// Advances the state machine by one frame using an explicit minute-granularity
     /// wall-clock key for wrist watch clock redraws.
     pub fn tick_with_clock(
@@ -40,10 +22,12 @@ impl AppState {
         let kb_visible = self.keyboard_visible;
         self.keyboard
             .sync_os_locks(kb_layout, input.keyboard_locks, kb_visible, out);
-        self.update_pointer_filters(input);
+        self.hands
+            .update_pointer_filters(input, self.config.input.pointer_smoothing);
         self.flush_dirty_window_layouts(out);
 
-        let (cur_trigger_down, trigger_rising) = self.compute_trigger_edges(input);
+        let (cur_trigger_down, trigger_rising) =
+            self.hands.compute_trigger_edges(input, &self.config.input);
         self.handle_global_edges(input, out);
         let wrist_hit = wrist_step::update_wrist_and_raycast(self, input, wall_clock, out);
         let closest_hits = [
@@ -138,9 +122,6 @@ impl AppState {
             &mut lasers,
         );
         self.sync_high_priority_and_laser(lasers, hp_hands, out);
-        self.update_input_latches(input, cur_trigger_down);
-        self.prev_left = edges_of(&input.left);
-        self.prev_right = edges_of(&input.right);
-        self.prev_trigger_down = cur_trigger_down;
+        self.hands.finish_tick(input, cur_trigger_down);
     }
 }

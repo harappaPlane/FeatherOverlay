@@ -1,9 +1,8 @@
 use glam::{Affine3A, Quat, Vec3};
 
 use crate::config::InputConfig;
-use crate::types::{ControllerSample, FrameInput, Hand};
+use crate::types::{ControllerSample, Hand};
 
-use super::AppState;
 use super::grab::GrabAnchor;
 
 pub(super) const fn hand_idx(hand: Hand) -> usize {
@@ -152,38 +151,4 @@ pub(super) fn smooth_grab_facing_pose(
 
 pub(super) const fn sample_ready(ctrl: &ControllerSample) -> bool {
     ctrl.valid && ctrl.actions_sampled
-}
-
-fn next_trigger_down(prev: bool, ctrl: &ControllerSample, ic: &InputConfig) -> bool {
-    if !ctrl.valid
-        || !ctrl.trigger_value.is_finite()
-        || ctrl.trigger_value <= ic.trigger_release_threshold
-    {
-        false
-    } else if ctrl.trigger_value >= ic.trigger_press_threshold {
-        true
-    } else {
-        prev
-    }
-}
-
-impl AppState {
-    pub(super) fn compute_trigger_edges(&self, input: &FrameInput) -> ([bool; 2], [bool; 2]) {
-        let ic = &self.config.input;
-        let mut down = [false; 2];
-        let mut rising = [false; 2];
-        for (idx, ctrl) in [&input.left, &input.right].into_iter().enumerate() {
-            if !sample_ready(ctrl) {
-                continue;
-            }
-            if self.prev_actions_sampled[idx] && !self.trigger_rearm[idx] {
-                down[idx] = next_trigger_down(self.prev_trigger_down[idx], ctrl, ic);
-                rising[idx] = !self.prev_trigger_down[idx] && down[idx];
-            } else {
-                down[idx] = ctrl.trigger_value.is_finite()
-                    && ctrl.trigger_value > ic.trigger_release_threshold;
-            }
-        }
-        (down, rising)
-    }
 }

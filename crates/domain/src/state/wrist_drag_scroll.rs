@@ -131,7 +131,7 @@ pub(super) fn step_active_scroll_drag(
     let wrist_width = state.config.wrist.width_meters;
     let eased = wrist_satellites::sat_eased(state, sat_idx);
     let sat_world = wrist::satellite_world_transform(wrist_world, drag.target, wrist_width, eased);
-    let (origin, dir) = state.controller_ray_for(drag.hand, &ctrl);
+    let (origin, dir) = state.hands.controller_ray_for(drag.hand, &ctrl);
     let Some((distance, local_xy_m, world_point, world_normal)) =
         math::ray_intersect_plane(origin, dir, sat_world)
     else {

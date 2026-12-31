@@ -88,7 +88,7 @@ pub(super) fn step_keyboard_hands(
                         emit_keyboard_haptic(state, hand, HapticKind::KeyPress, out);
                         state.set_keyboard_visible(false, out);
                         let ctrl = state.controller(input, hand);
-                        let (origin, dir) = state.controller_ray_for(hand, ctrl);
+                        let (origin, dir) = state.hands.controller_ray_for(hand, ctrl);
                         lasers[hi] = math::compute_laser_visual(origin, dir, hmd_pos, Some(hit));
                         break;
                     }
@@ -104,7 +104,7 @@ pub(super) fn step_keyboard_hands(
         }
 
         let ctrl = state.controller(input, hand);
-        let (origin, dir) = state.controller_ray_for(hand, ctrl);
+        let (origin, dir) = state.hands.controller_ray_for(hand, ctrl);
         lasers[hi] = math::compute_laser_visual(origin, dir, hmd_pos, Some(hit));
     }
 
@@ -146,7 +146,7 @@ pub(super) fn finalize_lasers_and_high_priority(
             && let Some(ch) = valid_hit
         {
             let ctrl = state.controller(input, hand);
-            let (origin, dir) = state.controller_ray_for(hand, ctrl);
+            let (origin, dir) = state.hands.controller_ray_for(hand, ctrl);
             lasers[hi] = math::compute_laser_visual(origin, dir, hmd_pos, Some(ch.hit()));
         }
         let busy_mode = matches!(

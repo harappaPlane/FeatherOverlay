@@ -162,7 +162,7 @@ pub(super) fn update_wrist_and_raycast(
         return None;
     }
     let world = wrist_world?;
-    let (origin, dir) = state.controller_ray_for(opp_hand, opp);
+    let (origin, dir) = state.hands.controller_ray_for(opp_hand, opp);
     super::wrist_raycast::raycast_wrist_surfaces(state, opp_hand, origin, dir, world)
 }
 

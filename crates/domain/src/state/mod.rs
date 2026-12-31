@@ -7,6 +7,7 @@ pub mod grab;
 mod grab_scale;
 mod grab_scale_apply;
 mod grab_step;
+mod hand_input;
 mod hand_switch;
 mod helpers;
 mod hit_classify;
@@ -51,11 +52,10 @@ mod wrist_satellites;
 mod wrist_scroll;
 mod wrist_step;
 mod wrist_toast_interact;
-use glam::{Affine3A, Vec3};
+use glam::Affine3A;
 
 use crate::config::AppConfig;
 use crate::monitor::MonitorLayout;
-use crate::pointer_filter::PointerFilter;
 use crate::settings::SettingsState;
 use crate::types::{
     DesktopBarPopover, FrameInput, Hand, MAX_DESKTOP_WINDOWS, WallClockKey, WindowId, WristToast,
@@ -63,6 +63,7 @@ use crate::types::{
 use crate::wrist::WristState;
 
 pub use self::grab_scale::GrabScaleState;
+use self::hand_input::HandInputState;
 pub use self::keyboard::KeyboardState;
 pub use self::mode::{DesktopWindowState, InteractionMode};
 pub use self::pointer::PointerState;
@@ -82,19 +83,12 @@ pub struct AppState {
     pub keyboard_pose: Affine3A,
     windows_layout_dirty: bool,
     pub active_hand: Hand,
-    prev_left: [bool; 5],
-    prev_right: [bool; 5],
-    prev_trigger_down: [bool; 2],
-    prev_actions_sampled: [bool; 2],
-    trigger_rearm: [bool; 2],
-    grab_rearm: [bool; 2],
+    hands: HandInputState,
     pub(super) grab_scale_rearm: bool,
     pub pointer: PointerState,
     pub keyboard: KeyboardState,
     pub wrist: WristState,
     pub settings: SettingsState,
-    pub pointer_filters: [PointerFilter; 2],
-    pub filtered_rays: [Option<(Vec3, Vec3)>; 2],
     last_high_priority: bool,
     high_priority_hands: [bool; 2],
     last_laser_visible: [bool; 2],
@@ -121,19 +115,12 @@ impl AppState {
             keyboard_pose: Affine3A::IDENTITY,
             windows_layout_dirty: false,
             active_hand: Hand::Right,
-            prev_left: [false; 5],
-            prev_right: [false; 5],
-            prev_trigger_down: [false; 2],
-            prev_actions_sampled: [true, true],
-            trigger_rearm: [false; 2],
-            grab_rearm: [false; 2],
+            hands: HandInputState::new(),
             grab_scale_rearm: false,
             pointer: PointerState::default(),
             keyboard: KeyboardState::default(),
             wrist,
             settings: SettingsState::default(),
-            pointer_filters: [PointerFilter::default(); 2],
-            filtered_rays: [None; 2],
             last_high_priority: false,
             high_priority_hands: [false; 2],
             last_laser_visible: [false; 2],

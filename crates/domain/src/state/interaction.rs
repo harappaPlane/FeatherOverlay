@@ -19,7 +19,7 @@ impl AppState {
                 break;
             }
             let ctrl = *self.controller(input, hand);
-            if self.grab_rising(hand, &ctrl)
+            if self.hands.grab_rising(hand, &ctrl)
                 && let Some((target, overlay_hit)) = self.raycast_best(hand, &ctrl)
                 && matches!(
                     target,
@@ -136,7 +136,7 @@ impl AppState {
                         uv: hit.uv,
                     };
                 }
-                let (origin, dir) = self.controller_ray_for(hand, &ctrl);
+                let (origin, dir) = self.hands.controller_ray_for(hand, &ctrl);
                 math::compute_laser_visual(
                     origin,
                     dir,
