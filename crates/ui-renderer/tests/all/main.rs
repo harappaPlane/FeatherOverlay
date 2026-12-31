@@ -23,6 +23,7 @@ mod wrist_add_limit_tests;
 mod wrist_and_bar_foreground_tests;
 mod wrist_audit_regressions;
 mod wrist_battery_and_toast_renderer;
+mod wrist_battery_ring_tests;
 mod wrist_block_vr_input_tests;
 mod wrist_diff_tests;
 mod wrist_media_renderer;
