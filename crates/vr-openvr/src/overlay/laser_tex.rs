@@ -75,3 +75,54 @@ pub fn generate_laser_dot_rgba_colored(size: u32, color: Rgba8) -> Vec<u8> {
 pub fn generate_laser_dot_rgba(size: u32) -> Vec<u8> {
     generate_laser_dot_rgba_colored(size, DEFAULT_LASER_COLOR)
 }
+
+/// Generates a 2-split non-premultiplied BGRA8 laser beam texture (`width x height`) for
+/// `DXGI_FORMAT_B8G8R8A8_UNORM`: upper half (`y < h / 2`) is `[b, g, r, 255]`, and lower half
+/// (`y >= h / 2`) is `[b, g, r, 0]` to avoid dark bilinear-filter halos.
+#[must_use]
+pub fn generate_laser_beam_bgra_colored(width: u32, height: u32, color: Rgba8) -> Vec<u8> {
+    let w = width.max(1);
+    let h = height.max(1);
+    let half = h / 2;
+    let [r, g, b, _] = color.0;
+    let mut buf = [b, g, r, 0].repeat((w as usize) * (h as usize));
+    for y in 0..half {
+        for x in 0..w {
+            let idx = ((y * w + x) as usize) * 4;
+            buf[idx..idx + 4].copy_from_slice(&[b, g, r, 255]);
+        }
+    }
+    buf
+}
+
+/// Generates a circular non-premultiplied BGRA8 hit-point dot texture (`size x size`) for
+/// `DXGI_FORMAT_B8G8R8A8_UNORM`, with a brightened center core, opaque ring, feathered edge,
+/// and halo-free transparent outer pixels (`[b, g, r, 0]`).
+#[must_use]
+pub fn generate_laser_dot_bgra_colored(size: u32, color: Rgba8) -> Vec<u8> {
+    let s = size.max(1);
+    let [r, g, b, _] = color.0;
+    let [cr, cg, cb] = bright_core_rgb(color);
+    if s == 1 {
+        return vec![cb, cg, cr, 255];
+    }
+    let mut buf = [b, g, r, 0].repeat((s as usize) * (s as usize));
+    let center = (s as f32 - 1.0) * 0.5;
+    for y in 0..s {
+        let dy = y as f32 - center;
+        for x in 0..s {
+            let dx = x as f32 - center;
+            let norm_r = (dx * dx + dy * dy).sqrt() / center;
+            let idx = ((y * s + x) as usize) * 4;
+            if norm_r <= 0.55 {
+                buf[idx..idx + 4].copy_from_slice(&[cb, cg, cr, 255]);
+            } else if norm_r <= 0.85 {
+                buf[idx..idx + 4].copy_from_slice(&[b, g, r, 255]);
+            } else if norm_r < 0.98 {
+                let t = ((0.98 - norm_r) / 0.13).clamp(0.0, 1.0);
+                buf[idx..idx + 4].copy_from_slice(&[b, g, r, (t * 255.0).round() as u8]);
+            }
+        }
+    }
+    buf
+}

@@ -1,6 +1,8 @@
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use domain::{KeyboardLayoutKind, KeyboardSize, MAX_DESKTOP_WINDOWS, OverlayId, ThemePalette};
+use domain::{
+    KeyboardLayoutKind, KeyboardSize, MAX_DESKTOP_WINDOWS, OverlayId, Rgba8, ThemePalette,
+};
 use platform_win::{D3dContext, DelayedReleaseQueue};
 use ui_renderer::{
     DesktopBarRenderer, FontCache, KeyboardRenderer, RenderOutput, SettingsRenderer,
@@ -11,8 +13,10 @@ use windows::Win32::Graphics::Direct3D11::ID3D11Texture2D;
 
 mod bgra_region;
 mod desktop_bar;
+mod desktop_bar_upload;
 mod keyboard;
 mod keyboard_sync;
+mod laser;
 mod satellite_cpu;
 mod satellite_textures;
 mod satellites;
@@ -29,6 +33,13 @@ const _: () = assert!(
     (1536 * 620 * 4)
         >= ((domain::SETTINGS_TEX_WIDTH as usize) * (domain::SETTINGS_TEX_HEIGHT as usize) * 4)
 );
+
+/// Diff returned by [`UiBridge::sync_theme_diff`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct ThemeSyncDiff {
+    pub ui_changed: bool,
+    pub laser_changed: bool,
+}
 
 /// CPU-side UI upload bridge and D3D11 texture lifecycle owner.
 pub struct UiBridge {
@@ -48,6 +59,9 @@ pub struct UiBridge {
     wrist_media_texture: Option<ID3D11Texture2D>,
     wrist_battery_texture: Option<ID3D11Texture2D>,
     wrist_toast_texture: Option<ID3D11Texture2D>,
+    laser_beam_texture: Option<ID3D11Texture2D>,
+    laser_dot_texture: Option<ID3D11Texture2D>,
+    applied_laser_color: Option<Rgba8>,
     settings_renderer: SettingsRenderer,
     settings_texture: Option<ID3D11Texture2D>,
     settings_upload_failed: bool,
@@ -96,6 +110,9 @@ impl UiBridge {
             wrist_media_texture: None,
             wrist_battery_texture: None,
             wrist_toast_texture: None,
+            laser_beam_texture: None,
+            laser_dot_texture: None,
+            applied_laser_color: None,
             settings_renderer: SettingsRenderer::new(),
             settings_texture: None,
             settings_upload_failed: false,
@@ -115,12 +132,21 @@ impl UiBridge {
             + self.desktop_bar_delayed_releases.recycle(frame_index)
     }
 
-    /// Updates the active theme state and reports whether a repaint is required.
-    pub fn sync_theme(&mut self, palette: ThemePalette, generation: u64) -> bool {
-        let changed = generation != self.last_theme_generation || palette != self.active_palette;
+    /// Updates the active theme state and reports which UI/laser subsystems must refresh.
+    pub fn sync_theme_diff(&mut self, palette: ThemePalette, generation: u64) -> ThemeSyncDiff {
+        let ui_changed = generation != self.last_theme_generation || palette != self.active_palette;
+        let laser_changed = palette.laser != self.active_palette.laser;
         self.active_palette = palette;
         self.last_theme_generation = generation;
-        changed
+        ThemeSyncDiff {
+            ui_changed,
+            laser_changed,
+        }
+    }
+
+    /// Updates the active theme state and reports whether a repaint is required.
+    pub fn sync_theme(&mut self, palette: ThemePalette, generation: u64) -> bool {
+        self.sync_theme_diff(palette, generation).ui_changed
     }
 
     /// Returns the current active palette.

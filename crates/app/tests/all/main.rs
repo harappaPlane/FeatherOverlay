@@ -6,6 +6,7 @@ mod deliverables_and_laser_themes;
 mod input_hide_dispatch_tests;
 mod keyboard_haptics_config_tests;
 mod keyboard_haptics_pulse_tests;
+mod laser_theme_sync_tests;
 mod latency_tests;
 mod logging_tests;
 mod manifest_resource_tests;

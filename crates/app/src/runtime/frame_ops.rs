@@ -15,8 +15,12 @@ pub(super) fn sync_theme_if_changed(
     palette: ThemePalette,
     generation: u64,
 ) {
-    if res.executor.sync_theme(palette, generation) {
-        res.executor.set_laser_color(&res.overlays, palette.laser);
+    let diff = res.executor.sync_theme_diff(palette, generation);
+    if diff.laser_changed {
+        res.executor
+            .set_laser_color(res.capture_hub.d3d(), &res.overlays, palette.laser);
+    }
+    if diff.ui_changed {
         state.wrist.dirty = true;
         state.wrist.media_dirty = true;
         state.wrist.battery_dirty = true;

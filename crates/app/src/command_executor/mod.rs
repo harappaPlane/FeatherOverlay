@@ -15,7 +15,7 @@ use platform_win::{AsyncWinInputSender, D3dContext, PlatformResult};
 use ui_renderer::DesktopBarRenderSnapshot;
 use vr_openvr::OverlayManager;
 
-use crate::ui_bridge::UiBridge;
+use crate::ui_bridge::{ThemeSyncDiff, UiBridge};
 
 pub use crate::ui_bridge::{subregion_byte_offset, subregion_row_pitch};
 
@@ -39,14 +39,16 @@ impl CommandExecutor {
         let mut ui_bridge =
             UiBridge::with_keyboard(initial_palette, initial_generation, layout, size);
         ui_bridge.init_textures(d3d, overlays)?;
-        if let Err(err) = overlays.set_laser_color(initial_palette.laser) {
-            log::warn!("[overlay] initial set_laser_color failed: {err}");
-        }
 
         Ok(Self {
             input_sender: AsyncWinInputSender::new(),
             ui_bridge,
         })
+    }
+
+    /// Synchronizes theme state and reports which UI/laser subsystems changed.
+    pub fn sync_theme_diff(&mut self, palette: ThemePalette, generation: u64) -> ThemeSyncDiff {
+        self.ui_bridge.sync_theme_diff(palette, generation)
     }
 
     /// Synchronizes the active theme palette/generation and reports whether UI redraw is needed.
@@ -60,11 +62,20 @@ impl CommandExecutor {
         self.ui_bridge.active_palette()
     }
 
-    /// Updates laser beam and dot colors to match `color`.
-    pub fn set_laser_color(&self, overlays: &OverlayManager, color: Rgba8) {
-        if let Err(err) = overlays.set_laser_color(color) {
-            log::warn!("[overlay] set_laser_color failed: {err}");
-        }
+    /// Updates laser beam and dot colors to match `color`. Returns `true` on success.
+    pub fn set_laser_color(
+        &mut self,
+        d3d: &D3dContext,
+        overlays: &OverlayManager,
+        color: Rgba8,
+    ) -> bool {
+        self.ui_bridge.update_laser_color(d3d, overlays, color)
+    }
+
+    /// Returns `true` when laser textures are missing or the active laser color is not yet applied.
+    #[must_use]
+    pub fn laser_needs_retry(&self) -> bool {
+        self.ui_bridge.laser_needs_retry()
     }
 
     /// Syncs cached visual modifier and OS lock state for the keyboard renderer.
