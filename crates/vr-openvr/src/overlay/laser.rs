@@ -3,9 +3,11 @@ use glam::{Affine3A, Mat3, Vec3};
 
 use crate::error::{VrError, VrResult};
 use crate::openvr_capi::{VR_IVROverlay_FnTable, VROverlayHandle_t, VRTextureBounds_t};
+pub use crate::overlay::laser_ops::{clear_laser_textures, submit_laser_d3d11_textures};
 pub use crate::overlay::laser_tex::{
-    DEFAULT_LASER_COLOR, generate_laser_beam_rgba, generate_laser_beam_rgba_colored,
-    generate_laser_dot_rgba, generate_laser_dot_rgba_colored,
+    DEFAULT_LASER_COLOR, generate_laser_beam_bgra_colored, generate_laser_beam_rgba,
+    generate_laser_beam_rgba_colored, generate_laser_dot_bgra_colored, generate_laser_dot_rgba,
+    generate_laser_dot_rgba_colored,
 };
 pub use crate::overlay::laser_visibility::{
     LaserVisibilityCache, apply_laser_visual_cached, apply_laser_visual_cached_opts,
@@ -172,7 +174,8 @@ pub unsafe fn set_laser_color_textures(
     Ok(())
 }
 
-/// Uploads the 2-split laser beam (`2 x 4000`, `4mm` wide) and hit dot (`32 x 32`, `12mm` wide).
+/// Configures geometry for the 2-split laser beam (`2 x 4000`, `4mm` wide) and hit dot
+/// (`32 x 32`, `12mm` wide). Textures are submitted separately via D3D11.
 pub(crate) unsafe fn init_laser_overlays(
     overlay_fn: *const VR_IVROverlay_FnTable,
     laser_handle: VROverlayHandle_t,
@@ -180,12 +183,6 @@ pub(crate) unsafe fn init_laser_overlays(
 ) -> VrResult<()> {
     let bounds = laser_texture_bounds(0.0);
     unsafe {
-        set_laser_color_textures(
-            overlay_fn,
-            laser_handle,
-            laser_dot_handle,
-            DEFAULT_LASER_COLOR,
-        )?;
         set_overlay_texture_bounds(overlay_fn, laser_handle, &bounds)?;
         set_width(overlay_fn, laser_handle, LASER_QUAD_WIDTH_METERS)?;
         set_width(overlay_fn, laser_dot_handle, LASER_DOT_WIDTH_METERS)?;

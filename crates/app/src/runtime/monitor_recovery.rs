@@ -24,6 +24,8 @@ pub(super) fn poll_monitors_and_recover(
         active = true;
     }
 
+    let needs_settings_retry = state.settings.visible && res.executor.settings_needs_retry();
+    let needs_laser_retry = res.executor.laser_needs_retry();
     if res.capture_hub.is_device_lost() {
         recovery::recover_device(monitors, state, res);
         ui_rebuild_backoff.reset();
@@ -36,8 +38,6 @@ pub(super) fn poll_monitors_and_recover(
         match result {
             Ok(()) => {
                 ui_rebuild_backoff.reset();
-                let laser = res.executor.active_palette().laser;
-                res.executor.set_laser_color(&res.overlays, laser);
                 state.wrist.dirty = true;
                 state.wrist.media_dirty = true;
                 state.wrist.battery_dirty = true;
@@ -52,18 +52,31 @@ pub(super) fn poll_monitors_and_recover(
                 // Backoff suppresses repeated failures until the next retry window.
             }
         }
-    } else if state.settings.visible
-        && res.executor.settings_needs_retry()
+    } else if (needs_settings_retry || needs_laser_retry)
         && ui_rebuild_backoff.should_attempt(now_ms)
     {
-        state.settings.dirty = true;
-        if ui_rebuild_backoff.record_failure(now_ms) {
-            log::warn!("[overlay] settings texture/upload failed; retrying");
+        let mut failed = false;
+        if needs_settings_retry {
+            state.settings.dirty = true;
+            failed = true;
+        }
+        if needs_laser_retry {
+            let d3d = res.capture_hub.d3d();
+            let laser = res.executor.active_palette().laser;
+            if !res.executor.set_laser_color(d3d, &res.overlays, laser) {
+                failed = true;
+            }
+        }
+        if failed && ui_rebuild_backoff.record_failure(now_ms) {
+            log::warn!(
+                "[overlay] texture/upload retry failed (settings={needs_settings_retry}, laser={needs_laser_retry})"
+            );
         }
         active = true;
     }
     if !res.executor.needs_ui_texture_rebuild()
-        && (!state.settings.visible || !res.executor.settings_needs_retry())
+        && !needs_settings_retry
+        && !res.executor.laser_needs_retry()
     {
         ui_rebuild_backoff.reset();
     }

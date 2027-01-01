@@ -58,7 +58,7 @@ pub(super) fn snapshot_window_hmons(
 
 /// Handles a D3D11 device-lost condition by releasing inputs and detaching/dropping all
 /// old-device textures before backoff, recreating `D3dContext`, reattaching active windows,
-/// rebuilding core UI textures, and re-applying the theme laser color.
+/// and rebuilding core UI textures.
 pub(super) fn recover_device(
     monitors: &MonitorSnapshot,
     state: &mut AppState,
@@ -95,8 +95,6 @@ pub(super) fn recover_device(
     {
         log::error!("[d3d] rebuild_ui_textures failed: {err}");
     }
-    let laser = res.executor.active_palette().laser;
-    res.executor.set_laser_color(&res.overlays, laser);
     state.wrist.dirty = true;
     state.wrist.media_dirty = true;
     state.wrist.battery_dirty = true;
