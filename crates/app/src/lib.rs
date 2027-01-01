@@ -28,5 +28,6 @@ pub use runtime::{
 };
 pub use theme_loader::{ThemeCatalog, ThemeLoadError, load_themes_file, parse_themes_toml};
 pub use ui_bridge::{
-    UiBridge, rgba_pm_to_bgra_region, subregion_byte_offset, subregion_row_pitch, ui_submit_bit,
+    ThemeSyncDiff, UiBridge, rgba_pm_to_bgra_region, subregion_byte_offset, subregion_row_pitch,
+    ui_submit_bit,
 };

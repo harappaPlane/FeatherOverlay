@@ -125,9 +125,9 @@ impl OverlayManager {
         unsafe { clear_overlay_texture(self.ctx.overlay_fn(), handle) }
     }
 
-    /// Clears bound textures on all 22 content overlays (`Desktop(0..8)`, `DesktopBar(0..8)`,
-    /// `Keyboard`, `Wrist`, `WristMedia`, `WristBattery`, `WristToast`, `Settings`) for safe
-    /// shutdown or reset.
+    /// Clears bound textures on all 26 overlays (22 content: `Desktop(0..8)`, `DesktopBar(0..8)`,
+    /// `Keyboard`, `Wrist`, `WristMedia`, `WristBattery`, `WristToast`, `Settings`, plus 4 laser:
+    /// left/right beam and hit-dot) for safe shutdown or reset.
     pub fn clear_all_textures(&self) -> VrResult<()> {
         let mut first_err = None;
         for id in content_overlay_ids() {
@@ -136,6 +136,11 @@ impl OverlayManager {
             {
                 first_err = Some(err);
             }
+        }
+        if let Err(err) = self.clear_laser_textures()
+            && first_err.is_none()
+        {
+            first_err = Some(err);
         }
         match first_err {
             Some(err) => Err(err),
