@@ -43,4 +43,4 @@ Full specification and design details live in `docs/spec.md`, `docs/design.md`, 
 ## 4. Verification Commands
 - Format & Lint: `cargo fmt --all` and `cargo clippy --workspace --all-targets -- -D warnings`
 - Full Quality Gate: `powershell -ExecutionPolicy Bypass -File scripts/check_quality.ps1`
-- Never commit directly to `main` or `develop`, and never run `git push`.
+- Never commit directly to `main` or `develop`, and never run `git push` without explicit user instruction (automated workers such as OpenCode must never run `git push`).
